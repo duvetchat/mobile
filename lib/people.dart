@@ -14,6 +14,7 @@ import 'data/images.dart';
 import 'data/links.dart' show isDuvetId;
 import 'data/models.dart';
 import 'data/scope.dart';
+import 'duvet_code.dart' show DuvetCodePage;
 import 'e2e/members.dart' show maxGroupMembers;
 import 'e2e/notices.dart';
 import 'encryption/safety_number.dart' show VerifiedMark, openSafetyNumber;
@@ -1259,6 +1260,16 @@ class _FriendsPageState extends State<FriendsPage> {
     }
   }
 
+  // The user's Duvet code, or the camera on a friend's ([scan]); then the profile of whoever a scanned code names, from
+  // which they're asked to be friends.
+  Future<void> _openCode({bool scan = false}) async {
+    final person = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<Member>(MaterialPageRoute(builder: (_) => DuvetCodePage(scan: scan)));
+    if (person != null && mounted) await showProfileSheet(context, member: person);
+  }
+
   Future<void> _act(Future<void> Function() action, String failure) async {
     try {
       await action();
@@ -1318,6 +1329,11 @@ class _FriendsPageState extends State<FriendsPage> {
                             ),
                           ),
                           TextAction(label: 'Add', onPressed: _addFriend),
+                          IconAction(
+                            icon: FLucideIcons.scanQrCode,
+                            label: 'Scan a friend’s code',
+                            onPressed: () => _openCode(scan: true),
+                          ),
                         ],
                       ),
                     ),
@@ -1336,10 +1352,11 @@ class _FriendsPageState extends State<FriendsPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Friends add you by your user ID.',
+                              'Friends add you by your code or your user ID.',
                               style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                             ),
                           ),
+                          TextAction(label: 'Your code', onPressed: _openCode),
                           TextAction(
                             label: 'Copy your ID',
                             onPressed: () {
