@@ -197,76 +197,71 @@ void main() {
       expect(DuvetCode.scannedId(''), isNull);
     });
 
-    test('draws_every_dark_module_of_its_data_in_one_run_of_its_row,_and_nothing_else', () {
+    // The pixel look: a dot to a dark module, each a square with a gap round it, none joined to the next.
+    test('draws_every_dark_module_of_its_data_as_a_square_dot_of_its_own,_and_nothing_else', () {
+      expect(DuvetCode.dot, lessThan(1));
+      expect(DuvetCode.dot, greaterThanOrEqualTo(0.8));
+      const q = DuvetCode.quiet;
       for (final id in _ids) {
         final layout = DuvetCodeLayout.of(id);
-        final covered = <(int, int)>{};
-        for (final (:row, :from, :to, round: _) in layout.runs) {
-          expect(from, lessThanOrEqualTo(to));
-          for (var col = from; col <= to; col++) {
-            expect(covered.add((row, col)), isTrue);
-          }
-          // A run is as long as its row's dark modules go.
-          expect(layout.drawn(row, from - 1), isFalse);
-          expect(layout.drawn(row, to + 1), isFalse);
-        }
         _every((row, col) {
           final data = layout.isDark(row, col) && !DuvetCode.inFinder(row, col) && !DuvetCode.inClearing(row, col);
           expect(layout.drawn(row, col), data);
-          expect(covered.contains((row, col)), data);
+          expect(layout.dots.contains(Offset(col + q + 0.5, row + q + 0.5)), data);
+          // The gap round a dot: nothing is drawn at a module's edges.
+          expect(layout.dots.contains(Offset(col + q + 0.03, row + q + 0.5)), isFalse);
+          expect(layout.dots.contains(Offset(col + q + 0.5, row + q + 0.97)), isFalse);
         });
       }
     });
 
-    test('rounds_a_run_s_corner_where_nothing_is_drawn_above_or_below_it,_so_modules_flow_into_one_another', () {
-      final layout = DuvetCodeLayout.of(_id);
-      for (final (:row, :from, :to, :round) in layout.runs) {
-        expect(round.contains(CodeCorner.topLeft), !layout.drawn(row - 1, from));
-        expect(round.contains(CodeCorner.topRight), !layout.drawn(row - 1, to));
-        expect(round.contains(CodeCorner.bottomRight), !layout.drawn(row + 1, to));
-        expect(round.contains(CodeCorner.bottomLeft), !layout.drawn(row + 1, from));
+    test('draws_its_finder_patterns_as_eyes:_square_rings_with_soft_corners_round_a_pupil', () {
+      final eyes = DuvetCodeLayout.of(_id).eyes;
+      const q = DuvetCode.quiet * 1.0;
+      const far = DuvetCode.modules - DuvetCode.finder + q;
+      for (final (x, y) in const [(q, q), (far, q), (q, far)]) {
+        // The ring, its hole and the pupil, along the eye's middle row.
+        expect(eyes.contains(Offset(x + 0.5, y + 3.5)), isTrue);
+        expect(eyes.contains(Offset(x + 1.5, y + 3.5)), isFalse);
+        expect(eyes.contains(Offset(x + 3.5, y + 3.5)), isTrue);
+        // Soft corners: the corner of the eye's square is cut away, and the middle of its side isn't.
+        expect(eyes.contains(Offset(x + 0.1, y + 0.1)), isFalse);
+        expect(eyes.contains(Offset(x + 3.5, y + 0.1)), isTrue);
       }
-    });
-
-    test('fills_a_light_module_s_corner_only_where_three_drawn_modules_meet_round_it', () {
-      final layout = DuvetCodeLayout.of(_id);
-      expect(layout.fillets, isNotEmpty);
-      for (final (:row, :col, :corner) in layout.fillets) {
-        expect(layout.isDark(row, col) || DuvetCode.inFinder(row, col) || DuvetCode.inClearing(row, col), isFalse);
-        final (dRow, dCol) = switch (corner) {
-          CodeCorner.topLeft => (-1, -1),
-          CodeCorner.topRight => (-1, 1),
-          CodeCorner.bottomRight => (1, 1),
-          CodeCorner.bottomLeft => (1, -1),
-        };
-        expect(
-          [layout.drawn(row + dRow, col), layout.drawn(row, col + dCol), layout.drawn(row + dRow, col + dCol)],
-          [true, true, true],
-        );
-      }
+      expect(eyes.getBounds(), const Rect.fromLTRB(q, q, q + DuvetCode.modules, q + DuvetCode.modules));
     });
 
     // The clearing takes modules a scanner can do without at H, never the ones it finds the code by.
-    test('clears_a_circle_in_the_centre_for_the_avatar,_clear_of_the_timing_and_alignment_patterns', () {
+    test('clears_the_centre_nine_modules_by_nine_for_the_avatar,_clear_of_the_timing_and_alignment_patterns', () {
       var cleared = 0;
       _every((row, col) {
         if (!DuvetCode.inClearing(row, col)) return;
         cleared++;
+        expect(row >= 12 && row <= 20 && col >= 12 && col <= 20, isTrue);
         expect(row == 6 || col == 6, isFalse);
         expect(row >= 24 && row <= 28 && col >= 24 && col <= 28, isFalse);
         expect(DuvetCode.inFinder(row, col), isFalse);
       });
       // Under a tenth of the code's 1,089 modules: H corrects up to 30% of its words.
+      expect(cleared, DuvetCode.clearing * DuvetCode.clearing);
       expect(cleared, lessThan(math.pow(DuvetCode.modules, 2) * 0.1));
-      // The avatar leaves at least half a module between itself and the nearest module drawn round it.
-      expect(DuvetCode.clearing - 0.5 - DuvetCode.avatar, greaterThanOrEqualTo(0.5));
+      // The avatar leaves at least half a module between itself and the nearest dot round it.
+      expect(DuvetCode.clearing / 2 - DuvetCode.avatar, greaterThanOrEqualTo(0.5));
     });
 
-    test('is_filled_from_Duvet_s_violet_to_its_cobalt_and_azure,_each_dark_enough_on_white_for_a_scanner', () {
-      expect(DuvetCode.gradient, const [Color(0xFF6A58D6), Color(0xFF2F4CFF), Color(0xFF0B6FE8)]);
-      for (final color in DuvetCode.gradient) {
-        expect(1.05 / (color.computeLuminance() + 0.05), greaterThan(4.5));
-      }
+    test('has_ink_dots_and_violet_eyes,_each_one_flat_colour_dark_enough_on_white_for_a_scanner', () {
+      expect(DuvetCode.ink, const Color(0xFF15172B));
+      expect(DuvetCode.eyeInk, const Color(0xFF5048B0));
+      double onWhite(Color color) => 1.05 / (color.computeLuminance() + 0.05);
+      // A scanner finds the code by its eyes: 7 to 1 on white, where 4.5 would do.
+      expect(onWhite(DuvetCode.eyeInk), greaterThan(7));
+      expect(onWhite(DuvetCode.ink), greaterThan(onWhite(DuvetCode.eyeInk)));
+    });
+
+    test('fits_its_tile_to_a_whole_number_of_pixels_to_a_module,_so_every_dot_is_drawn_alike', () {
+      expect(DuvetCode.fitted(288), 7.0 * DuvetCode.side);
+      expect(DuvetCode.fitted(256), 6.0 * DuvetCode.side);
+      expect(DuvetCode.fitted(20), 1.0 * DuvetCode.side);
     });
   });
 
@@ -283,6 +278,14 @@ void main() {
 
       final tile = tester.widget<DuvetCodeTile>(find.byType(DuvetCodeTile));
       expect(tile.id, FakeRepository.me.id);
+      // On a phone 390 wide the tile has 288 to fill, and takes seven pixels to each of its modules.
+      expect(tile.size, 7.0 * DuvetCode.side);
+      expect(
+        find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is DuvetCodePainter),
+        paints
+          ..path(color: DuvetCode.ink)
+          ..path(color: DuvetCode.eyeInk),
+      );
       expect(find.text(yourCodeTitle), findsOneWidget);
       expect(find.bySemanticsLabel(codeImageLabel), findsOneWidget);
       expect(find.text('Gaby'), findsOneWidget);

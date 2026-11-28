@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:duvet_client/duvet.dart' as duvet;
 import 'package:flutter/material.dart';
@@ -27,10 +26,10 @@ import 'widgets/rows.dart' show ButtonVariant, DuvetButton;
 // at error correction H (33 modules a side) where the ID's lower case would take version 5. H leaves room for the
 // avatar drawn over the centre. A scan reads it back in lower case, as Duvet writes its IDs.
 //
-// How it's drawn: the dark modules of each row join into runs, and a run's corner is round where nothing is drawn
-// above or below it, so the modules flow into one another; a light module held in a corner by three dark ones gets a
-// fillet. The finder patterns are drawn as rounded eyes, and the centre is cleared in a circle for the avatar. Every
-// length is in modules, with the standard's quiet zone of four modules around the code.
+// How it's drawn: each dark module is a square dot a little smaller than its module, so the code reads as pixels. The
+// finder patterns are eyes, squares with soft corners, in Duvet's violet where the dots are ink. The centre nine
+// modules by nine are cleared for the avatar, the one circle in it. Every length is in modules, with a quiet zone of
+// three round the code.
 
 const yourCodeTitle = 'Your Duvet code';
 const codeImageLabel = 'A QR code of your user ID';
@@ -63,31 +62,33 @@ abstract final class DuvetCode {
   static const modules = 17 + 4 * version;
 
   /// The quiet zone round the code, and the side of what's drawn, both in modules.
-  static const quiet = 4;
+  static const quiet = 3;
   static const side = modules + 2 * quiet;
 
-  /// A module is left out when its centre is nearer than this to the code's centre: the avatar's clearing.
-  static const clearing = 5.0;
+  /// A dot's side: its module, less the gap that sets it apart from the next.
+  static const dot = 0.84;
 
-  /// The avatar's radius, which leaves a module of space round it in the clearing.
-  static const avatar = 3.9;
+  /// The side of the square cleared at the code's centre for the avatar.
+  static const clearing = 9;
 
-  /// The radius of the white tile's corners.
-  static const tileRadius = 3.5;
+  /// The avatar's radius, which leaves most of a module between it and the dots round the clearing.
+  static const avatar = 3.63;
 
-  /// The radius of a run's round corners, and of the fillets in its inner corners.
-  static const round = 0.5;
-  static const fillet = 0.5;
+  /// The radius of the white tile's corners: an eye's.
+  static const tileRadius = 1.32;
 
-  /// The finder patterns' side, and the radii of their eyes: the ring's outside and inside, and the pupil.
+  /// The finder patterns' side, and the radii of their eyes: the ring's outside, then its inside and the pupil.
   static const finder = 7;
-  static const ringOut = 2.4;
-  static const ringIn = 1.6;
-  static const pupil = 1.1;
+  static const eye = 1.32;
+  static const eyeInside = 0.66;
 
-  /// The gradient the code is filled with, from its top left to its bottom right: Duvet's violet, cobalt and azure.
-  static const gradient = [Color(0xFF6A58D6), Color(0xFF2F4CFF), Color(0xFF0B6FE8)];
-  static const stops = [0.0, 0.55, 1.0];
+  /// The dots' ink, near black, and the eyes' violet: a cool one, dark enough on the white tile for a scanner.
+  static const ink = Color(0xFF15172B);
+  static const eyeInk = Color(0xFF5048B0);
+
+  /// The side of the largest tile that fits in [room] with a whole number of pixels to a module, which draws every
+  /// dot alike.
+  static double fitted(double room) => side * math.max(1, (room / side).floorToDouble());
 
   /// The text of the user [id]'s code: the ID in upper case.
   static String text(String id) => id.toUpperCase();
@@ -106,22 +107,13 @@ abstract final class DuvetCode {
 
   /// Whether a module is in the avatar's clearing.
   static bool inClearing(int row, int col) {
-    const centre = modules / 2;
-    final dx = col + 0.5 - centre;
-    final dy = row + 0.5 - centre;
-    return math.sqrt(dx * dx + dy * dy) < clearing;
+    const centre = (modules - 1) ~/ 2;
+    const reach = (clearing - 1) ~/ 2;
+    return (row - centre).abs() <= reach && (col - centre).abs() <= reach;
   }
 }
 
-enum CodeCorner { topLeft, topRight, bottomRight, bottomLeft }
-
-/// A row's run of dark modules: its row, its first and last column, and which of its corners are round.
-typedef CodeRun = ({int row, int from, int to, Set<CodeCorner> round});
-
-/// A fillet: the light module it sits in, and the corner of it, where three dark modules meet.
-typedef CodeFillet = ({int row, int col, CodeCorner corner});
-
-/// What a code is drawn from: its modules, and the runs and fillets of its data.
+/// What a code is drawn from: its modules, and the dots and eyes they're drawn as.
 class DuvetCodeLayout {
   DuvetCodeLayout._(this._image);
 
@@ -143,85 +135,19 @@ class DuvetCodeLayout {
   /// Whether a module is drawn as data: dark, and in neither an eye nor the clearing.
   bool drawn(int row, int col) => isDark(row, col) && !DuvetCode.inFinder(row, col) && !DuvetCode.inClearing(row, col);
 
-  late final List<CodeRun> runs = [
-    for (var row = 0; row < DuvetCode.modules; row++)
-      for (var col = 0; col < DuvetCode.modules; col++)
-        if (drawn(row, col) && !drawn(row, col - 1)) _run(row, col),
-  ];
+  /// The data's dots, a square each, in a square of [DuvetCode.side] modules.
+  late final Path dots = _dots();
 
-  CodeRun _run(int row, int from) {
-    var to = from;
-    while (drawn(row, to + 1)) {
-      to++;
-    }
-    return (
-      row: row,
-      from: from,
-      to: to,
-      round: {
-        if (!drawn(row - 1, from)) CodeCorner.topLeft,
-        if (!drawn(row - 1, to)) CodeCorner.topRight,
-        if (!drawn(row + 1, to)) CodeCorner.bottomRight,
-        if (!drawn(row + 1, from)) CodeCorner.bottomLeft,
-      },
-    );
-  }
-
-  /// A fillet goes in a light module of the data, never in the clearing or an eye's, where nothing else is drawn.
-  late final List<CodeFillet> fillets = [
-    for (var row = 0; row < DuvetCode.modules; row++)
-      for (var col = 0; col < DuvetCode.modules; col++)
-        if (!isDark(row, col) && !DuvetCode.inFinder(row, col) && !DuvetCode.inClearing(row, col))
-          for (final (corner, dRow, dCol) in const [
-            (CodeCorner.topLeft, -1, -1),
-            (CodeCorner.topRight, -1, 1),
-            (CodeCorner.bottomRight, 1, 1),
-            (CodeCorner.bottomLeft, 1, -1),
-          ])
-            if (drawn(row + dRow, col) && drawn(row, col + dCol) && drawn(row + dRow, col + dCol))
-              (row: row, col: col, corner: corner),
-  ];
-
-  /// The data's runs and fillets, in a square of [DuvetCode.side] modules.
-  late final Path modules = _modules();
-
-  /// The three eyes: each a ring and its pupil, filled even-odd.
+  /// The three eyes: each a square ring and its pupil, filled even-odd.
   late final Path eyes = _eyes();
 
-  Path _modules() {
-    const q = DuvetCode.quiet * 1.0;
-    const r = Radius.circular(DuvetCode.round);
+  Path _dots() {
+    const inset = DuvetCode.quiet + (1 - DuvetCode.dot) / 2;
     final path = Path();
-    for (final (:row, :from, :to, :round) in runs) {
-      Radius at(CodeCorner corner) => round.contains(corner) ? r : Radius.zero;
-      path.addRRect(
-        RRect.fromLTRBAndCorners(
-          from + q,
-          row + q,
-          to + 1 + q,
-          row + 1 + q,
-          topLeft: at(CodeCorner.topLeft),
-          topRight: at(CodeCorner.topRight),
-          bottomRight: at(CodeCorner.bottomRight),
-          bottomLeft: at(CodeCorner.bottomLeft),
-        ),
-      );
-    }
-    const f = DuvetCode.fillet;
-    const arc = Radius.circular(f);
-    for (final (:row, :col, :corner) in fillets) {
-      final (x, y) = (col + q, row + q);
-      final (start, side, end) = switch (corner) {
-        CodeCorner.topLeft => (Offset(x, y), Offset(x + f, y), Offset(x, y + f)),
-        CodeCorner.topRight => (Offset(x + 1, y), Offset(x + 1, y + f), Offset(x + 1 - f, y)),
-        CodeCorner.bottomRight => (Offset(x + 1, y + 1), Offset(x + 1 - f, y + 1), Offset(x + 1, y + 1 - f)),
-        CodeCorner.bottomLeft => (Offset(x, y + 1), Offset(x, y + 1 - f), Offset(x + f, y + 1)),
-      };
-      path
-        ..moveTo(start.dx, start.dy)
-        ..lineTo(side.dx, side.dy)
-        ..arcToPoint(end, radius: arc, clockwise: false)
-        ..close();
+    for (var row = 0; row < DuvetCode.modules; row++) {
+      for (var col = 0; col < DuvetCode.modules; col++) {
+        if (drawn(row, col)) path.addRect(Rect.fromLTWH(col + inset, row + inset, DuvetCode.dot, DuvetCode.dot));
+      }
     }
     return path;
   }
@@ -229,6 +155,7 @@ class DuvetCodeLayout {
   Path _eyes() {
     const q = DuvetCode.quiet * 1.0;
     const f = DuvetCode.finder * 1.0;
+    const inside = Radius.circular(DuvetCode.eyeInside);
     final path = Path()..fillType = PathFillType.evenOdd;
     for (final (row, col) in const [
       (0, 0),
@@ -237,15 +164,15 @@ class DuvetCodeLayout {
     ]) {
       final (x, y) = (col + q, row + q);
       path
-        ..addRRect(RRect.fromLTRBR(x, y, x + f, y + f, const Radius.circular(DuvetCode.ringOut)))
-        ..addRRect(RRect.fromLTRBR(x + 1, y + 1, x + f - 1, y + f - 1, const Radius.circular(DuvetCode.ringIn)))
-        ..addRRect(RRect.fromLTRBR(x + 2, y + 2, x + f - 2, y + f - 2, const Radius.circular(DuvetCode.pupil)));
+        ..addRRect(RRect.fromLTRBR(x, y, x + f, y + f, const Radius.circular(DuvetCode.eye)))
+        ..addRRect(RRect.fromLTRBR(x + 1, y + 1, x + f - 1, y + f - 1, inside))
+        ..addRRect(RRect.fromLTRBR(x + 2, y + 2, x + f - 2, y + f - 2, inside));
     }
     return path;
   }
 }
 
-/// Paints a code's modules and eyes in its gradient, scaled to the size it's given.
+/// Paints a code's dots in ink and its eyes in violet, scaled to the size it's given.
 class DuvetCodePainter extends CustomPainter {
   DuvetCodePainter(this.layout);
 
@@ -253,16 +180,11 @@ class DuvetCodePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const q = DuvetCode.quiet * 1.0;
-    const end = q + DuvetCode.modules;
-    final paint = Paint()
-      ..isAntiAlias = true
-      ..shader = ui.Gradient.linear(const Offset(q, q), const Offset(end, end), DuvetCode.gradient, DuvetCode.stops);
     canvas
       ..save()
       ..scale(size.width / DuvetCode.side)
-      ..drawPath(layout.modules, paint)
-      ..drawPath(layout.eyes, paint)
+      ..drawPath(layout.dots, Paint()..color = DuvetCode.ink)
+      ..drawPath(layout.eyes, Paint()..color = DuvetCode.eyeInk)
       ..restore();
   }
 
@@ -270,8 +192,8 @@ class DuvetCodePainter extends CustomPainter {
   bool shouldRepaint(DuvetCodePainter oldDelegate) => !identical(oldDelegate.layout, layout);
 }
 
-/// A person's Duvet code, drawn: the code in Duvet's gradient on a white tile, their avatar in its centre. White in
-/// either theme: a scanner reads dark on light, and not every one reads the reverse.
+/// A person's Duvet code, drawn: ink dots and violet eyes on a white tile, their avatar in its centre. White in either
+/// theme: a scanner reads dark on light, and not every one reads the reverse.
 class DuvetCodeTile extends StatelessWidget {
   const DuvetCodeTile({
     required this.id,
@@ -416,7 +338,7 @@ class _DuvetCodePageState extends State<DuvetCodePage> {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final repository = context.repository;
-    final side = math.min(MediaQuery.sizeOf(context).width - 64, 288.0);
+    final side = DuvetCode.fitted(math.min(MediaQuery.sizeOf(context).width - 64, 288));
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
