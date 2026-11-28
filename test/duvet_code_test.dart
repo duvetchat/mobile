@@ -7,10 +7,12 @@ import 'package:duvet/data/scope.dart';
 import 'package:duvet/duvet_code.dart';
 import 'package:duvet/main.dart';
 import 'package:duvet/theme.dart';
+import 'package:duvet_client/duvet.dart' as duvet;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart' show InputTooLongException, QrCode, QrErrorCorrectLevel, QrImage;
 
@@ -56,11 +58,13 @@ Widget _app(Widget child, FakeRepository repository) => RepositoryScope(
 );
 
 /// The code page opened over a page of the test's, [scan] on its camera, whose reads go to the function [onCamera]
-/// hands back; what the page answers goes to [answered].
+/// hands back (or, with [platformCamera], to mobile_scanner's platform, as on a phone); what the page answers goes to
+/// [answered].
 Future<void> _open(
   WidgetTester tester,
   FakeRepository repository, {
   bool scan = false,
+  bool platformCamera = false,
   void Function(ValueChanged<String> read)? onCamera,
   void Function(Member? person)? answered,
 }) async {
@@ -77,10 +81,12 @@ Future<void> _open(
                 MaterialPageRoute(
                   builder: (_) => DuvetCodePage(
                     scan: scan,
-                    camera: (read) {
-                      onCamera?.call(read);
-                      return const SizedBox();
-                    },
+                    camera: platformCamera
+                        ? null
+                        : (read) {
+                            onCamera?.call(read);
+                            return const SizedBox();
+                          },
                   ),
                 ),
               );
@@ -97,8 +103,12 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
-/// The phone's camera as mobile_scanner's platform sees it, reading what the test hands it.
+/// The phone's camera as mobile_scanner's platform sees it, reading what the test hands it; or, [refused], one the
+/// person didn't let Duvet use.
 class _Camera extends MobileScannerPlatform {
+  _Camera({this.refused = false});
+
+  final bool refused;
   final read = StreamController<BarcodeCapture?>.broadcast();
 
   @override
@@ -114,11 +124,14 @@ class _Camera extends MobileScannerPlatform {
   Widget buildCameraView() => const SizedBox();
 
   @override
-  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async => const MobileScannerViewAttributes(
-    cameraDirection: CameraFacing.back,
-    currentTorchMode: TorchState.unavailable,
-    size: Size(640, 480),
-  );
+  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async {
+    if (refused) throw const MobileScannerException(errorCode: MobileScannerErrorCode.permissionDenied);
+    return const MobileScannerViewAttributes(
+      cameraDirection: CameraFacing.back,
+      currentTorchMode: TorchState.unavailable,
+      size: Size(640, 480),
+    );
+  }
 
   @override
   Future<void> stop() async {}
@@ -163,6 +176,16 @@ void main() {
           ).toRadixString(16),
       ];
       expect(rows.join(','), _rows);
+    });
+
+    // Offline, a friend's code isn't said to be no one's: the person is told to check their connection instead.
+    test('a_lookup_that_failed_says_whether_Duvet_answered', () {
+      expect(lookupFailure(const ActionFailed('Couldn’t find that user')), 'Couldn’t find that user');
+      expect(lookupFailure(http.ClientException('Connection failed')), codeLookupOffline);
+      expect(lookupFailure(TimeoutException('no answer')), codeLookupOffline);
+      expect(lookupFailure(const duvet.DuvetApiException(action: 'get bot user', statusCode: 503)), codeLookupOffline);
+      expect(lookupFailure(const duvet.DuvetApiException(action: 'get bot user', statusCode: 404)), codeLookupFailed);
+      expect(lookupFailure(const duvet.DuvetApiException(action: 'get bot user', statusCode: 400)), codeLookupFailed);
     });
 
     test('reads_a_scanned_code_back_as_the_ID,_in_lower_case,_and_nothing_else_as_one', () {
@@ -323,6 +346,33 @@ void main() {
       expect(find.text('Couldn’t find that user'), findsOneWidget);
       expect(find.text(scanCodeAgain), findsOneWidget);
       expect(answered, isFalse);
+    });
+
+    // A camera the person didn't let Duvet use: its square says so, with no corners drawn across the words, and the
+    // page still turns back into the code.
+    testWidgets('a_camera_Duvet_can_t_use_says_so,_without_the_aiming_corners', (tester) async {
+      final before = MobileScannerPlatform.instance;
+      MobileScannerPlatform.instance = _Camera(refused: true);
+      addTearDown(() => MobileScannerPlatform.instance = before);
+      final repository = FakeRepository()..profile.value = FakeRepository.me;
+      await _open(tester, repository, scan: true, platformCamera: true);
+
+      expect(find.text(codeCameraUnavailable), findsOneWidget);
+      expect(find.byKey(viewfinderKey), findsNothing);
+      await tester.tap(find.text(showYourCode));
+      await tester.pumpAndSettle();
+      expect(find.byType(DuvetCodeTile), findsOneWidget);
+    });
+
+    testWidgets('a_camera_that_runs_has_the_aiming_corners', (tester) async {
+      final before = MobileScannerPlatform.instance;
+      MobileScannerPlatform.instance = _Camera();
+      addTearDown(() => MobileScannerPlatform.instance = before);
+      final repository = FakeRepository()..profile.value = FakeRepository.me;
+      await _open(tester, repository, scan: true, platformCamera: true);
+
+      expect(find.text(codeCameraUnavailable), findsNothing);
+      expect(find.byKey(viewfinderKey), findsOneWidget);
     });
 
     testWidgets('Show_your_code_turns_the_camera_back_into_the_code', (tester) async {

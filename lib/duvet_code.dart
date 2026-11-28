@@ -2,15 +2,18 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:duvet_client/duvet.dart' as duvet;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart' show QrCode, QrErrorCorrectLevel, QrImage;
 
 import 'data/links.dart' show isDuvetId;
 import 'data/models.dart';
 import 'data/scope.dart';
+import 'e2e/tls_web.dart' if (dart.library.io) 'e2e/tls.dart' show tlsFailed;
 import 'encryption/qr.dart' show QrScanner;
 import 'theme.dart';
 import 'widgets/avatar.dart';
@@ -41,7 +44,18 @@ const copyYourId = 'Copy your ID';
 const notADuvetCode = 'That isn’t a Duvet code.';
 const yourOwnCode = 'That’s your own code.';
 const codeLookupFailed = 'Couldn’t find who this code belongs to.';
+const codeLookupOffline = 'Couldn’t reach Duvet. Check your connection and scan again.';
 const codeCameraUnavailable = 'Duvet can’t use the camera here. Add your friend by their user ID instead.';
+
+/// What a scanned code's lookup that failed says: the repository's own words; Duvet unreached, when no answer came
+/// (as the encrypted backup tells one, `e2e/backup.dart`) or the server couldn't answer; or else no one found.
+String lookupFailure(Object error) => switch (error) {
+  ActionFailed(:final message) => message,
+  http.ClientException() || TimeoutException() => codeLookupOffline,
+  duvet.DuvetApiException(:final statusCode) when statusCode >= 500 => codeLookupOffline,
+  _ when tlsFailed(error) => codeLookupOffline,
+  _ => codeLookupFailed,
+};
 
 abstract final class DuvetCode {
   /// The code's version, and its side in modules.
@@ -383,12 +397,12 @@ class _DuvetCodePageState extends State<DuvetCodePage> {
       final person = await repository.user(id);
       if (mounted) Navigator.of(context).pop(person);
     } catch (error) {
-      debugPrint("duvet code: no one was found for a scanned code: ${error.runtimeType}");
+      debugPrint("duvet code: a scanned code's person wasn't looked up: ${error.runtimeType}");
       if (!mounted) return;
       setState(() {
         _busy = false;
         _scanning = false;
-        _said = error is ActionFailed ? error.message : codeLookupFailed;
+        _said = lookupFailure(error);
       });
     }
   }
@@ -516,11 +530,31 @@ class _DuvetCodePageState extends State<DuvetCodePage> {
                   ),
                 ),
               ),
-          const IgnorePointer(child: CustomPaint(painter: _Viewfinder())),
+          // The corners only while the camera can be used: over the words saying it can't, they'd cross them.
+          if (_controller case final controller?)
+            ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (context, state, _) => state.error == null ? const _Corners() : const SizedBox.shrink(),
+            )
+          else
+            const _Corners(),
           if (_busy) const Center(child: CircularProgressIndicator(color: Colors.white)),
         ],
       ),
     ),
+  );
+}
+
+/// The key of the corners a code is aimed into, for tests.
+const viewfinderKey = ValueKey('viewfinder');
+
+class _Corners extends StatelessWidget {
+  const _Corners();
+
+  @override
+  Widget build(BuildContext context) => const IgnorePointer(
+    key: viewfinderKey,
+    child: CustomPaint(painter: _Viewfinder()),
   );
 }
 
