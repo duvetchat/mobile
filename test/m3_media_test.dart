@@ -1958,6 +1958,27 @@ void main() {
       semantics.dispose();
     });
 
+    // mobile#358: a view asked for its file as it was made, and the files told every other view at once, while the
+    // new row was still building: «setState() or markNeedsBuild() called during build», in debug builds.
+    testWidgets('pictures that come one message at a time each open, and tell no view while a row builds', (
+      tester,
+    ) async {
+      final repository = await openMaya(tester);
+      final files = [
+        for (var i = 1; i <= 3; i++)
+          sealedFile('one$i', img.encodePng(img.Image(width: 4, height: 4)), 'cat$i.png', 'image/png'),
+      ];
+      for (final (i, a) in files.indexed) {
+        repository.push('c-maya', MessageCreated(withFiles('e-one-$i', [a])));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'message ${i + 1}');
+      }
+      for (final a in files) {
+        expect(copyDrawn((await comeDown(tester, a)).path), findsOneWidget, reason: a.filename);
+      }
+      semantics.dispose();
+    });
+
     // M4: a thumbnail of its own came down whatever its file was laid out as, a file only saved on a tap among them,
     // and was never drawn there.
     testWidgets('a thumbnail of its own is fetched only for a file laid out as a picture or a video', (tester) async {
