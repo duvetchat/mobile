@@ -2187,11 +2187,7 @@ class DuvetRepository implements ChatRepository {
         _readStates(data.readStates);
         _publishSpaces();
       case duvet.SpaceUpdateEvent(:final data):
-        _warm([avatarUrl(data.icon)]);
-        if (_spaces[data.id] case final known?) {
-          _spaces[data.id] = (space: data, rooms: known.rooms);
-          _publishSpaces();
-        }
+        _spaceUpdated(data);
       case duvet.SpaceDeletedEvent(:final data):
         _forgetSpace(data.id);
         _assetsChanged();
@@ -2433,6 +2429,8 @@ class DuvetRepository implements ChatRepository {
       // Reloaded rather than added: the same invite twice stays one row.
       case duvet.TeamInviteCreatedEvent():
         unawaited(_reloadTeamInvites());
+      case duvet.TeamUpdatedEvent(:final data):
+        _teamChanged.add(_team(data));
 
       case duvet.ConversationCreatedEvent() ||
           duvet.ConversationUpdatedEvent() ||
@@ -5344,6 +5342,20 @@ class DuvetRepository implements ChatRepository {
   @override
   Future<void> unban(String spaceId, String userId) => _explained((api) => api.unbanUser(spaceId, userId));
 
+  // The answer is the Space with its new owner, which SPACE_UPDATE brings too.
+  @override
+  Future<void> transferSpace(String spaceId, String userId) async =>
+      _spaceUpdated(await _explained((api) => api.transferSpaceOwnership(spaceId, userId)));
+
+  /// A Space as it is after a change: SPACE_UPDATE's, or a change's answer.
+  void _spaceUpdated(duvet.GatewaySpace data) {
+    _warm([avatarUrl(data.icon)]);
+    if (_spaces[data.id] case final known?) {
+      _spaces[data.id] = (space: data, rooms: known.rooms);
+      _publishSpaces();
+    }
+  }
+
   final _bansChanged = StreamController<String>.broadcast();
 
   @override
@@ -5552,6 +5564,16 @@ class DuvetRepository implements ChatRepository {
   @override
   Future<void> removeTeamMember(String teamId, String userId) =>
       _explained((api) => api.removeTeamMember(teamId, userId));
+
+  // The answer is the team with its new owner, which TEAM_UPDATE brings too.
+  @override
+  Future<void> transferTeam(String teamId, String userId) async =>
+      _teamChanged.add(_team(await _explained((api) => api.transferTeamOwnership(teamId, userId))));
+
+  final _teamChanged = StreamController<DevTeam>.broadcast();
+
+  @override
+  Stream<DevTeam> get teamChanged => _teamChanged.stream;
 
   @override
   Future<List<DevApp>> applications(String teamId) async => [
@@ -6431,6 +6453,7 @@ class DuvetRepository implements ChatRepository {
     _signedOut.close();
     _resumed.close();
     _bansChanged.close();
+    _teamChanged.close();
     mentions.dispose();
     for (final timer in _noticeTimers.values) {
       timer.cancel();

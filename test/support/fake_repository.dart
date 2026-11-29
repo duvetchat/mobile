@@ -1220,6 +1220,25 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> transferTeam(String teamId, String userId) async {
+    admin.add('team owner $teamId $userId');
+    _refuse('transferTeam');
+    final team = teamList.firstWhere((t) => t.id == teamId);
+    teamElsewhere(DevTeam(id: team.id, name: team.name, ownerId: userId));
+  }
+
+  final _teamChanged = StreamController<DevTeam>.broadcast();
+
+  @override
+  Stream<DevTeam> get teamChanged => _teamChanged.stream;
+
+  /// TEAM_UPDATE: [team] as it is now.
+  void teamElsewhere(DevTeam team) {
+    teamList = [for (final t in teamList) t.id == team.id ? team : t];
+    _teamChanged.add(team);
+  }
+
+  @override
   Future<List<DevApp>> applications(String teamId) async => [...?appList[teamId]];
 
   DevApp _replaceApp(DevApp app) {
@@ -1461,6 +1480,32 @@ class FakeRepository implements ChatRepository {
   void banElsewhere(String spaceId, SpaceBan ban) {
     banList = [ban, ...banList];
     _bansChanged.add(spaceId);
+  }
+
+  @override
+  Future<void> transferSpace(String spaceId, String userId) async {
+    admin.add('space owner $spaceId $userId');
+    _refuse('transferSpace');
+    spaceHandedOn(spaceId, userId);
+  }
+
+  /// [spaceId]'s SPACE_UPDATE naming [ownerId] its owner, the user no longer it.
+  void spaceHandedOn(String spaceId, String ownerId) {
+    spaceOwner = false;
+    spaces.value = [
+      for (final s in spaces.value)
+        s.id != spaceId
+            ? s
+            : Space(
+                id: s.id,
+                name: s.name,
+                iconUrl: s.iconUrl,
+                sections: s.sections,
+                onlineCount: s.onlineCount,
+                bannerUrl: s.bannerUrl,
+                ownerId: ownerId,
+              ),
+    ];
   }
 
   @override
