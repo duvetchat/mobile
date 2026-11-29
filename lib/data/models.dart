@@ -8,6 +8,13 @@ import 'bots.dart';
 export 'admin.dart';
 export 'bots.dart';
 
+/// Whether a file of [contentType] is a picture the app draws. An SVG, or any type with XML, isn't: Flutter's codecs
+/// read no SVG, and the API serves one as a download, never inline (its streamedFileHeaders), so it's shown as a file.
+bool isPictureType(String contentType) {
+  final type = contentType.toLowerCase().split(';').first.trim();
+  return type.startsWith('image/') && !type.contains('xml') && !type.contains('svg');
+}
+
 /// The signed-in user.
 class Profile {
   final String id;
@@ -713,7 +720,7 @@ class MessageAttachment {
     thumbnailUrl: thumbnailUrl,
   );
 
-  bool get isImage => contentType.startsWith('image/');
+  bool get isImage => isPictureType(contentType);
   bool get isVideo => contentType.startsWith('video/');
   bool get isAudio => contentType.startsWith('audio/');
 
@@ -1009,7 +1016,7 @@ class MyFile {
     this.inMessage = false,
   });
 
-  bool get isImage => contentType.startsWith('image/');
+  bool get isImage => isPictureType(contentType);
   bool get isAudio => contentType.startsWith('audio/');
 }
 

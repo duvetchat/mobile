@@ -351,6 +351,26 @@ void main() {
     expect(const MessageAttachment(id: 'a', filename: 'a.apng', contentType: 'image/apng', url: 'x').isGif, isTrue);
   });
 
+  test('an SVG is a file, not a picture: no codec reads it, and the API serves it as a download', () {
+    for (final type in ['image/png', 'image/jpeg', 'IMAGE/WEBP', 'image/gif; q=1']) {
+      expect(isPictureType(type), isTrue, reason: type);
+    }
+    for (final type in [
+      'image/svg+xml',
+      'IMAGE/SVG+XML',
+      'image/svg+xml; charset=utf-8',
+      'image/x+xml',
+      'text/plain',
+      '',
+    ]) {
+      expect(isPictureType(type), isFalse, reason: type);
+    }
+    expect(
+      const MessageAttachment(id: 'a', filename: 'a.svg', contentType: 'image/svg+xml', url: 'x').isImage,
+      isFalse,
+    );
+  });
+
   testWidgets('an APNG attachment plays: fetched, decoded off the UI thread, its frames turned by a ticker', (
     tester,
   ) async {

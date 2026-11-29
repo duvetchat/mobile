@@ -544,7 +544,7 @@ class _AttachmentTray extends StatelessWidget {
                           width: 64,
                           height: 64,
                           color: colors.secondary,
-                          child: f.contentType.startsWith('image/')
+                          child: isPictureType(f.contentType)
                               ? ImageFiltered(
                                   // A spoiler is blurred here, as it'll be covered in the chat.
                                   enabled: f.isSpoiler,
@@ -652,7 +652,7 @@ class _AttachmentTray extends StatelessWidget {
 
   static String _kind(String type) => type == 'image/gif' || type == 'image/apng'
       ? 'GIF'
-      : type.startsWith('image/')
+      : isPictureType(type)
       ? 'Photo'
       : type.startsWith('video/')
       ? 'Video'
