@@ -469,8 +469,14 @@ class FakeRepository implements ChatRepository {
     account.add('forgot $email');
   }
 
+  /// Why the server refuses a new password, if it does.
+  String? newPasswordRefused;
+
   @override
-  Future<void> resetPassword(String token, String password) async => account.add('reset $token');
+  Future<void> resetPassword(String token, String password) async {
+    if (newPasswordRefused != null) throw ActionFailed(newPasswordRefused!);
+    account.add('reset $token');
+  }
 
   @override
   Future<void> sendChangeEmail(String email) async => account.add('change-send $email');

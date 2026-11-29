@@ -212,6 +212,9 @@ void main() {
   /// What a new avatar or banner gets, when not the user.
   http.Response? pictureRefusal;
 
+  /// What `POST /api/auth/reset-password` answers, when not a 204.
+  http.Response? resetRefusal;
+
   /// `GET /api/users/@me` gets no answer: the network failed on the way.
   late bool meUnreachable;
 
@@ -255,6 +258,7 @@ void main() {
     friendBanners = false;
     holdAsking = null;
     pictureRefusal = null;
+    resetRefusal = null;
     meUnreachable = false;
     blackHoled = false;
     moveReply = Completer();
@@ -298,6 +302,7 @@ void main() {
       }
       final json = switch ((request.method, request.url.path)) {
         ('POST', '/api/auth/login') => {'token': 'access-1', 'session_token': 'refresh-1'},
+        ('POST', '/api/auth/reset-password') => resetRefusal ?? http.Response('', 204),
         ('GET', '/api/users/@me') => {..._user(_me, 'gaby', alias: 'Gaby'), 'email_verified': true},
         ('PATCH', '/api/users/@me') when (request.headers['content-type'] ?? '').startsWith('multipart/') =>
           pictureRefusal ?? _user(_me, 'gaby', avatar: _avatar),
@@ -3079,6 +3084,25 @@ void main() {
       await twoSpaces();
       repository.handleEvent(_event('SPACE_DELETE', {'id': 's-1'}));
       expectOnlyTheOther();
+    });
+  });
+
+  group('a new password', () {
+    test('one the API refuses says why, as the API says it; a link that stopped working is no refusal', () async {
+      resetRefusal = http.Response(jsonEncode({'error': 'this password is too common'}), 400);
+      await expectLater(
+        repository.resetPassword('t0k', 'Password123'),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'This password is too common')),
+      );
+      resetRefusal = http.Response(jsonEncode({'error': 'invalid or expired token'}), 404);
+      await expectLater(
+        repository.resetPassword('t0k', 'a new password 7'),
+        throwsA(isA<duvet.DuvetApiException>().having((e) => e.statusCode, 'statusCode', 404)),
+      );
+      resetRefusal = null;
+      await repository.resetPassword('t0k', 'a new password 7');
+      expect(requests.last.url.path, '/api/auth/reset-password');
+      expect(jsonDecode(requests.last.body), {'token': 't0k', 'password': 'a new password 7'});
     });
   });
 

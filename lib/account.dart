@@ -102,6 +102,9 @@ String? _error(Object e) => e.toString().contains('409')
 // Sign up
 // -----------------------------------------------------------------------------
 
+/// What a password field says of a password over the API's 72 bytes, the most bcrypt reads.
+const _passwordTooLong = 'Too long: 72 characters at most, fewer with accents or emoji';
+
 /// How strong a password is, 0 to 4, and what would make it stronger.
 ({int score, String hint}) passwordStrength(String p) {
   if (p.isEmpty) return (score: 0, hint: 'At least 8 characters');
@@ -286,7 +289,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           obscure: !_show,
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.next,
-          error: _passwordBytes > 72 ? 'Too long: 72 characters at most, fewer with accents or emoji' : null,
+          error: _passwordBytes > 72 ? _passwordTooLong : null,
           trailing: IconAction(
             icon: _show ? FLucideIcons.eyeOff : FLucideIcons.eye,
             label: _show ? 'Hide password' : 'Show password',
@@ -644,15 +647,23 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     super.dispose();
   }
 
+  // As sign-up: 8 to 72 bytes, as the API takes a password.
+  int get _passwordBytes => utf8.encode(_password.text).length;
+
   Future<void> _save() async {
     final navigator = Navigator.of(context);
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
     try {
       await context.repository.resetPassword(widget.token, _password.text);
       if (mounted) _toast(context, 'Password changed. Sign in with it.');
       navigator.pop();
-    } catch (_) {
-      if (mounted) setState(() => _failure = 'That link has expired. Ask for a new one.');
+    } catch (e) {
+      // A password the API refuses (one of the most common, say) says why, and the link takes another.
+      final failure = e is ActionFailed ? e.message : 'That link has expired. Ask for a new one.';
+      if (mounted) setState(() => _failure = failure);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -668,7 +679,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         variant: ButtonVariant.primary,
         expand: true,
         busy: _busy,
-        onPressed: _password.text.length >= 8 ? _save : null,
+        onPressed: _password.text.length >= 8 && _passwordBytes <= 72 ? _save : null,
       ),
       children: [
         DuvetTextField(
@@ -678,7 +689,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           autofocus: true,
           autofillHints: const [AutofillHints.newPassword],
           helper: strength.hint,
-          error: _failure,
+          error: _passwordBytes > 72 ? _passwordTooLong : _failure,
+          onChanged: (_) {
+            if (_failure != null) setState(() => _failure = null);
+          },
         ),
       ],
     );
