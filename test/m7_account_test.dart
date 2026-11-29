@@ -11,6 +11,7 @@ import 'package:duvet/main.dart';
 import 'package:duvet/space_admin.dart' show framedGif, saveBannerImage, saveSquareImage;
 import 'package:duvet/widgets/chrome.dart';
 import 'package:duvet/widgets/color_picker.dart' show ColorPick;
+import 'package:duvet/widgets/rows.dart' show DuvetButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -846,6 +847,84 @@ void main() {
     await tapLabel(tester, 'Save');
     expect(find.text('Display name must be at most 32 characters'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
+    semantics.dispose();
+  });
+
+  // #291: Delete account, at the foot of My account, open.
+  Future<FakeRepository> openDeletion(WidgetTester tester, {void Function(FakeRepository r)? setUp}) async {
+    final repository = await pumpApp(tester, setUp: setUp);
+    await openYou(tester);
+    await tapLabel(tester, 'Edit');
+    await tester.ensureVisible(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    return repository;
+  }
+
+  Finder deleteButton() => find.widgetWithText(DuvetButton, 'Delete account');
+
+  Future<void> deleteWith(WidgetTester tester, String password) async {
+    await tester.enterText(find.byType(EditableText).last, password);
+    await tester.pump();
+    await tester.tap(deleteButton());
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Delete account says what goes, takes the password, then signs out', (tester) async {
+    final repository = await openDeletion(tester);
+    expect(find.text('Delete your account?'), findsOneWidget);
+    expect(find.textContaining('can’t be undone'), findsOneWidget);
+    expect(find.textContaining('“Deleted user”'), findsOneWidget);
+    expect(find.textContaining('you leave your groups'), findsOneWidget);
+    expect(find.textContaining('must be handed on or deleted first'), findsOneWidget);
+    expect(tester.widget<DuvetButton>(deleteButton()).onPressed, isNull, reason: 'not without the password');
+
+    await deleteWith(tester, 'hunter22');
+    expect(repository.account, ['delete-account hunter22']);
+    // Gone: the welcome screen, with no page of the account left over it.
+    expect(repository.profile.value, isNull);
+    expect(find.text('Talk with your people.'), findsOneWidget);
+    expect(find.text('Delete your account?'), findsNothing);
+    expect(editor(), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('a deletion the server refuses says why, and the account stays', (tester) async {
+    final repository = await openDeletion(
+      tester,
+      setUp: (r) => r.deletionRefusals.add(const ActionFailed('Invalid password')),
+    );
+    await deleteWith(tester, 'wrong');
+    expect(find.text('Invalid password'), findsOneWidget);
+    expect(repository.profile.value, isNotNull);
+    expect(find.text('Delete your account?'), findsOneWidget, reason: 'it stays open, to try again');
+    semantics.dispose();
+  });
+
+  testWidgets('an account that owns places lists them, each opening where it\'s handed on, and stays', (tester) async {
+    final repository = await openDeletion(
+      tester,
+      setUp: (r) {
+        r.deletionRefusals.add(
+          const AccountOwnsPlaces(
+            spaces: [(id: 's-guild', name: 'Design Guild')],
+            teams: [(id: 't-acme', name: 'Acme')],
+          ),
+        );
+        r.teamList = [DevTeam(id: 't-acme', name: 'Acme', ownerId: FakeRepository.me.id)];
+      },
+    );
+    await deleteWith(tester, 'hunter22');
+    expect(repository.account, ['delete-account hunter22']);
+    expect(repository.profile.value, isNotNull);
+    expect(find.text('Hand these on or delete them first'), findsOneWidget);
+
+    await tapLabel(tester, 'Design Guild, Space');
+    expect(find.descendant(of: find.byType(GlassTopBar), matching: find.text('Space settings')), findsOneWidget);
+    await back(tester);
+    await tapLabel(tester, 'Acme, Team');
+    expect(find.descendant(of: find.byType(GlassTopBar), matching: find.text('Acme')), findsOneWidget);
     semantics.dispose();
   });
 

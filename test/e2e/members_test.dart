@@ -331,6 +331,33 @@ void main() {
     timeout: _slow,
   );
 
+  // An account's deletion carries the statement leaving each of its groups (DELETE /api/users/@me, duvetchat/mobile#291):
+  // its device signs them as a leave does, and leaves nothing itself.
+  test(
+    'leave_statements_for_a_deletion_are_signed_without_leaving',
+    () async {
+      final cySeen = <http.Request>[];
+      final (:fake, ana: _, bo: _, :cy, :group, :devices) = await _group(
+        cyClient: (fake) => watchedClient(fake, seen: cySeen.add),
+      );
+      final c = devices[2];
+      // A conversation Cy isn't in has none.
+      const elsewhere = '0193a5a0-0000-7000-8000-00000000e1e1';
+      final signed = await c.engine.leaveStatements([group, elsewhere]);
+      expect([for (final (id, _) in signed) id], [group]);
+      expect(cySeen.where((r) => r.method == 'DELETE'), isEmpty, reason: 'nothing is left');
+      expect(fake.membershipOf(group, cy), isNotEmpty);
+      // The API takes it as Cy's leave: their device's, of the group as it is.
+      await c.api.leave(group, statement: signed.single.$2);
+      expect(() => fake.membershipOf(group, cy), throwsStateError);
+      for (final d in devices) {
+        await d.engine.stop();
+      }
+    },
+    skip: noCore,
+    timeout: _slow,
+  );
+
   // Review Focus 3: an addition whose answer was lost, and the app gone before it went again, its bytes with it. The
   // core keeps the commit staged; the queue says the API took it, so it settles as taken, and the next change goes on.
   test(

@@ -401,6 +401,76 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the owner hands the Space on to a member, after asking; then it\'s theirs', (tester) async {
+    final repository = await pumpMayaProfile(tester, name: 'leo');
+    await reveal(tester, find.text('Transfer ownership'));
+    await tester.tap(find.text('Transfer ownership'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transfer Design Guild to leo?'), findsOneWidget);
+    expect(find.textContaining('You stay a member with your roles'), findsOneWidget);
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(repository.admin, ['space owner s-guild ${FakeRepository.leo}']);
+    expect(find.text('leo owns Design Guild now'), findsOneWidget);
+    // No longer the owner: nothing of the owner's is left on the profile.
+    expect(find.text('Transfer ownership'), findsNothing);
+    expect(find.text('Kick from Space'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('a transfer the server refuses says why, and the Space stays the user\'s', (tester) async {
+    final repository = await pumpMayaProfile(
+      tester,
+      name: 'leo',
+      setUp: (r) => r.refusals['transferSpace'] = 'Member not found',
+    );
+    await reveal(tester, find.text('Transfer ownership'));
+    await tester.tap(find.text('Transfer ownership'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(repository.admin, ['space owner s-guild ${FakeRepository.leo}']);
+    expect(find.text('Member not found'), findsOneWidget);
+    expect(find.text('Transfer ownership'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('no Transfer ownership for an Administrator who doesn\'t own the Space', (tester) async {
+    await pumpMayaProfile(tester, name: 'leo', setUp: (r) => r.spaceOwner = false);
+    expect(find.text('Transfer ownership'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('a Space handed on from another phone takes its owner\'s actions away at once', (tester) async {
+    final repository = await pumpMayaProfile(tester, name: 'leo');
+    expect(find.text('Transfer ownership'), findsOneWidget);
+    // Its SPACE_UPDATE, naming leo.
+    repository.spaceHandedOn('s-guild', FakeRepository.leo);
+    await tester.pumpAndSettle();
+    expect(find.text('Transfer ownership'), findsNothing);
+    expect(find.text('Kick from Space'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('Space settings\' members offer Transfer ownership too, on a person who isn\'t the user', (tester) async {
+    const helper = Member(userId: 'u-helper', username: 'helper', alias: 'Helper', isBot: true);
+    final repository = await pumpSettings(tester, setUp: (r) => r.extraRoomMembers.add(helper));
+    await tapLabel(tester, RegExp(r'^Members'));
+    for (final (name, offered) in [('Helper', false), ('Gaby', false), ('leo', true)]) {
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+      expect(find.text('Transfer ownership'), offered ? findsOneWidget : findsNothing, reason: name);
+      if (offered) break;
+      await tapLabel(tester, 'Back');
+    }
+    await tester.tap(find.text('Transfer ownership'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(repository.admin, ['space owner s-guild ${FakeRepository.leo}']);
+    semantics.dispose();
+  });
+
   testWidgets('a member\'s profile gives and takes a role at once', (tester) async {
     final repository = await pumpMayaProfile(tester);
     final moderator = find.widgetWithText(RoleChip, 'Moderator');

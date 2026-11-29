@@ -819,18 +819,7 @@ class Conversations {
   Future<void> leave(String conversationId) async {
     final conv = await _fresh(conversationId);
     if (conv == null) return _gone(conversationId);
-    String? statement;
-    if (conv.group != null) {
-      // The statement is of the group's generation and an epoch it reached: the queue first.
-      await sync(conv.id);
-      // Only a device in the API's generation signs a statement it takes (M6): another leaves, or this one goes in.
-      final held = await _group(conv.id);
-      if (held == null || held.generation < (conv.group?.generation ?? 0)) {
-        throw CoreError('not_in_group', message: "this device isn't in the conversation's group", what: 'group');
-      }
-      final left = await _host.handle<Map<String, Object?>>({'cmd': 'leave', 'conversation_id': conv.id});
-      statement = left['statement']! as String;
-    }
+    final statement = conv.group == null ? null : await _statement(conv);
     try {
       await _api.leave(conv.id, statement: statement);
     } on duvet.DuvetApiException catch (error) {
@@ -838,6 +827,30 @@ class Conversations {
       if (!const [403, 404].contains(error.statusCode) || await _fresh(conv.id) != null) rethrow;
     }
     _gone(conv.id);
+  }
+
+  /// An account's deletion: the statement leaving each of [conversationIds], signed as [leave] signs one, none of them
+  /// sent, as the deletion carries them. A conversation the user isn't in, or one with no group, has none.
+  Future<List<(String, String)>> leaveStatements(List<String> conversationIds) async {
+    await _list();
+    final signed = <(String, String)>[];
+    for (final id in conversationIds) {
+      if (_known[id] case final conv? when conv.group != null) signed.add((id, await _statement(conv)));
+    }
+    return signed;
+  }
+
+  /// The user's statement leaving [conv]'s group, which this device signs on the group as it is now.
+  Future<String> _statement(_Conv conv) async {
+    // The statement is of the group's generation and an epoch it reached: the queue first.
+    await sync(conv.id);
+    // Only a device in the API's generation signs a statement it takes (M6): another leaves, or this one goes in.
+    final held = await _group(conv.id);
+    if (held == null || held.generation < (conv.group?.generation ?? 0)) {
+      throw CoreError('not_in_group', message: "this device isn't in the conversation's group", what: 'group');
+    }
+    final left = await _host.handle<Map<String, Object?>>({'cmd': 'leave', 'conversation_id': conv.id});
+    return left['statement']! as String;
   }
 
   /// As the person opens the conversation (PLAN-E2E-CLIENTES.md, «Quien no tenía dispositivo»): its members without a

@@ -19,7 +19,7 @@ import 'e2e/members.dart' show maxGroupMembers;
 import 'e2e/notices.dart';
 import 'encryption/safety_number.dart' show VerifiedMark, openSafetyNumber;
 import 'members_sheet.dart' show MemberAction, PresenceAvatar;
-import 'space_admin.dart' show RoleSwatch, adminTry, confirmDestructive, managesRoleAt, mayRemove;
+import 'space_admin.dart' show RoleSwatch, adminToast, adminTry, confirmDestructive, managesRoleAt, mayRemove;
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
@@ -70,10 +70,10 @@ Future<bool> removeBotAsking(
   }
 }
 
-/// Kick and Ban for a person, each only for who may ([mayRemove]), after
-/// [gap]; nothing for a bot, which has Remove from Space. [onGone] once
-/// they're out. Both greyed out once they're [banned].
-List<Widget> removeMemberButtons(
+/// Transfer ownership, for the Space's owner on another person in it, then Kick and Ban for a person, each only for who
+/// may ([mayRemove]), after [gap]; nothing for a bot, which has Remove from Space. [onGone] once they're out. Kick and
+/// Ban greyed out once they're [banned].
+List<Widget> memberAdminButtons(
   BuildContext context, {
   required String spaceId,
   required Member member,
@@ -83,9 +83,15 @@ List<Widget> removeMemberButtons(
   bool banned = false,
 }) {
   final repository = context.repository;
+  // The owner's alone, Administrators' neither, as the API takes it: to a person still in the Space.
+  final transfer =
+      !member.isBot &&
+      member.userId != repository.profile.value?.id &&
+      (repository.spaceProfile(spaceId)?.owner ?? false) &&
+      repository.isMember(spaceId, member.userId);
   final kick = !member.isBot && mayRemove(repository, spaceId, member.userId, Perm.kickMembers);
   final ban = !member.isBot && mayRemove(repository, spaceId, member.userId, Perm.banMembers);
-  if (!kick && !ban) return const [];
+  if (!transfer && !kick && !ban) return const [];
   final name = member.displayName;
   Future<void> remove(String done, String failed, Future<void> Function() call) async {
     try {
@@ -106,6 +112,33 @@ List<Widget> removeMemberButtons(
 
   return [
     SizedBox(height: gap),
+    if (transfer)
+      DuvetButton(
+        label: 'Transfer ownership',
+        icon: FLucideIcons.crown,
+        expand: true,
+        onPressed: () async {
+          final sure = await confirmDestructive(
+            context,
+            title: 'Transfer $spaceName to $name?',
+            body:
+                'They become its owner. You stay a member with your roles, and only they can delete the Space or '
+                'hand it on.',
+            action: 'Transfer',
+          );
+          if (sure &&
+              context.mounted &&
+              await adminTry(
+                context,
+                'Couldn’t transfer $spaceName',
+                () => repository.transferSpace(spaceId, member.userId),
+              ) &&
+              context.mounted) {
+            adminToast(context, '$name owns $spaceName now');
+          }
+        },
+      ),
+    if (transfer && (kick || ban)) const SizedBox(height: 12),
     if (kick)
       DuvetButton(
         label: 'Kick from Space',
@@ -674,7 +707,7 @@ class _ProfileState extends State<_Profile> {
                       ),
                     ],
                     if (spaceId != null)
-                      ...removeMemberButtons(
+                      ...memberAdminButtons(
                         context,
                         spaceId: spaceId,
                         member: m,

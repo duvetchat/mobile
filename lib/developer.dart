@@ -22,8 +22,8 @@ import 'widgets/skeleton.dart' show Bone;
 
 // The developer portal, as the desktop's Settings → Developer: teams, their
 // members and invites, their applications and the applications' bots. Only a
-// team's owner is its admin, and only an admin may change anything in it, so
-// the rest see it read-only.
+// team's owner changes anything in it here, as on the desktop, so the rest see
+// it read-only.
 
 /// Copies the link that adds the bot to a Space.
 void copyBotInvite(BuildContext context, String botUserId) {
@@ -41,11 +41,22 @@ class DeveloperPage extends StatefulWidget {
 
 class _DeveloperPageState extends State<DeveloperPage> {
   late Future<List<DevTeam>> _teams;
+  StreamSubscription<DevTeam>? _changed;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _teams = context.repository.teams();
+    // A team handed on, here or elsewhere: its owner as the list says.
+    _changed ??= context.repository.teamChanged.listen((_) {
+      if (mounted) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _changed?.cancel();
+    super.dispose();
   }
 
   void _reload() => setState(() {
@@ -183,13 +194,29 @@ class TeamPage extends StatefulWidget {
 }
 
 class _TeamPageState extends State<TeamPage> {
+  late DevTeam _team = widget.team;
   late String _name = widget.team.name;
   late Future<(List<Member>, List<DevApp>)> _data;
+  StreamSubscription<DevTeam>? _changed;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _data = _load();
+    // Handed on, here or elsewhere (TEAM_UPDATE): the new owner manages it from then on.
+    _changed ??= context.repository.teamChanged.listen((team) {
+      if (team.id != _team.id || !mounted) return;
+      setState(() {
+        _team = team;
+        _name = team.name;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _changed?.cancel();
+    super.dispose();
   }
 
   Future<(List<Member>, List<DevApp>)> _load() {
@@ -201,7 +228,7 @@ class _TeamPageState extends State<TeamPage> {
     _data = _load();
   });
 
-  bool get _owner => widget.team.ownerId == context.repository.profile.value?.id;
+  bool get _owner => _team.ownerId == context.repository.profile.value?.id;
 
   Future<void> _options() async {
     final picked = await showGlassSheet<String>(
@@ -252,6 +279,55 @@ class _TeamPageState extends State<TeamPage> {
     if (await adminTry(context, 'Couldn’t invite them', () => repository.inviteToTeam(widget.team.id, got.$1)) &&
         mounted) {
       adminToast(context, 'Invite sent');
+    }
+  }
+
+  /// What the owner does with a member: hands the team on to them, or takes them out of it.
+  Future<void> _memberOptions(Member m) async {
+    final picked = await showGlassSheet<String>(
+      context,
+      label: m.displayName,
+      builder: (context, scroll) => ListView(
+        controller: scroll,
+        children: [
+          SheetTitle(title: m.displayName),
+          GlassRow(
+            icon: FLucideIcons.crown,
+            label: 'Transfer ownership',
+            onPressed: () => Navigator.of(context).pop('transfer'),
+          ),
+          GlassRow(
+            icon: FLucideIcons.userMinus,
+            label: 'Remove from team',
+            destructive: true,
+            onPressed: () => Navigator.of(context).pop('remove'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (picked) {
+      case 'transfer':
+        await _transfer(m);
+      case 'remove':
+        await _remove(m);
+    }
+  }
+
+  Future<void> _transfer(Member m) async {
+    final sure = await confirmDestructive(
+      context,
+      title: 'Transfer $_name to ${m.displayName}?',
+      body:
+          'They become its owner: they manage it and its applications, and only they can delete it or hand it on. '
+          'You stay in the team.',
+      action: 'Transfer',
+    );
+    if (!sure || !mounted) return;
+    final repository = context.repository;
+    if (await adminTry(context, 'Couldn’t transfer the team', () => repository.transferTeam(_team.id, m.userId)) &&
+        mounted) {
+      adminToast(context, '${m.displayName} owns $_name now');
     }
   }
 
@@ -317,9 +393,9 @@ class _TeamPageState extends State<TeamPage> {
                         child: UserAvatar(name: m.displayName, url: m.avatarUrl, size: 40),
                       ),
                       title: m.displayName,
-                      snippet: m.userId == widget.team.ownerId ? 'Admin' : '@${m.username}',
-                      detail: owner && m.userId != widget.team.ownerId ? 'Double tap to remove' : null,
-                      onTap: owner && m.userId != widget.team.ownerId ? () => _remove(m) : null,
+                      snippet: m.userId == _team.ownerId ? 'Admin' : '@${m.username}',
+                      detail: owner && m.userId != _team.ownerId ? 'Double tap for options' : null,
+                      onTap: owner && m.userId != _team.ownerId ? () => _memberOptions(m) : null,
                     ),
                 ],
               ),

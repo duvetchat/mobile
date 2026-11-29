@@ -2282,4 +2282,64 @@ void main() {
       expect(repository.unread.value, {'r-general'});
     });
   });
+
+  // duvetchat/mobile#424.
+  group('ownership', () {
+    // s-1 as the user owns it.
+    Map<String, dynamic> owned(String owner) => {
+      'id': 's-1',
+      'name': 'Duvet Official',
+      'owner_id': owner,
+      'created_at': _at,
+      'updated_at': _at,
+    };
+
+    test('a Space handed on is its new owner\'s at once, as SPACE_UPDATE from another phone makes it', () async {
+      routes[('PUT', '/api/spaces/s-1/owner')] = (request) {
+        expect(jsonDecode(request.body), {'user_id': _maya});
+        return owned(_maya);
+      };
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', {..._space(), 'space': owned(_me), 'owner_id': _me}));
+      expect(repository.spaceProfile('s-1')!.owner, isTrue);
+
+      await repository.transferSpace('s-1', _maya);
+      expect(repository.spaceProfile('s-1')!.owner, isFalse);
+      expect(repository.spaces.value.single.ownerId, _maya);
+
+      // Handed back on another phone.
+      repository.handleEvent(_event('SPACE_UPDATE', owned(_me)));
+      expect(repository.spaceProfile('s-1')!.owner, isTrue);
+    });
+
+    test('a transfer the API refuses says its reason, and the Space stays the user\'s', () async {
+      routes[('PUT', '/api/spaces/s-1/owner')] = (_) =>
+          http.Response(jsonEncode({'error': "a bot can't own a space"}), 400);
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', {..._space(), 'space': owned(_me), 'owner_id': _me}));
+      await expectLater(
+        repository.transferSpace('s-1', _leo),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', "A bot can't own a space")),
+      );
+      expect(repository.spaceProfile('s-1')!.owner, isTrue);
+    });
+
+    test('a team handed on, here or by TEAM_UPDATE, is told with its new owner', () async {
+      routes[('PUT', '/api/users/@me/teams/t-1/owner')] = (request) {
+        expect(jsonDecode(request.body), {'user_id': _maya});
+        return {'id': 't-1', 'name': 'Acme', 'owner_id': _maya, 'created_at': _at, 'updated_at': _at};
+      };
+      await signIn();
+      final told = <String>[];
+      final heard = repository.teamChanged.listen((t) => told.add('${t.id} ${t.name} ${t.ownerId}'));
+      addTearDown(heard.cancel);
+
+      await repository.transferTeam('t-1', _maya);
+      repository.handleEvent(
+        _event('TEAM_UPDATE', {'id': 't-1', 'name': 'Acme', 'owner_id': _leo, 'created_at': _at, 'updated_at': _at}),
+      );
+      await pumpEventQueue();
+      expect(told, ['t-1 Acme $_maya', 't-1 Acme $_leo']);
+    });
+  });
 }

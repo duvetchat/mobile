@@ -18,7 +18,7 @@ import 'data/images.dart';
 import 'data/models.dart';
 import 'data/repository.dart' show ChatRepository;
 import 'data/scope.dart';
-import 'people.dart' show PersonRow, removeBotAsking, removeMemberButtons;
+import 'people.dart' show PersonRow, memberAdminButtons, removeBotAsking;
 import 'spaces.dart' show deleteSpace, inviteRoomOf, pickSpaceIcon, showInviteSheet;
 import 'shell.dart';
 import 'theme.dart';
@@ -3426,8 +3426,8 @@ class MemberRoleSwitches extends StatelessWidget {
 }
 
 /// One member, in Space settings: their ID, their roles (those the user
-/// manages can be given and taken) and Remove from Space for a bot, or Kick
-/// and Ban for a person.
+/// manages can be given and taken) and Remove from Space for a bot, or
+/// Transfer ownership, Kick and Ban for a person.
 class MemberAdminPage extends StatelessWidget {
   final String spaceId;
   final Member member;
@@ -3496,7 +3496,7 @@ class MemberAdminPage extends StatelessWidget {
                 },
               ),
             ],
-            ...removeMemberButtons(
+            ...memberAdminButtons(
               context,
               spaceId: spaceId,
               member: m,
