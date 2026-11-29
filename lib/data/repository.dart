@@ -359,6 +359,12 @@ abstract interface class ChatRepository {
   Future<void> sendChangeEmail(String email);
   Future<void> changeEmail(String token, String email);
 
+  /// Deletes the account at once and for good, [password] confirming it, with the leave statement of each group the
+  /// API asks for, which this device signs. Then this device's data goes, and the session ends as a sign-out ends it.
+  /// One that owns Spaces or teams throws [AccountOwnsPlaces]; any other refusal an [ActionFailed] with its reason.
+  /// Nothing is deleted when it throws.
+  Future<void> deleteAccount(String password);
+
   /// The user's display name: empty clears it, back to the username. A [bio]
   /// replaces theirs (empty clears it), as a [username] does; left out, each
   /// stays. A refusal the API explains (a username taken, say) throws an

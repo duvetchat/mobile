@@ -318,6 +318,30 @@ void main() {
     timeout: _slow,
   );
 
+  // An account's deletion (duvetchat/mobile#291) took its devices with it, and the session it ended can stop the engine
+  // before the removal's turn: its data goes all the same, and nothing asks the API about a registration.
+  test(
+    "a_deleted_account's_data_goes_even_once_its_engine_stopped,_with_no_registration_to_give_up",
+    () async {
+      final fake = FakeApi();
+      final ana = fake.addUser();
+      final requests = <String>[];
+      final a = await firstDevice(
+        fake,
+        ana,
+        client: watchedClient(fake, seen: (request) => requests.add(_said(request))),
+      );
+      await a.engine.stop();
+      requests.clear();
+      await a.engine.removeThisDevice(accountDeleted: true);
+      expect(requests, isEmpty);
+      await a.host.open(ana);
+      expect((await _status(a))['device_id'], isNull);
+    },
+    skip: noCore,
+    timeout: _slow,
+  );
+
   // Review 24's M4 and M6: deleting this device's data clears its record and what it told of the user's devices; the
   // API's external sender it pinned (Ruling 32) and the records of conversations from before the cutover (Ruling 14's
   // anchor) stay, as they're the account's on this phone, which a next device here takes up.

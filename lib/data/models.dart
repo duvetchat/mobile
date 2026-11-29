@@ -1133,6 +1133,13 @@ class ActionFailed implements Exception {
   String toString() => message;
 }
 
+/// An account's deletion refused while it owns these Spaces and teams: each is handed on or deleted first.
+class AccountOwnsPlaces implements Exception {
+  final List<({String id, String name})> spaces;
+  final List<({String id, String name})> teams;
+  const AccountOwnsPlaces({this.spaces = const [], this.teams = const []});
+}
+
 /// A Space an invite leads to, as its link previews it.
 class InvitePreview {
   final String code;

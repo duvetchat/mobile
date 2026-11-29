@@ -484,6 +484,20 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> changeEmail(String token, String email) async => account.add('change $token $email');
 
+  /// What the next deletions throw, in turn ([AccountOwnsPlaces], [ActionFailed]); with none left, the account goes.
+  final deletionRefusals = <Object>[];
+
+  /// Completes a deletion when set; otherwise it answers at once.
+  Completer<void>? holdDeletion;
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    account.add('delete-account $password');
+    await holdDeletion?.future;
+    if (deletionRefusals.isNotEmpty) throw deletionRefusals.removeAt(0);
+    await endSession();
+  }
+
   /// Why the server refuses a profile change or a picture, if it does.
   String? profileRefused;
   String? pictureRefused;

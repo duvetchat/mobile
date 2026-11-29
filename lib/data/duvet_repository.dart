@@ -4715,6 +4715,57 @@ class DuvetRepository implements ChatRepository {
   Future<void> changeEmail(String token, String email) => _anonymous((api) => api.changeEmail(token, email));
 
   @override
+  Future<void> deleteAccount(String password) async {
+    // Kept from the start: a request the deleted account's session refuses ends the session, its engine with it, before
+    // this device's data could go.
+    final engine = _engine;
+    // The groups' statements by conversation, as the API's 409s ask for them.
+    final statements = <String, String>{};
+    for (var round = 0; ; round++) {
+      final missing = await _explained(
+        (api) async {
+          try {
+            await api.deleteAccount(
+              password,
+              statements: [
+                for (final MapEntry(key: id, value: statement) in statements.entries)
+                  duvet.AccountLeaveStatement(conversationId: id, statement: statement),
+              ],
+            );
+            return const <String>[];
+          } on duvet.DuvetAccountOwnsPlacesException catch (e) {
+            throw AccountOwnsPlaces(
+              spaces: [for (final s in e.spaces) (id: s.id, name: s.name)],
+              teams: [for (final t in e.teams) (id: t.id, name: t.name)],
+            );
+          } on duvet.DuvetStatementsNeededException catch (e) {
+            // A group made since the last statements asks again: they're signed twice at most.
+            if (round == 2) {
+              throw const ActionFailed('Your groups changed while your account was being deleted. Try again.');
+            }
+            return e.conversations;
+          }
+        },
+        unanswered:
+            'Duvet didn’t answer, and your account may be deleted already. Check your connection and try again.',
+      );
+      if (missing.isEmpty) break;
+      for (final (id, statement) in await _changeMembers(null, () => _engine!.leaveStatements(missing))) {
+        statements[id] = statement;
+      }
+    }
+    // Gone, its devices and sessions with it: this device's data goes («Remove this device and delete its data»), then
+    // the session ends here, as a sign-out ends it.
+    try {
+      await engine?.removeThisDevice(accountDeleted: true);
+    } catch (error) {
+      debugPrint("account: this device's encrypted data stays: $error");
+    }
+    // Deleted all the same: a keystore that fails the session's clearing doesn't make it a refusal.
+    await _endSession().catchError((Object error) => debugPrint('account: the session ended with an error: $error'));
+  }
+
+  @override
   Future<void> updateProfile({required String alias, String? bio, String? username}) async {
     final trimmed = alias.trim();
     final about = bio?.trim();
