@@ -943,6 +943,11 @@ class E2EEngine implements DeviceSetupActions {
   /// The person leaves a group, with the statement this device signs: a member's commit takes them out later.
   Future<void> leaveConversation(String conversationId) => _act(() => _groups.leave(conversationId));
 
+  /// The account's deletion (DELETE /api/users/@me): the statement leaving each of [conversationIds], as
+  /// [leaveConversation] signs one, by conversation. None is sent: the deletion carries them.
+  Future<List<(String, String)>> leaveStatements(List<String> conversationIds) =>
+      _act(() => _groups.leaveStatements(conversationIds));
+
   /// The person left the conversation.
   void closeConversation(String conversationId) => _shown.remove(conversationId);
 
@@ -1198,8 +1203,10 @@ class E2EEngine implements DeviceSetupActions {
   /// registration given up where the API lets it go, as that ends the session (review 24's M5 and M4). The app signs
   /// out after. The pinned external sender (Ruling 32) and the records of conversations from before the cutover (Ruling
   /// 14's anchor) stay: they're the account's on this phone, which a next device here takes up. Not where this device
-  /// has no database of its own open ([EngineStage.starting], locked, unsupported).
-  Future<void> removeThisDevice() => _queue(() async {
+  /// has no database of its own open ([EngineStage.starting], locked, unsupported). An [accountDeleted] took its
+  /// devices with it: no registration is left to give up, and its data goes even once the engine stopped, as the
+  /// session it ended may stop it first.
+  Future<void> removeThisDevice({bool accountDeleted = false}) => _queue(evenStopped: accountDeleted, () async {
     const none = {EngineStage.starting, EngineStage.locked, EngineStage.unsupported};
     if (none.contains(_state.value.stage)) throw StateError("this device's encrypted data isn't open here");
     await host.destroy(user);
@@ -1208,7 +1215,7 @@ class E2EEngine implements DeviceSetupActions {
     }
     _contacts.forget();
     await _halt();
-    if (_device case final device?) await giveUpRegistration(this, device);
+    if (_device case final device? when !accountDeleted) await giveUpRegistration(this, device);
     _made = null;
     _rotation = null;
     _setup = null;
@@ -1533,13 +1540,13 @@ class E2EEngine implements DeviceSetupActions {
   /// The flows queued and not done yet: with none, the engine is quiet, which a catch-up's import waits for.
   var _queued = 0;
 
-  /// Runs [work] once the flow before it ended (nothing once stopped). What it throws fails this call alone. The app's
-  /// work puts the backup's pass off until a minute after it; the backup's own ([quiet]) doesn't.
-  Future<void> _queue(Future<void> Function() work, {bool quiet = false}) {
+  /// Runs [work] once the flow before it ended (nothing once stopped, unless [evenStopped]). What it throws fails this
+  /// call alone. The app's work puts the backup's pass off until a minute after it; the backup's own ([quiet]) doesn't.
+  Future<void> _queue(Future<void> Function() work, {bool quiet = false, bool evenStopped = false}) {
     if (!quiet) _notQuiet();
     if (_queued++ == 0) _histories.busy();
     final run = _turn.then((_) async {
-      if (!_stopped) await work();
+      if (!_stopped || evenStopped) await work();
     });
     final turn = _turn = run.catchError((Object error) => debugPrint("e2e: the engine's work failed: $error"));
     unawaited(

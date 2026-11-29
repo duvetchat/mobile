@@ -359,6 +359,12 @@ abstract interface class ChatRepository {
   Future<void> sendChangeEmail(String email);
   Future<void> changeEmail(String token, String email);
 
+  /// Deletes the account at once and for good, [password] confirming it, with the leave statement of each group the
+  /// API asks for, which this device signs. Then this device's data goes, and the session ends as a sign-out ends it.
+  /// One that owns Spaces or teams throws [AccountOwnsPlaces]; any other refusal an [ActionFailed] with its reason.
+  /// Nothing is deleted when it throws.
+  Future<void> deleteAccount(String password);
+
   /// The user's display name: empty clears it, back to the username. A [bio]
   /// replaces theirs (empty clears it), as a [username] does; left out, each
   /// stays. A refusal the API explains (a username taken, say) throws an
@@ -514,6 +520,13 @@ abstract interface class ChatRepository {
   Future<void> inviteToTeam(String teamId, String email);
   Future<void> removeTeamMember(String teamId, String userId);
 
+  /// Hands a team the user owns on to [userId], a member with a verified email: they own it from then on, and the user
+  /// stays in it. Refused in the API's words ([ActionFailed]).
+  Future<void> transferTeam(String teamId, String userId);
+
+  /// A team of the user's as it is after a change, here or on another device: one handed on (TEAM_UPDATE).
+  Stream<DevTeam> get teamChanged;
+
   Future<List<DevApp>> applications(String teamId);
   Future<DevApp> createApplication(String teamId, String name, {String? description});
   Future<DevApp> updateApplication(DevApp app, {String? name, String? description, bool? public});
@@ -585,6 +598,11 @@ abstract interface class ChatRepository {
 
   /// Lifts [userId]'s ban from a Space (Ban Members): they can join again.
   Future<void> unban(String spaceId, String userId);
+
+  /// Hands a Space the user owns on to [userId], a person in it: they own it from then on, and the user stays a member
+  /// with their roles. Its new owner shows at once, as its SPACE_UPDATE brings it to every phone. A refusal the API
+  /// explains throws an [ActionFailed] with its reason.
+  Future<void> transferSpace(String spaceId, String userId);
 
   /// A Space's ID each time someone, here or elsewhere, bans or unbans in it.
   Stream<String> get bansChanged;

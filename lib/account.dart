@@ -17,12 +17,13 @@ import 'data/launcher_icon.dart';
 import 'data/links.dart';
 import 'data/models.dart';
 import 'data/scope.dart';
-import 'developer.dart' show DeveloperPage;
+import 'developer.dart' show DeveloperPage, TeamPage;
 import 'encryption/devices.dart' show DevicesPage, signOut;
 import 'login.dart';
 import 'people.dart';
 import 'sounds_settings.dart';
-import 'space_admin.dart' show AdminPage, AdminPanel, avatarSide, confirmDestructive, saveBannerImage, saveSquareImage;
+import 'space_admin.dart'
+    show AdminPage, AdminPanel, SpaceSettingsPage, avatarSide, confirmDestructive, saveBannerImage, saveSquareImage;
 import 'tabs.dart' show LiveIndicator;
 import 'shell.dart';
 import 'theme.dart';
@@ -1146,6 +1147,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     helper: 'It’s how people mention you.',
                     error: _nameTooLong ? 'Too long: $_nameLength of $maxUsernameLength characters' : null,
                   ),
+                  // Apart, at the foot of the account, as the desktop's (#291).
+                  const SizedBox(height: 32),
+                  AdminPanel(
+                    children: [
+                      GlassRow(
+                        icon: FLucideIcons.trash2,
+                        label: 'Delete account',
+                        destructive: true,
+                        onPressed: () => showGlassDialogSheet<void>(
+                          context,
+                          label: 'Delete your account?',
+                          builder: (_) => const _DeleteAccountSheet(),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -1167,6 +1184,129 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ],
         ),
       ).readable,
+    );
+  }
+}
+
+/// Delete account (#291): what goes and what stays, then the password. The Spaces and teams the account still owns
+/// show, each opening where it's handed on or deleted; once it's deleted, the welcome screen, nothing of the account
+/// left over it.
+class _DeleteAccountSheet extends StatefulWidget {
+  const _DeleteAccountSheet();
+
+  @override
+  State<_DeleteAccountSheet> createState() => _DeleteAccountSheetState();
+}
+
+class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _failure;
+  AccountOwnsPlaces? _owned;
+
+  @override
+  void initState() {
+    super.initState();
+    _password.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  // As sign-up and a reset take a password: 72 bytes at most.
+  bool get _tooLong => utf8.encode(_password.text).length > 72;
+
+  Future<void> _delete() async {
+    final navigator = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await context.repository.deleteAccount(_password.text);
+      navigator.popUntil((route) => route.isFirst);
+    } on AccountOwnsPlaces catch (owned) {
+      if (mounted) setState(() => _owned = owned);
+    } catch (e) {
+      final failure = e is ActionFailed ? e.message : 'Couldn’t delete your account. Try again.';
+      if (mounted) setState(() => _failure = failure);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final me = context.repository.profile.value?.id ?? '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Delete your account?', style: DuvetType.title.copyWith(color: colors.foreground)),
+          const SizedBox(height: 12),
+          Text(
+            'It goes at once and for good: this can’t be undone. Your messages stay, from “Deleted user”, and you leave '
+            'your groups. Spaces and teams you own must be handed on or deleted first.',
+            style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
+          ),
+          if (_owned case final owned?) ...[
+            const SizedBox(height: 16),
+            Text('Hand these on or delete them first', style: DuvetType.label.copyWith(color: colors.foreground)),
+            const SizedBox(height: 8),
+            AdminPanel(
+              children: [
+                for (final s in owned.spaces)
+                  GlassRow(
+                    icon: FLucideIcons.layoutGrid,
+                    label: s.name,
+                    detail: 'Space',
+                    onPressed: () => _open(SpaceSettingsPage(spaceId: s.id)),
+                  ),
+                for (final t in owned.teams)
+                  GlassRow(
+                    icon: FLucideIcons.users,
+                    label: t.name,
+                    detail: 'Team',
+                    onPressed: () => _open(
+                      TeamPage(
+                        team: DevTeam(id: t.id, name: t.name, ownerId: me),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          DuvetTextField(
+            label: 'Password',
+            controller: _password,
+            obscure: true,
+            autofillHints: const [AutofillHints.password],
+            error: _tooLong ? _passwordTooLong : _failure,
+            onChanged: (_) {
+              if (_failure != null) setState(() => _failure = null);
+            },
+          ),
+          const SizedBox(height: 24),
+          DuvetButton(
+            label: 'Delete account',
+            variant: ButtonVariant.destructive,
+            expand: true,
+            busy: _busy,
+            onPressed: _password.text.isEmpty || _tooLong || _busy ? null : _delete,
+          ),
+          const SizedBox(height: 12),
+          DuvetButton(label: 'Cancel', expand: true, onPressed: _busy ? null : () => Navigator.of(context).pop()),
+        ],
+      ),
     );
   }
 }

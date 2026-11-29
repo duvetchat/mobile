@@ -2187,11 +2187,7 @@ class DuvetRepository implements ChatRepository {
         _readStates(data.readStates);
         _publishSpaces();
       case duvet.SpaceUpdateEvent(:final data):
-        _warm([avatarUrl(data.icon)]);
-        if (_spaces[data.id] case final known?) {
-          _spaces[data.id] = (space: data, rooms: known.rooms);
-          _publishSpaces();
-        }
+        _spaceUpdated(data);
       case duvet.SpaceDeletedEvent(:final data):
         _forgetSpace(data.id);
         _assetsChanged();
@@ -2433,6 +2429,8 @@ class DuvetRepository implements ChatRepository {
       // Reloaded rather than added: the same invite twice stays one row.
       case duvet.TeamInviteCreatedEvent():
         unawaited(_reloadTeamInvites());
+      case duvet.TeamUpdatedEvent(:final data):
+        _teamChanged.add(_team(data));
 
       case duvet.ConversationCreatedEvent() ||
           duvet.ConversationUpdatedEvent() ||
@@ -4717,6 +4715,57 @@ class DuvetRepository implements ChatRepository {
   Future<void> changeEmail(String token, String email) => _anonymous((api) => api.changeEmail(token, email));
 
   @override
+  Future<void> deleteAccount(String password) async {
+    // Kept from the start: a request the deleted account's session refuses ends the session, its engine with it, before
+    // this device's data could go.
+    final engine = _engine;
+    // The groups' statements by conversation, as the API's 409s ask for them.
+    final statements = <String, String>{};
+    for (var round = 0; ; round++) {
+      final missing = await _explained(
+        (api) async {
+          try {
+            await api.deleteAccount(
+              password,
+              statements: [
+                for (final MapEntry(key: id, value: statement) in statements.entries)
+                  duvet.AccountLeaveStatement(conversationId: id, statement: statement),
+              ],
+            );
+            return const <String>[];
+          } on duvet.DuvetAccountOwnsPlacesException catch (e) {
+            throw AccountOwnsPlaces(
+              spaces: [for (final s in e.spaces) (id: s.id, name: s.name)],
+              teams: [for (final t in e.teams) (id: t.id, name: t.name)],
+            );
+          } on duvet.DuvetStatementsNeededException catch (e) {
+            // A group made since the last statements asks again: they're signed twice at most.
+            if (round == 2) {
+              throw const ActionFailed('Your groups changed while your account was being deleted. Try again.');
+            }
+            return e.conversations;
+          }
+        },
+        unanswered:
+            'Duvet didn’t answer, and your account may be deleted already. Check your connection and try again.',
+      );
+      if (missing.isEmpty) break;
+      for (final (id, statement) in await _changeMembers(null, () => _engine!.leaveStatements(missing))) {
+        statements[id] = statement;
+      }
+    }
+    // Gone, its devices and sessions with it: this device's data goes («Remove this device and delete its data»), then
+    // the session ends here, as a sign-out ends it.
+    try {
+      await engine?.removeThisDevice(accountDeleted: true);
+    } catch (error) {
+      debugPrint("account: this device's encrypted data stays: $error");
+    }
+    // Deleted all the same: a keystore that fails the session's clearing doesn't make it a refusal.
+    await _endSession().catchError((Object error) => debugPrint('account: the session ended with an error: $error'));
+  }
+
+  @override
   Future<void> updateProfile({required String alias, String? bio, String? username}) async {
     final trimmed = alias.trim();
     final about = bio?.trim();
@@ -5344,6 +5393,20 @@ class DuvetRepository implements ChatRepository {
   @override
   Future<void> unban(String spaceId, String userId) => _explained((api) => api.unbanUser(spaceId, userId));
 
+  // The answer is the Space with its new owner, which SPACE_UPDATE brings too.
+  @override
+  Future<void> transferSpace(String spaceId, String userId) async =>
+      _spaceUpdated(await _explained((api) => api.transferSpaceOwnership(spaceId, userId)));
+
+  /// A Space as it is after a change: SPACE_UPDATE's, or a change's answer.
+  void _spaceUpdated(duvet.GatewaySpace data) {
+    _warm([avatarUrl(data.icon)]);
+    if (_spaces[data.id] case final known?) {
+      _spaces[data.id] = (space: data, rooms: known.rooms);
+      _publishSpaces();
+    }
+  }
+
   final _bansChanged = StreamController<String>.broadcast();
 
   @override
@@ -5552,6 +5615,16 @@ class DuvetRepository implements ChatRepository {
   @override
   Future<void> removeTeamMember(String teamId, String userId) =>
       _explained((api) => api.removeTeamMember(teamId, userId));
+
+  // The answer is the team with its new owner, which TEAM_UPDATE brings too.
+  @override
+  Future<void> transferTeam(String teamId, String userId) async =>
+      _teamChanged.add(_team(await _explained((api) => api.transferTeamOwnership(teamId, userId))));
+
+  final _teamChanged = StreamController<DevTeam>.broadcast();
+
+  @override
+  Stream<DevTeam> get teamChanged => _teamChanged.stream;
 
   @override
   Future<List<DevApp>> applications(String teamId) async => [
@@ -6431,6 +6504,7 @@ class DuvetRepository implements ChatRepository {
     _signedOut.close();
     _resumed.close();
     _bansChanged.close();
+    _teamChanged.close();
     mentions.dispose();
     for (final timer in _noticeTimers.values) {
       timer.cancel();
