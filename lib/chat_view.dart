@@ -1009,6 +1009,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
 
   void _stopTyping(String? userId) => _typing.remove(userId)?.expiry.cancel();
 
+  /// What Send was last built with: a change that leaves [_canSend] other than it rebuilds the button, whatever
+  /// changed meanwhile (a send clears the box before its files, and a file leaves the tray with no key).
   bool _couldSend = false;
 
   void _onComposerChanged() {
@@ -1027,7 +1029,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     if (query != _query || _canSend != _couldSend || slash != _slash) {
       setState(() {
         _query = query;
-        _couldSend = _canSend;
         _slash = slash;
       });
     }
@@ -3147,7 +3148,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                                     hint: widget.threadOf != null
                                         ? 'Reply in thread'
                                         : 'Message ${widget.title.replaceFirst('# ', '#')}',
-                                    canSend: _canSend,
+                                    canSend: _couldSend = _canSend,
                                     editing: _editing != null,
                                     onAttach: _openAttachMenu,
                                     onEmoji: _openPicker,
