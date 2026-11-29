@@ -135,6 +135,20 @@ _Account _account(int n) {
 /// Every device made here, which the witness's case looks through and the file's end stops.
 final _made = <_Device>[];
 
+/// The API's encryption routes, which note by kind the decryption failures the engine reports: a failed wait prints
+/// them.
+class _Api extends duvet.E2eApi {
+  _Api(super.api);
+
+  final failures = <String>[];
+
+  @override
+  Future<void> reportDecryptFailure(String kind, {int? count}) {
+    failures.add('$kind × ${count ?? 1}');
+    return super.reportDecryptFailure(kind, count: count);
+  }
+}
+
 /// A device of an account's on the stack, as the app runs one and as live_test.dart's: a session saying what the app
 /// is, whose login's challenge the engine keeps; a gateway identified with no device, then once more with the one the
 /// engine registers (Ruling 30); its record, in memory; and the engine, on a core of its own in a folder of its own.
@@ -150,7 +164,7 @@ class _Device {
   StreamSubscription<duvet.GatewayEventPayload>? _heard;
   late final Future<void> Function() end;
 
-  duvet.E2eApi get api => duvet.E2eApi(rest);
+  late final api = _Api(rest);
 
   static Future<_Device> start(_Account account) async {
     final router = _router();
@@ -256,7 +270,11 @@ bool Function(ShownMessage row) _withText(String text) =>
     (row) => row.text == text;
 
 Future<_Shown> _read(_Device d, String conversation, String text, String author, {Duration timeout = _step}) =>
-    _until(() => _shown(d, conversation, author, _withText(text)), timeout: timeout);
+    _watching(
+      [d],
+      conversation,
+      () => _until(() => _shown(d, conversation, author, _withText(text)), timeout: timeout),
+    );
 
 /// The conversation of this user's list that passes [which], once it's there.
 Future<duvet.Conversation> _listed(
@@ -269,6 +287,65 @@ Future<duvet.Conversation> _listed(
 Future<Map<String, Object?>?> _held(_Device d, String conversation) => d.host.gate
     .handle<Map<String, Object?>>({'cmd': 'group', 'conversation_id': conversation})
     .then<Map<String, Object?>?>((group) => group, onError: (Object _) => null);
+
+/// What [d] holds of the conversation, which a wait on it that fails prints first (duvetchat/api#431): its engine's
+/// state and what the conversation says, how far it applied the queue and from where it's in the group, the group's
+/// epoch, each row as [number, state, author, ID or nonce], and the failures it reported. Never a message's text, which
+/// the witness's case looks for in what's printed.
+Future<String> _view(_Device d, String conversation) async {
+  final group = await _held(d, conversation);
+  final rows = await _rows(d, conversation).then<Object>(
+    (all) => [
+      for (final row in all) [row.seq, row.status.name, row.userId, row.messageId ?? 'nonce ${row.nonce}'],
+    ],
+    onError: (Object error) => '$error',
+  );
+  return jsonEncode({
+    'engine': d.engine.state.value.stage.name,
+    'conversation': d.engine.conversationState(conversation)?.toString(),
+    'through': switch (d.engine.appliedThrough(conversation)) {
+      null => 'none this run',
+      final applied => applied.through,
+    },
+    'joined': d.engine.joinedSeq(conversation),
+    'epoch': group?['epoch'],
+    'leaves': (group?['devices'] as List?)?.length ?? 0,
+    'rows': rows,
+    'failures': d.api.failures,
+  });
+}
+
+/// Prints what each of [devices] holds of the conversation.
+Future<void> _explain(List<_Device> devices, String conversation) async {
+  for (final d in devices) {
+    final view = await _view(d, conversation).catchError((Object error) => '$error');
+    debugPrint('interop: device ${d.device} in conversation $conversation: $view');
+  }
+}
+
+/// Runs a wait on the conversation: when it fails, what each of [devices] holds of it is printed before its error.
+Future<T> _watching<T>(List<_Device> devices, String conversation, Future<T> Function() wait) async {
+  try {
+    return await wait();
+  } catch (_) {
+    await _explain(devices, conversation);
+    rethrow;
+  }
+}
+
+/// The person's message, sent: its ID, once the API has it. One left waiting on the device fails here, with what the
+/// device holds of the conversation, where it would pass for sent. Another flush of the conversation's may have sent it
+/// first, which leaves `sendMessage` nothing to give: `sentUnder` has it then.
+Future<String> _send(_Device d, Outgoing message) async {
+  final id = message.conversationId;
+  final sent = (await d.engine.sendMessage(message))?.id ?? (await d.engine.sentUnder(id, message.nonce))?.messageId;
+  final waits = (await d.engine.pendingMessages(id)).any((one) => one.nonce == message.nonce);
+  if (sent == null || waits) {
+    await _explain([d], id);
+    fail("message ${message.nonce} wasn't sent: ${waits ? 'it waits on the device' : 'the API has none of it'}");
+  }
+  return sent;
+}
 
 /// Takes the friend request [from] sent this device's user.
 Future<void> _befriend(_Device d, String from) async {
@@ -374,18 +451,17 @@ void main() {
       );
       _dm = conv.id;
       await _b1.engine.openConversation(_dm);
-      await _eventually(() async => await _held(_b1, _dm) != null);
+      await _watching([_b1], _dm, () => _eventually(() async => await _held(_b1, _dm) != null));
       final hello = await _read(_b1, _dm, _Script.aliceHello, alice.id);
       await _read(_b1, _dm, _Script.aliceWitness, alice.id);
       final doomed = await _read(_b1, _dm, _Script.aliceGone, alice.id);
 
-      final reply = (await _b1.engine.sendMessage(
+      final reply = await _send(
+        _b1,
         Outgoing(conversationId: _dm, nonce: uuidv4(), text: _Script.bobHello(alice.id), replyTo: hello.row.messageId),
-      ))!;
-      await _b1.engine.sendMessage(Outgoing(conversationId: _dm, nonce: uuidv4(), text: _Script.bobWitness));
-      final mine = (await _b1.engine.sendMessage(
-        Outgoing(conversationId: _dm, nonce: uuidv4(), text: _Script.bobGone),
-      ))!;
+      );
+      await _send(_b1, Outgoing(conversationId: _dm, nonce: uuidv4(), text: _Script.bobWitness));
+      final mine = await _send(_b1, Outgoing(conversationId: _dm, nonce: uuidv4(), text: _Script.bobGone));
       // The API holds none of their text.
       final contents = [for (final m in await _until(() => _b1.rest.getDirectMessages(_dm), every: _poll)) m.content];
       expect(jsonEncode(contents).contains(_witness), isFalse);
@@ -394,10 +470,14 @@ void main() {
       final edited = await _read(_b1, _dm, _Script.aliceEdited, alice.id);
       expect(edited.row.messageId, hello.row.messageId);
       expect(edited.row.editedAt, isNotNull);
-      await _eventually(() async => (await _b1.engine.messages(_dm, [doomed.row.messageId!])).isEmpty);
-      await _b1.engine.editMessage(_dm, reply.id, _Script.bobEdited(alice.id));
-      await _b1.engine.deleteMessage(_dm, mine.id);
-      _gone.addAll([doomed.row.messageId!, mine.id]);
+      await _watching(
+        [_b1],
+        _dm,
+        () => _eventually(() async => (await _b1.engine.messages(_dm, [doomed.row.messageId!])).isEmpty),
+      );
+      await _b1.engine.editMessage(_dm, reply, _Script.bobEdited(alice.id));
+      await _b1.engine.deleteMessage(_dm, mine);
+      _gone.addAll([doomed.row.messageId!, mine]);
     },
     skip: skip ?? noCore,
     timeout: const Timeout(Duration(minutes: 14)),
@@ -429,12 +509,16 @@ void main() {
         expect((drawn?.width, drawn?.height), (320, 240));
       }
 
-      final note = await _until(
-        () => _shown(
-          _b1,
-          _dm,
-          alice.id,
-          (row) => row.text == null && shownFile(row.attachments.firstOrNull)?.said == 'audio/webm',
+      final note = await _watching(
+        [_b1],
+        _dm,
+        () => _until(
+          () => _shown(
+            _b1,
+            _dm,
+            alice.id,
+            (row) => row.text == null && shownFile(row.attachments.firstOrNull)?.said == 'audio/webm',
+          ),
         ),
       );
       final sound = shownFile(note.row.attachments.single)!;
@@ -443,8 +527,10 @@ void main() {
       expect((await _opened(_b1, sound, note.listed)).type, 'audio/webm');
 
       // The sticker: an empty envelope here, its sticker in the clear in the API's listing.
-      final sticker = await _until(
-        () => _shown(_b1, _dm, alice.id, (row) => row.text == null && row.attachments.isEmpty),
+      final sticker = await _watching(
+        [_b1],
+        _dm,
+        () => _until(() => _shown(_b1, _dm, alice.id, (row) => row.text == null && row.attachments.isEmpty)),
       );
       expect(sticker.listed?.stickerAttachmentId, _sticker);
       expect(drawnAs(text: sticker.row.text, attachments: sticker.row.attachments, sticker: true), Drawn.sticker);
@@ -474,7 +560,7 @@ void main() {
           height: facts.height,
           thumbnail: facts.thumbnail,
         );
-        await _b1.engine.sendMessage(Outgoing(conversationId: _dm, nonce: uuidv4(), text: text, files: [shared]));
+        await _send(_b1, Outgoing(conversationId: _dm, nonce: uuidv4(), text: text, files: [shared]));
       }
       final voice = FileToSeal(
         bytes: _audio('audio/ogg'),
@@ -482,7 +568,7 @@ void main() {
         durationMs: _Script.bobVoiceMs,
         waveform: _Script.bobWaveform,
       );
-      await _b1.engine.sendMessage(Outgoing(conversationId: _dm, nonce: uuidv4(), files: [voice]));
+      await _send(_b1, Outgoing(conversationId: _dm, nonce: uuidv4(), files: [voice]));
     },
     skip: skip ?? noCore,
     timeout: const Timeout(Duration(minutes: 8)),
@@ -505,7 +591,7 @@ void main() {
       // It came in the catch-up her engine took, which says who shared it.
       final caught = await _read(_c1, _toCarol, _Script.toCarol, alice.id);
       expect(caught.row.sharedBy, alice.id);
-      await _c1.engine.sendMessage(Outgoing(conversationId: _toCarol, nonce: uuidv4(), text: _Script.carolAnswer));
+      await _send(_c1, Outgoing(conversationId: _toCarol, nonce: uuidv4(), text: _Script.carolAnswer));
     },
     skip: skip ?? noCore,
     timeout: const Timeout(Duration(minutes: 6)),
@@ -519,16 +605,18 @@ void main() {
       _group = conv.id;
       await _b1.engine.openConversation(_group);
       final first = await _read(_b1, _group, _Script.groupAlice, alice.id);
-      final second = (await _b1.engine.sendMessage(
-        Outgoing(conversationId: _group, nonce: uuidv4(), text: _Script.groupBob),
-      ))!;
+      final second = await _send(_b1, Outgoing(conversationId: _group, nonce: uuidv4(), text: _Script.groupBob));
 
       await _listed(_c1, (c) => c.id == _group);
       await _c1.engine.openConversation(_group);
-      await _eventually(() async => await _held(_c1, _group) != null);
-      final ids = [first.row.messageId!, second.id];
+      await _watching([_c1], _group, () => _eventually(() async => await _held(_c1, _group) != null));
+      final ids = [first.row.messageId!, second];
       expect(await _c1.engine.messages(_group, ids), isEmpty);
-      final offer = await _until(() async => (_c1.engine.historyOffers.value[_group] ?? const []).firstOrNull);
+      final offer = await _watching(
+        [_c1],
+        _group,
+        () => _until(() async => (_c1.engine.historyOffers.value[_group] ?? const []).firstOrNull),
+      );
       expect((offer.fromUserId, offer.range), (alice.id, 'week'));
       await _c1.engine.takeHistoryOffer(offer.shareId);
       final rows = {for (final row in await _c1.engine.messages(_group, ids)) row.messageId: row};
@@ -536,7 +624,7 @@ void main() {
         [for (final id in ids) (rows[id]?.text, rows[id]?.sharedBy)],
         [(_Script.groupAlice, alice.id), (_Script.groupBob, alice.id)],
       );
-      await _c1.engine.sendMessage(Outgoing(conversationId: _group, nonce: uuidv4(), text: _Script.groupCarol));
+      await _send(_c1, Outgoing(conversationId: _group, nonce: uuidv4(), text: _Script.groupCarol));
     },
     skip: skip ?? noCore,
     timeout: const Timeout(Duration(minutes: 8)),
@@ -549,7 +637,7 @@ void main() {
       await _read(_b1, _group, _Script.groupCarol, carol.id);
       await _b1.engine.leaveConversation(_group);
       await _eventually(() async => !(await _b1.rest.getConversations()).any((c) => c.id == _group), every: _poll);
-      await _eventually(() async => await _held(_c1, _group) == null);
+      await _watching([_c1], _group, () => _eventually(() async => await _held(_c1, _group) == null));
       expect((await _until(_c1.rest.getConversations, every: _poll)).any((c) => c.id == _group), isFalse);
     },
     skip: skip ?? noCore,

@@ -4699,7 +4699,16 @@ class DuvetRepository implements ChatRepository {
   Future<void> forgotPassword(String email) => _anonymous((api) => api.forgotPassword(email));
 
   @override
-  Future<void> resetPassword(String token, String password) => _anonymous((api) => api.resetPassword(token, password));
+  Future<void> resetPassword(String token, String password) async {
+    try {
+      await _anonymous((api) => api.resetPassword(token, password));
+    } on duvet.DuvetApiException catch (e) {
+      // The API's reason for a password it refuses (one of the most common, say), which leaves the link for another;
+      // an unknown, expired or used link is a 404.
+      if (_serverReason(e) case final reason? when e.statusCode == 400) throw ActionFailed(reason);
+      rethrow;
+    }
+  }
 
   @override
   Future<void> sendChangeEmail(String email) => _call((api) => api.sendChangeEmail(email));

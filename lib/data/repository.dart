@@ -350,6 +350,9 @@ abstract interface class ChatRepository {
 
   /// Emails a link to reset the password of the account using [email].
   Future<void> forgotPassword(String email);
+
+  /// Sets a new password with the token from the emailed link. A password the API refuses (one of the most common, say)
+  /// throws an [ActionFailed] with its reason: the link still takes another.
   Future<void> resetPassword(String token, String password);
 
   /// Emails a link to [email] to move the account there.

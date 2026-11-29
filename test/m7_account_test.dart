@@ -259,6 +259,46 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a new password the server refuses says why, and the link takes another; over 72 bytes it can\'t go', (
+    tester,
+  ) async {
+    final repository = await pumpApp(
+      tester,
+      signedIn: false,
+      setUp: (r) => r.newPasswordRefused = 'This password is too common',
+    );
+    links.controller.add(Uri.parse('https://duvet.chat/reset-password?token=t0k'));
+    await tester.pumpAndSettle();
+    final field = find.byType(EditableText).last;
+    final save = find.bySemanticsLabel('Save password');
+    bool saveEnabled() =>
+        tester.getSemantics(save).getSemanticsData().flagsCollection.isEnabled.toString().contains('isTrue');
+
+    // 40 characters, 80 bytes: as sign-up, the API's 72 bytes are said before anything goes.
+    await tester.enterText(field, 'é' * 40);
+    await tester.pump();
+    expect(find.text('Too long: 72 characters at most, fewer with accents or emoji'), findsOneWidget);
+    expect(saveEnabled(), isFalse);
+
+    await tester.enterText(field, 'Password123');
+    await tester.pump();
+    expect(saveEnabled(), isTrue);
+    await tapLabel(tester, 'Save password');
+    expect(find.text('This password is too common'), findsOneWidget);
+    expect(find.text('Choose a new password'), findsOneWidget);
+    expect(repository.account, isEmpty);
+
+    // Typing another takes the refusal away, and the same link sets it.
+    repository.newPasswordRefused = null;
+    await tester.enterText(field, 'a new password 7');
+    await tester.pump();
+    expect(find.text('This password is too common'), findsNothing);
+    await tapLabel(tester, 'Save password');
+    expect(repository.account.last, 'reset t0k');
+    await tester.pump(const Duration(seconds: 4));
+    semantics.dispose();
+  });
+
   testWidgets('verify and change-email links work while signed in', (tester) async {
     final repository = await pumpApp(tester);
     links.controller.add(Uri.parse('https://duvet.chat/verify?token=v1'));
