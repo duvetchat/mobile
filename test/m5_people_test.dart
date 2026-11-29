@@ -885,4 +885,90 @@ void main() {
     expect(find.bySemanticsLabel('leo, @leo'), findsNothing);
     semantics.dispose();
   });
+
+  // mobile#188: Duvet staff set anyone's flags and badges from their profile, as on the desktop.
+  group('flags and badges', () {
+    final staff = Profile(id: FakeRepository.me.id, username: 'gaby', alias: 'Gaby', flags: staffFlag);
+
+    Future<void> openLeo(WidgetTester tester) async {
+      await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Spaces')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Design Guild'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('# general'));
+      await tester.pumpAndSettle();
+      await tapLabel(tester, 'Leo’s profile');
+    }
+
+    Future<void> openEditor(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Edit flags and badges'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit flags and badges'));
+      await tester.pumpAndSettle();
+    }
+
+    bool on(WidgetTester tester, String label) =>
+        tester.widget<DuvetSwitch>(find.byWidgetPredicate((w) => w is DuvetSwitch && w.label == label)).value;
+    VoidCallback? save(WidgetTester tester) =>
+        tester.widget<DuvetButton>(find.widgetWithText(DuvetButton, 'Save')).onPressed;
+
+    testWidgets('nobody but Duvet staff is offered them', (tester) async {
+      await pumpApp(tester);
+      await openLeo(tester);
+      expect(find.text('Ban from Space'), findsOneWidget, reason: 'the profile is drawn to its end');
+      expect(find.text('Edit flags and badges'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('staff turn them on and off from what the API has, and save them together', (tester) async {
+      final repository = await pumpApp(
+        tester,
+        setUp: (r) => r
+          ..profile.value = staff
+          ..userFlagsOf[_leo] = (flags: 0, badges: 1),
+      );
+      await openLeo(tester);
+      await openEditor(tester);
+      expect(find.text('leo · @leo'), findsOneWidget);
+      expect((on(tester, 'Staff'), on(tester, 'Silly')), (false, true));
+      expect(save(tester), isNull, reason: 'nothing changed yet');
+
+      await tapLabel(tester, 'Staff');
+      await tapLabel(tester, 'Silly');
+      await tapLabel(tester, 'Save');
+      expect(repository.flagsSaved, [(_leo, staffFlag, 0)]);
+      expect(find.text('Saved leo’s flags and badges'), findsOneWidget);
+      expect(find.byType(DuvetSwitch), findsNothing, reason: 'the editor closes');
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
+
+    testWidgets('what the API doesn\'t give is asked again; a refused save says why and keeps the switches', (
+      tester,
+    ) async {
+      final repository = await pumpApp(
+        tester,
+        setUp: (r) => r
+          ..profile.value = staff
+          ..refusals['userFlags'] = 'Duvet didn’t answer'
+          ..refusals['setUserFlags'] = 'You aren’t Duvet staff',
+      );
+      await openLeo(tester);
+      await openEditor(tester);
+      expect(find.text('Couldn’t load their flags and badges'), findsOneWidget);
+      expect(save(tester), isNull);
+
+      repository.refusals.remove('userFlags');
+      await tapLabel(tester, 'Try again');
+      expect((on(tester, 'Staff'), on(tester, 'Silly')), (false, false));
+      await tapLabel(tester, 'Silly');
+      await tapLabel(tester, 'Save');
+      expect(find.text('You aren’t Duvet staff'), findsOneWidget);
+      expect(repository.flagsSaved, isEmpty);
+      expect(on(tester, 'Silly'), isTrue, reason: 'the editor stays, as it was');
+      expect(save(tester), isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
+  });
 }

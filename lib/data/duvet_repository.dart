@@ -4622,6 +4622,7 @@ class DuvetRepository implements ChatRepository {
       bannerUrl: avatarUrl(me.banner),
       bio: me.custom.trim().isEmpty ? null : me.custom,
       emailVerified: me.emailVerified,
+      flags: me.flags,
       // An answer that doesn't say keeps the status known (READY's, say).
       status: _chosen(me.status) ?? (profile.value?.id == me.id ? profile.value?.status : null) ?? Presence.online,
     );
@@ -5966,6 +5967,18 @@ class DuvetRepository implements ChatRepository {
       bannerUrl: avatarUrl(u.banner),
     );
   }
+
+  // The same route as [user]'s, read whole: duvet_client's user leaves out the flags and badges the API sends.
+  @override
+  Future<({int flags, int badges})> userFlags(String userId) async {
+    final response = await _call((api) => api.request('GET', '/api/users/$userId', 'get user'));
+    final user = jsonDecode(response.body) as Map<String, dynamic>;
+    return (flags: user['flags'] as int? ?? 0, badges: user['badges'] as int? ?? 0);
+  }
+
+  @override
+  Future<void> setUserFlags(String userId, {required int flags, required int badges}) =>
+      _explained((api) => api.updateUserFlagsBadges(userId, flags: flags, badges: badges));
 
   @override
   Future<void> addBot(String spaceId, String botId) => _explained((api) => api.addBotToSpace(spaceId, botId));

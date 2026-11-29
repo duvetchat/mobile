@@ -3237,6 +3237,12 @@ void main() {
       expect(profileFromJson(profileToJson(p)).status, Presence.doNotDisturb);
       expect(profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby'))).status, Presence.online);
     });
+
+    test('the cache keeps the flags, staff among them (mobile#188)', () {
+      expect(profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby', flags: staffFlag))).staff, isTrue);
+      // A profile kept before flags were: none.
+      expect(profileFromJson({'id': _me, 'username': 'gaby'}).staff, isFalse);
+    });
   });
 
   // What the user is notified of in each place: a room's own level, else its Space's, else the Space's default

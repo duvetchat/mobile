@@ -423,6 +423,7 @@ Map<String, Object?> profileToJson(Profile p) => {
   'bio': p.bio,
   'emailVerified': p.emailVerified,
   'status': p.status.name,
+  'flags': p.flags,
 };
 
 Profile profileFromJson(Map<String, Object?> j) => Profile(
@@ -434,6 +435,7 @@ Profile profileFromJson(Map<String, Object?> j) => Profile(
   bio: j['bio'] as String?,
   emailVerified: j['emailVerified'] as bool? ?? true,
   status: j['status'] == Presence.doNotDisturb.name ? Presence.doNotDisturb : Presence.online,
+  flags: j['flags'] as int? ?? 0,
 );
 
 Map<String, Object?> conversationToJson(ConversationSummary c) => {

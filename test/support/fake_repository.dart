@@ -1433,6 +1433,23 @@ class FakeRepository implements ChatRepository {
   @override
   Future<Member> user(String userId) async => users[userId] ?? (throw const ActionFailed('Couldn’t find that user'));
 
+  /// Each user's flags and badges, as the API has them; every save, in order.
+  final userFlagsOf = <String, ({int flags, int badges})>{};
+  final flagsSaved = <(String, int, int)>[];
+
+  @override
+  Future<({int flags, int badges})> userFlags(String userId) async {
+    _refuse('userFlags');
+    return userFlagsOf[userId] ?? (flags: 0, badges: 0);
+  }
+
+  @override
+  Future<void> setUserFlags(String userId, {required int flags, required int badges}) async {
+    _refuse('setUserFlags');
+    flagsSaved.add((userId, flags, badges));
+    userFlagsOf[userId] = (flags: flags, badges: badges);
+  }
+
   @override
   Future<void> addBot(String spaceId, String botId) async {
     _refuse('addBot');

@@ -2342,4 +2342,34 @@ void main() {
       expect(told, ['t-1 Acme $_maya', 't-1 Acme $_leo']);
     });
   });
+
+  // mobile#188.
+  group('flags and badges', () {
+    test('the user\'s own flags tell staff; anyone\'s are read from their user, and saved together', () async {
+      routes[('GET', '/api/users/@me')] = (_) => {..._user(_me, 'gaby'), 'email_verified': true, 'flags': staffFlag};
+      routes[('GET', '/api/users/$_leo')] = (_) => {..._user(_leo, 'leo'), 'flags': 0, 'badges': 1};
+      routes[('PATCH', '/api/internal/users/$_leo/flags-badges')] = (request) => {
+        ..._user(_leo, 'leo'),
+        ...jsonDecode(request.body) as Map<String, dynamic>,
+      };
+      await signIn();
+      expect(repository.profile.value!.staff, isTrue);
+
+      expect(await repository.userFlags(_leo), (flags: 0, badges: 1));
+      await repository.setUserFlags(_leo, flags: staffFlag, badges: 0);
+      expect((requests.last.method, requests.last.url.path), ('PATCH', '/api/internal/users/$_leo/flags-badges'));
+      expect(jsonDecode(requests.last.body), {'flags': staffFlag, 'badges': 0});
+    });
+
+    test('anyone else isn\'t staff, and a save the API refuses says why', () async {
+      routes[('PATCH', '/api/internal/users/$_leo/flags-badges')] = (_) =>
+          http.Response(jsonEncode({'error': 'staff only'}), 403, headers: {'content-type': 'application/json'});
+      await signIn();
+      expect(repository.profile.value!.staff, isFalse);
+      await expectLater(
+        repository.setUserFlags(_leo, flags: staffFlag, badges: 0),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'Staff only')),
+      );
+    });
+  });
 }

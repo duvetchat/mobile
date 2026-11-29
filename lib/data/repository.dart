@@ -742,6 +742,13 @@ abstract interface class ChatRepository {
   /// someone who left.
   Future<Member> user(String userId);
 
+  /// [userId]'s flags and badges as the API has them now, which Duvet staff's editor of them starts from.
+  Future<({int flags, int badges})> userFlags(String userId);
+
+  /// Sets [userId]'s flags and badges, for Duvet staff: the API refuses anyone else. A refusal the API explains throws
+  /// an [ActionFailed] with its reason.
+  Future<void> setUserFlags(String userId, {required int flags, required int badges});
+
   /// A user's name, if any list or message seen this session gave it.
   String? nameOf(String userId);
 

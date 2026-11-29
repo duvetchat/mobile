@@ -15,6 +15,9 @@ bool isPictureType(String contentType) {
   return type.startsWith('image/') && !type.contains('xml') && !type.contains('svg');
 }
 
+/// The flag of Duvet staff, who set anyone's flags and badges (the API's FlagStaff).
+const staffFlag = 1 << 0;
+
 /// The signed-in user.
 class Profile {
   final String id;
@@ -33,6 +36,9 @@ class Profile {
   /// what others see while they're connected.
   final Presence status;
 
+  /// What Duvet marks them as, as the API numbers its flags: [staffFlag] among them.
+  final int flags;
+
   const Profile({
     required this.id,
     required this.username,
@@ -42,9 +48,13 @@ class Profile {
     this.bio,
     this.emailVerified = true,
     this.status = Presence.online,
+    this.flags = 0,
   });
 
   String get displayName => alias?.isNotEmpty == true ? alias! : username;
+
+  /// Duvet staff: they set anyone's flags and badges, from their profile.
+  bool get staff => flags & staffFlag != 0;
 
   /// The same profile, with [status] chosen.
   Profile withStatus(Presence status) => Profile(
@@ -56,6 +66,7 @@ class Profile {
     bio: bio,
     emailVerified: emailVerified,
     status: status,
+    flags: flags,
   );
 }
 
