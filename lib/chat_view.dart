@@ -460,9 +460,16 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   /// ones a failed list left out, and what changed in the Spaces' since.
   Future<List<Sticker>> _lookUpStickers() {
     final stickers = _repository.stickers();
-    stickers.then((s) {
-      if (mounted) setState(() => _stickerList = s);
-    }, onError: (Object e) => debugPrint('stickers: $e'));
+    stickers.then(
+      (s) {
+        if (mounted) setState(() => _stickerList = s);
+      },
+      onError: (Object e) {
+        debugPrint('stickers: $e');
+        // The default stickers' list came back too: a message's is drawn now (defaultStickerArt).
+        if (mounted) setState(() {});
+      },
+    );
     return stickers;
   }
 

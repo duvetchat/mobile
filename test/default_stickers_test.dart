@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:duvet/data/default_stickers.dart';
 import 'package:duvet/data/emoji_catalog.dart';
 import 'package:duvet/data/models.dart';
@@ -176,6 +178,43 @@ void main() {
     repository.defaultStickers = [Sticker.defaultOne(art)];
     await openStickers();
     expect(find.text('DUVET GHOST'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets("a default sticker in a chat waits for the API's list of them, never fetched by its files' names", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final repository = FakeRepository()..holdStickers = Completer();
+    await tester.pumpWidget(DuvetApp(repository: repository));
+    await tester.pumpAndSettle();
+    repository.history['c-maya']!.add(
+      ChatMessage(
+        id: 'm-sticker',
+        authorId: FakeRepository.maya,
+        authorName: 'Maya',
+        content: '',
+        createdAt: DateTime(2026, 10, 23, 9, 31),
+        defaultStickerId: 'ghost/wave',
+      ),
+    );
+    await tester.tap(find.text('Maya'));
+    // Its square pulses while the list waits: nothing settles.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    Iterable<String?> drawn() => tester
+        .widgetList<Image>(find.descendant(of: find.byType(StickerView), matching: find.byType(Image)))
+        .map(_urlOf);
+    expect(drawn(), isEmpty);
+    expect(find.bySemanticsLabel('Sticker'), findsOneWidget);
+
+    repository.holdStickers!.complete();
+    await tester.pumpAndSettle();
+    expect(drawn(), [art.animated.light]);
     semantics.dispose();
   });
 }

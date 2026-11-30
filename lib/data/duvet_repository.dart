@@ -6197,6 +6197,8 @@ class DuvetRepository implements ChatRepository {
       return [...await defaults, ...spaces];
     } catch (_) {
       if (identical(_stickers, pending)) _stickers = null;
+      // The default ones' list comes back first: what hears of the failure draws a message's default sticker then.
+      await defaults;
       rethrow;
     }
   }
@@ -6206,6 +6208,9 @@ class DuvetRepository implements ChatRepository {
 
   // The default stickers' list, kept once it came.
   Future<List<Sticker>>? _defaultList;
+
+  // Whether a list of the default stickers came back, with them or failed ([defaultStickerArt]).
+  var _defaultsSettled = false;
 
   /// The default stickers, or none while the API's list can't be had: a failed one isn't kept, so the next call asks
   /// again, the Spaces' showing meanwhile.
@@ -6217,6 +6222,8 @@ class DuvetRepository implements ChatRepository {
       debugPrint('default stickers: $e');
       if (identical(_defaultList, pending)) _defaultList = null;
       return const [];
+    } finally {
+      _defaultsSettled = true;
     }
   }
 
@@ -6246,15 +6253,20 @@ class DuvetRepository implements ChatRepository {
   String _rootUrl(String path) => _router.urlFromPath(path, root: true).toString();
 
   @override
-  DefaultStickerArt defaultStickerArt(String id) =>
+  DefaultStickerArt? defaultStickerArt(String id) =>
       _defaultArt[id] ??
-      DefaultStickerArt(
-        id: id,
-        name: 'Sticker',
-        packName: '',
-        animated: (light: _rootUrl('/stickers/$id/light.webp'), dark: _rootUrl('/stickers/$id/dark.webp')),
-        still: (light: _rootUrl('/stickers/$id/light.still.webp'), dark: _rootUrl('/stickers/$id/dark.still.webp')),
-      );
+      (_defaultsSettled
+          ? DefaultStickerArt(
+              id: id,
+              name: 'Sticker',
+              packName: '',
+              animated: (light: _rootUrl('/stickers/$id/light.webp'), dark: _rootUrl('/stickers/$id/dark.webp')),
+              still: (
+                light: _rootUrl('/stickers/$id/light.still.webp'),
+                dark: _rootUrl('/stickers/$id/dark.still.webp'),
+              ),
+            )
+          : null);
 
   @override
   String emojiUrl(String emojiId) =>

@@ -1141,11 +1141,26 @@ class StickerView extends StatelessWidget {
 
   /// A tap opens it full screen, to zoom in, as a picture does.
   final bool zoomable;
-  const StickerView({required this.url, this.name, this.zoomable = false, super.key}) : art = null;
+
+  // Its square alone: a default sticker whose pictures aren't known yet.
+  final bool _loading;
+  const StickerView({required this.url, this.name, this.zoomable = false, super.key}) : art = null, _loading = false;
 
   /// A default sticker: its animation (an animated WebP, which [Image] plays as an animated custom emoji's), for the
   /// theme's background.
-  StickerView.defaultOne(DefaultStickerArt this.art, {this.zoomable = false, super.key}) : url = '', name = art.name;
+  StickerView.defaultOne(DefaultStickerArt this.art, {this.zoomable = false, super.key})
+    : url = '',
+      name = art.name,
+      _loading = false;
+
+  /// A default sticker whose pictures come with the API's list of them, on its way: its pulsing square until then.
+  const StickerView.loading({super.key}) : url = '', name = null, art = null, zoomable = false, _loading = true;
+
+  static const _square = SkeletonBox(
+    width: 160,
+    height: 160,
+    borderRadius: BorderRadius.all(Radius.circular(DuvetTokens.radiusButton)),
+  );
 
   String _url(BuildContext context) => switch (art) {
     final art? => art.url(
@@ -1179,7 +1194,10 @@ class StickerView extends StatelessWidget {
     hint: zoomable ? 'Double tap to open' : null,
     excludeSemantics: true,
     onTap: zoomable ? () => _open(context) : null,
-    child: GestureDetector(onTap: zoomable ? () => _open(context) : null, child: _sticker(context)),
+    child: GestureDetector(
+      onTap: zoomable ? () => _open(context) : null,
+      child: _loading ? _square : _sticker(context),
+    ),
   );
 
   Widget _sticker(BuildContext context) => Image(
@@ -1188,13 +1206,7 @@ class StickerView extends StatelessWidget {
     height: 160,
     fit: BoxFit.contain,
     // Not behind the sticker once it's there: stickers are see-through.
-    frameBuilder: (context, child, frame, sync) => frame == null && !sync
-        ? const SkeletonBox(
-            width: 160,
-            height: 160,
-            borderRadius: BorderRadius.all(Radius.circular(DuvetTokens.radiusButton)),
-          )
-        : child,
+    frameBuilder: (context, child, frame, sync) => frame == null && !sync ? _square : child,
     errorBuilder: (context, _, _) => SizedBox(
       width: 160,
       height: 160,

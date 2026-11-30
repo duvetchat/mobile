@@ -2895,7 +2895,7 @@ void main() {
           ],
         );
         // A message's default sticker is drawn from the list's files once it came.
-        expect(repository.defaultStickerArt('ghost/wave').animated.light, art.animated.light);
+        expect(repository.defaultStickerArt('ghost/wave')?.animated.light, art.animated.light);
 
         await repository.stickers();
         expect((asked('/api/stickers/default'), asked('/api/users/@me/stickers')), (2, 1));

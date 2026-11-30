@@ -2282,25 +2282,41 @@ class FakeRepository implements ChatRepository {
   final spaceEmojis = <CustomEmoji>[party];
   final spaceStickers = <Sticker>[wave];
 
-  @override
-  Future<List<Sticker>> stickers() async => [...defaultStickers, ...spaceStickers];
+  /// While set, the stickers' list waits for it, as the API's does on a slow network.
+  Completer<void>? holdStickers;
+
+  // The default stickers' pictures as the real one knows them: once a list of them came back.
+  final _listedArt = <String, DefaultStickerArt>{};
+  var _listed = false;
 
   @override
-  DefaultStickerArt defaultStickerArt(String id) =>
-      defaultStickers.map((s) => s.art!).where((a) => a.id == id).firstOrNull ??
-      DefaultStickerArt(
-        id: id,
-        name: 'Sticker',
-        packName: '',
-        animated: (
-          light: 'https://example.invalid/stickers/$id/light.webp',
-          dark: 'https://example.invalid/stickers/$id/dark.webp',
-        ),
-        still: (
-          light: 'https://example.invalid/stickers/$id/light.still.webp',
-          dark: 'https://example.invalid/stickers/$id/dark.still.webp',
-        ),
-      );
+  Future<List<Sticker>> stickers() async {
+    await holdStickers?.future;
+    for (final s in defaultStickers) {
+      _listedArt[s.id] = s.art!;
+    }
+    _listed = true;
+    return [...defaultStickers, ...spaceStickers];
+  }
+
+  @override
+  DefaultStickerArt? defaultStickerArt(String id) =>
+      _listedArt[id] ??
+      (_listed
+          ? DefaultStickerArt(
+              id: id,
+              name: 'Sticker',
+              packName: '',
+              animated: (
+                light: 'https://example.invalid/stickers/$id/light.webp',
+                dark: 'https://example.invalid/stickers/$id/dark.webp',
+              ),
+              still: (
+                light: 'https://example.invalid/stickers/$id/light.still.webp',
+                dark: 'https://example.invalid/stickers/$id/dark.still.webp',
+              ),
+            )
+          : null);
 
   @override
   String emojiUrl(String emojiId) => 'https://example.invalid/emojis/$emojiId';
