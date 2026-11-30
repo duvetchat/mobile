@@ -1136,12 +1136,53 @@ class StickerView extends StatelessWidget {
   final String url;
   final String? name;
 
+  /// A default sticker's pictures: the one for the theme, animated, or still when the system asks for less motion.
+  final DefaultStickerArt? art;
+
   /// A tap opens it full screen, to zoom in, as a picture does.
   final bool zoomable;
-  const StickerView({required this.url, this.name, this.zoomable = false, super.key});
+
+  // Its square alone: a default sticker whose pictures aren't known yet.
+  final bool _loading;
+  const StickerView({required this.url, this.name, this.zoomable = false, super.key}) : art = null, _loading = false;
+
+  /// A default sticker: its animation (an animated WebP, which [Image] plays as an animated custom emoji's), for the
+  /// theme's background.
+  StickerView.defaultOne(DefaultStickerArt this.art, {this.zoomable = false, super.key})
+    : url = '',
+      name = art.name.isEmpty ? null : art.name,
+      _loading = false;
+
+  /// A default sticker whose pictures come with the API's list of them, on its way: its pulsing square until then.
+  const StickerView.loading({super.key}) : url = '', name = null, art = null, zoomable = false, _loading = true;
+
+  static const _square = SkeletonBox(
+    width: 160,
+    height: 160,
+    borderRadius: BorderRadius.all(Radius.circular(DuvetTokens.radiusButton)),
+  );
+
+  String _url(BuildContext context) => switch (art) {
+    final art? => art.url(
+      dark: Theme.of(context).brightness == Brightness.dark,
+      still: MediaQuery.disableAnimationsOf(context),
+    ),
+    null => url,
+  };
+
+  /// The viewer's backdrop is always black: a default sticker opens as its picture for a dark background.
+  String _openedUrl(BuildContext context) => switch (art) {
+    final art? => art.url(dark: true, still: MediaQuery.disableAnimationsOf(context)),
+    null => url,
+  };
 
   void _open(BuildContext context) => openImageViewer(context, [
-    MessageAttachment(id: 'sticker:$url', filename: name ?? 'Sticker', contentType: 'image/png', url: url),
+    MessageAttachment(
+      id: 'sticker:${_openedUrl(context)}',
+      filename: name ?? 'Sticker',
+      contentType: art == null ? 'image/png' : 'image/webp',
+      url: _openedUrl(context),
+    ),
   ]);
 
   @override
@@ -1153,22 +1194,19 @@ class StickerView extends StatelessWidget {
     hint: zoomable ? 'Double tap to open' : null,
     excludeSemantics: true,
     onTap: zoomable ? () => _open(context) : null,
-    child: GestureDetector(onTap: zoomable ? () => _open(context) : null, child: _sticker(context)),
+    child: GestureDetector(
+      onTap: zoomable ? () => _open(context) : null,
+      child: _loading ? _square : _sticker(context),
+    ),
   );
 
   Widget _sticker(BuildContext context) => Image(
-    image: cachedImage(url, cacheWidth: (160 * MediaQuery.devicePixelRatioOf(context)).round()),
+    image: cachedImage(_url(context), cacheWidth: (160 * MediaQuery.devicePixelRatioOf(context)).round()),
     width: 160,
     height: 160,
     fit: BoxFit.contain,
     // Not behind the sticker once it's there: stickers are see-through.
-    frameBuilder: (context, child, frame, sync) => frame == null && !sync
-        ? const SkeletonBox(
-            width: 160,
-            height: 160,
-            borderRadius: BorderRadius.all(Radius.circular(DuvetTokens.radiusButton)),
-          )
-        : child,
+    frameBuilder: (context, child, frame, sync) => frame == null && !sync ? _square : child,
     errorBuilder: (context, _, _) => SizedBox(
       width: 160,
       height: 160,

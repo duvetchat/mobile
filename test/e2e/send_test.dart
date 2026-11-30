@@ -504,6 +504,40 @@ void main() {
     timeout: _slow,
   );
 
+  test(
+    'a_default_sticker_goes_in_the_clear_with_an_empty_envelope',
+    () async {
+      final commands = <Map<String, Object?>>[];
+      final host = WatchedHost(TestHost().gate, [], commands: commands);
+      final (fake: _, ana: _, bo: _, :a, :b, :conversation, :seen, aClient: _) = await _dm(aHost: host);
+      final nonce = uuidv4();
+      // As the picker hands it on (Sticker.sendId): a default sticker's ID, kept where a Space's sticker's would be.
+      final sent = (await a.engine.sendMessage(
+        Outgoing(conversationId: conversation, nonce: nonce, stickerAttachmentId: 'ghost/wave'),
+      ))!;
+      expect(
+        {
+          for (final command in commands)
+            if (command['cmd'] == 'encrypt') jsonEncode(command['envelope']),
+        },
+        {'{}'},
+      );
+      final post = _posts(seen, conversation).single;
+      expect(post, allOf(containsPair('nonce', nonce), containsPair('default_sticker_id', 'ghost/wave')));
+      expect(post.containsKey('sticker_attachment_id'), isFalse);
+      expect((sent.defaultStickerId, sent.stickerAttachmentId), ('ghost/wave', null));
+      // Bo's core opens it: a message without text, the sticker beside it in the clear.
+      await until(
+        () async => (await b.engine.messages(conversation, [sent.id])).firstOrNull?.status == MessageStatus.ok,
+      );
+      expect((await b.engine.messages(conversation, [sent.id])).single.text, isNull);
+      await a.engine.stop();
+      await b.engine.stop();
+    },
+    skip: noCore,
+    timeout: _slow,
+  );
+
   // Missing 1 of the desktop's task 16 review: a commit of the device's waiting for its word kept every message from
   // being encrypted.
   test(

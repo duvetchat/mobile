@@ -376,9 +376,28 @@ class _PickerState extends State<_Picker> {
       );
     }
     final query = _search.text.trim().toLowerCase();
-    final shown = query.isEmpty ? stickers : stickers.where((s) => s.name.toLowerCase().contains(query));
-    // Each Space's, under its name.
-    final groups = bySpace(shown, (s) => s.spaceId, widget.spaces, first: widget.currentSpaceId);
+    bool matches(Sticker s) =>
+        query.isEmpty ||
+        s.name.toLowerCase().contains(query) ||
+        (s.art?.tags.any((t) => t.toLowerCase().contains(query)) ?? false);
+    final shown = stickers.where(matches);
+    // The default ones first, under their pack's name, which anyone may send anywhere; then each Space's, under its
+    // name.
+    final packs = <String, List<Sticker>>{};
+    for (final s in shown) {
+      if (s.art case final art?) (packs[art.packName] ??= []).add(s);
+    }
+    final groups = [
+      for (final MapEntry(key: name, value: items) in packs.entries)
+        (key: 'stickers:pack:$name', name: name, items: items),
+      for (final g in bySpace(
+        shown.where((s) => s.art == null),
+        (s) => s.spaceId,
+        widget.spaces,
+        first: widget.currentSpaceId,
+      ))
+        (key: 'stickers:${g.space.id}', name: g.space.name, items: g.items),
+    ];
     return Column(
       children: [
         Padding(
@@ -397,7 +416,7 @@ class _PickerState extends State<_Picker> {
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
                     for (final g in groups) ...[
-                      _header(g.space.name, key: 'stickers:${g.space.id}'),
+                      _header(g.name, key: g.key),
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         sliver: SliverGrid(
@@ -415,10 +434,15 @@ class _PickerState extends State<_Picker> {
                               child: Padding(
                                 padding: const EdgeInsets.all(6),
                                 child: Image(
-                                  image: cachedImage(
-                                    s.url,
-                                    cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round(),
-                                  ),
+                                  image: cachedImage(switch (s.art) {
+                                    // A default sticker's picture for the theme, still when the system asks for
+                                    // less motion.
+                                    final art? => art.url(
+                                      dark: Theme.of(context).brightness == Brightness.dark,
+                                      still: MediaQuery.disableAnimationsOf(context),
+                                    ),
+                                    null => s.url,
+                                  }, cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round()),
                                   fit: BoxFit.contain,
                                   excludeFromSemantics: true,
                                   errorBuilder: (_, _, _) => Center(child: Text(s.name, textAlign: TextAlign.center)),

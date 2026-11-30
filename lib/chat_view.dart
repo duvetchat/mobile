@@ -221,7 +221,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   /// device with those the API lists. Asked again as the contacts or the members change.
   Map<String, KeyChange> _keyChanges = const {};
   List<CustomEmoji> _customEmojis = const [];
-  late final Future<List<Sticker>> _stickers;
   List<Sticker> _stickerList = const [];
   EmojiCatalog? _catalog;
 
@@ -454,10 +453,24 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         if (mounted) setState(() => _commands = c);
       }, onError: (Object e) => debugPrint('commands: $e'));
     }
-    _stickers = _repository.stickers();
-    _stickers.then((s) {
-      if (mounted) setState(() => _stickerList = s);
-    }, onError: (Object e) => debugPrint('stickers: $e'));
+    _lookUpStickers();
+  }
+
+  /// The stickers, asked for at each look (the repository keeps what came): the picker opened again gets the default
+  /// ones a failed list left out, and what changed in the Spaces' since.
+  Future<List<Sticker>> _lookUpStickers() {
+    final stickers = _repository.stickers();
+    stickers.then(
+      (s) {
+        if (mounted) setState(() => _stickerList = s);
+      },
+      onError: (Object e) {
+        debugPrint('stickers: $e');
+        // The default stickers' list came back too: a message's is drawn now (defaultStickerArt).
+        if (mounted) setState(() {});
+      },
+    );
+    return stickers;
   }
 
   MessageDirectory get _directory {
@@ -1212,7 +1225,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       content: outgoing.content,
       createdAt: DateTime.now(),
       nonce: nonce,
-      stickerUrl: outgoing.sticker?.url,
+      stickerUrl: outgoing.sticker?.art == null ? outgoing.sticker?.url : null,
+      defaultStickerId: outgoing.sticker?.defaultId,
       reply: reply,
       isVoice: outgoing.voice != null,
       attachments: [
@@ -1977,7 +1991,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final choice = await showEmojiPicker(
       context,
       customEmojis: Future.value(_customEmojis),
-      stickers: _stickers,
+      stickers: _lookUpStickers(),
       spaces: _spacesListed,
       currentSpaceId: _spaceId,
       tab: tab,
@@ -2411,7 +2425,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         const GlassMenuItem(icon: FLucideIcons.smile, label: 'Reactions', value: _Action.reactions),
       if (readable.isNotEmpty) const GlassMenuItem(icon: FLucideIcons.copy, label: 'Copy text', value: _Action.copy),
       if (sent) const GlassMenuItem(icon: FLucideIcons.link, label: 'Copy link', value: _Action.copyLink),
-      if (mine && sent && m.content.isNotEmpty && m.stickerUrl == null)
+      if (mine && sent && m.content.isNotEmpty && !m.isSticker)
         const GlassMenuItem(icon: FLucideIcons.pencil, label: 'Edit', value: _Action.edit),
       if (sent && !m.isNotice && canPin)
         m.pinned
@@ -3206,6 +3220,10 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       lifted: lifted,
       directory: _directory,
       stickerName: m.stickerUrl == null ? null : _stickerList.where((s) => s.url == m.stickerUrl).firstOrNull?.name,
+      stickerArt: switch (m.defaultStickerId) {
+        final id? => _repository.defaultStickerArt(id),
+        null => null,
+      },
       editing: _editing?.id == m.id,
       flash: _flash == m.id,
       waiting: entry.delivery == _Delivery.sending && _repository.status.value == LiveStatus.reconnecting,

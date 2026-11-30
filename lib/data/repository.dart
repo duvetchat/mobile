@@ -800,8 +800,14 @@ abstract interface class ChatRepository {
   /// The emoji any chat can use beyond Unicode's: every one of the user's Spaces', as the API lists them.
   Future<List<CustomEmoji>> customEmojis();
 
-  /// The stickers any chat can send: every one of the user's Spaces'.
+  /// The stickers any chat can send: the default ones first ([Sticker.art]), which anyone may send anywhere, then
+  /// every one of the user's Spaces'.
   Future<List<Sticker>> stickers();
+
+  /// A default sticker's pictures by its ID, as a message names it: the API's list's, once [stickers] loaded it, else
+  /// its files by their names alone (`/stickers/<pack>/<sticker>/<file>`, which the API serves too) and no name.
+  /// None while that list may still come: by their names, the files would be fetched again at its versioned URLs.
+  DefaultStickerArt? defaultStickerArt(String id);
 
   /// The DM with [userId], opened if there was none.
   Future<ConversationSummary> directMessage(String userId);

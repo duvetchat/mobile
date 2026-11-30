@@ -175,6 +175,13 @@ class ChatMessage {
   /// The sticker it is, if it's one: a sticker message has no text.
   final String? stickerUrl;
 
+  /// The default sticker it is, by its ID (`<pack>/<sticker>`), if it's one: one the API ships, drawn for the theme
+  /// ([DefaultStickerArt]). A message has one sticker at most, this or [stickerUrl].
+  final String? defaultStickerId;
+
+  /// Whether it's a sticker, a Space's or a default one.
+  bool get isSticker => stickerUrl != null || defaultStickerId != null;
+
   /// Link previews and bot cards.
   final List<MessageEmbed> embeds;
 
@@ -270,6 +277,7 @@ class ChatMessage {
     this.attachments = const [],
     this.deletedAttachments = const [],
     this.stickerUrl,
+    this.defaultStickerId,
     this.embeds = const [],
     this.reply,
     this.reactions = const [],
@@ -336,6 +344,7 @@ class ChatMessage {
     attachments: attachments ?? this.attachments,
     deletedAttachments: deletedAttachments,
     stickerUrl: stickerUrl,
+    defaultStickerId: defaultStickerId,
     embeds: embeds,
     reply: reply ?? this.reply,
     reactions: reactions ?? this.reactions,
@@ -386,6 +395,7 @@ class ChatMessage {
           attachments: attachments,
           deletedAttachments: deletedAttachments,
           stickerUrl: update.stickerUrl,
+          defaultStickerId: update.defaultStickerId,
           embeds: update.embeds,
           reply: reply,
           reactions: reactions,
@@ -437,6 +447,7 @@ class ChatMessage {
       attachments: attachments,
       deletedAttachments: deletedAttachments,
       stickerUrl: stickerUrl,
+      defaultStickerId: defaultStickerId,
       embeds: embeds,
       reply: quote ?? reply,
       reactions: reactions,
@@ -481,6 +492,7 @@ class ChatMessage {
       attachments: [for (final a in attachments) a.id == attachmentId ? a.withUrl(url) : a],
       deletedAttachments: deletedAttachments,
       stickerUrl: stickerUrl,
+      defaultStickerId: defaultStickerId,
       embeds: embeds,
       reply: reply,
       reactions: reactions,
@@ -910,13 +922,60 @@ class Sticker {
   final String attachmentId;
   final String url;
   final String spaceId;
+
+  /// A default sticker's pictures: one the API ships, which anyone may send anywhere; null for a Space's sticker. A
+  /// default sticker's [id] is its ID (`<pack>/<sticker>`), and it has no attachment, URL or Space.
+  final DefaultStickerArt? art;
   const Sticker({
     required this.id,
     required this.name,
     required this.attachmentId,
     required this.url,
     required this.spaceId,
+    this.art,
   });
+
+  /// A default sticker as the picker lists it.
+  Sticker.defaultOne(DefaultStickerArt this.art)
+    : id = art.id,
+      name = art.name,
+      attachmentId = '',
+      url = '',
+      spaceId = '';
+
+  /// The default sticker's ID, for one of those; null for a Space's sticker.
+  String? get defaultId => art?.id;
+
+  /// The sticker as a message sends it, one string (data/default_stickers.dart): a default sticker's ID, or a Space's
+  /// sticker's attachment ID.
+  String get sendId => art?.id ?? attachmentId;
+}
+
+/// A default sticker's pictures, for a light and a dark background: its animation as an animated WebP, which an
+/// [Image] plays as it plays an animated custom emoji, and its still picture, for reduced motion.
+class DefaultStickerArt {
+  /// Its ID, `<pack>/<sticker>`, which a message names it by.
+  final String id;
+  final String name;
+  final String packName;
+  final List<String> tags;
+  final ({String light, String dark}) animated;
+  final ({String light, String dark}) still;
+
+  const DefaultStickerArt({
+    required this.id,
+    required this.name,
+    required this.packName,
+    this.tags = const [],
+    required this.animated,
+    required this.still,
+  });
+
+  /// The picture for a dark background when [dark], else for a light one; the still one when [still].
+  String url({required bool dark, bool still = false}) {
+    final files = still ? this.still : animated;
+    return dark ? files.dark : files.light;
+  }
 }
 
 /// [items] by their Space ([spaceOf]), as a picker heads them: in [spaces]' order, [first]'s first. Those of a Space

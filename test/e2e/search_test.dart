@@ -391,8 +391,10 @@ void main() {
       final pinned = await _says(b, conversation, text: 'pin me');
       final sticker = uuidv7();
       final stuck = await _says(b, conversation, sticker: sticker);
+      // A default sticker: its ID goes as default_sticker_id.
+      final ghost = await _says(b, conversation, sticker: 'ghost/wave');
       await _says(b, conversation, text: 'leave me');
-      await _heldByAna(app, conversation, [pinned.id, stuck.id]);
+      await _heldByAna(app, conversation, [pinned.id, stuck.id, ghost.id]);
       await repository.pin(target, pinned.id, pinned: true);
       final searching = app.seen.length;
 
@@ -406,10 +408,16 @@ void main() {
         (await repository.search(SearchQuery('', conversationId: conversation, pinned: true, authorIds: [ana]))).hits,
         isEmpty,
       );
-      // A sticker: in the clear on the API's row, beside the device's empty envelope.
+      // A sticker, a Space's or a default one: in the clear on the API's row, beside the device's empty envelope.
       final stickers = await repository.search(SearchQuery('', conversationId: conversation, has: const ['sticker']));
-      expect([for (final hit in stickers.hits) (hit.message.id, hit.message.stickerUrl != null)], [(stuck.id, true)]);
-      expect(_texts(stickers.hits), ['']);
+      expect(
+        [
+          for (final hit in stickers.hits)
+            (hit.message.id, hit.message.stickerUrl != null, hit.message.defaultStickerId),
+        ],
+        [(ghost.id, false, 'ghost/wave'), (stuck.id, true, null)],
+      );
+      expect(_texts(stickers.hits), ['', '']);
       // Each went to the API's search without words; a search of the device's alone didn't.
       await repository.search(SearchQuery('pin', conversationId: conversation));
       expect(

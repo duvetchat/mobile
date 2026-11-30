@@ -2159,7 +2159,7 @@ class FakeApi {
             (authors.isEmpty || authors.contains(m['author_id'])) &&
             (mentions.isEmpty || (m['mentions'] as List? ?? const []).any(mentions.contains)) &&
             (has.isEmpty ||
-                (has.contains('sticker') && m['sticker_attachment_id'] != null) ||
+                (has.contains('sticker') && (m['sticker_attachment_id'] ?? m['default_sticker_id']) != null) ||
                 (has.contains('file') && (m['attachment_ids'] as List? ?? const []).isNotEmpty)) &&
             (pinned == null || (m['pinned_at'] != null) == (pinned == 'true')) &&
             (after == null || !at(m['created_at']).isBefore(at(after))) &&
@@ -2575,6 +2575,7 @@ class FakeApi {
       'attachment_ids': [...ids.cast<String>()],
       'attachments': [for (final file in files) _attachmentView(file..message = id)],
       'sticker_attachment_id': ctx['sticker_attachment_id'],
+      'default_sticker_id': ctx['default_sticker_id'],
     };
     conv.messages.add(message);
     if (replied != null) _repliesTo[message['id']! as String] = replied['id']! as String;
