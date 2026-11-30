@@ -209,6 +209,41 @@ void main() {
       }),
     );
 
+    // mobile#416: a moderator's mute and deafen, with their own marks on the Directory's row and the tiles, and the
+    // user's own Mute locked.
+    testWidgets(
+      'voice room moderated, ${b.name}',
+      (tester) => withShadows(() async {
+        final app = await pumpApp(tester);
+        duvet.VoiceStateUpdatedEvent moderated(String user, int version, {bool deafened = false}) =>
+            duvet.VoiceStateUpdatedEvent(
+              duvet.VoiceStateEvent(
+                roomId: 'r-lounge',
+                userId: user,
+                joined: true,
+                muted: true,
+                deafened: deafened,
+                serverMuted: !deafened,
+                serverDeafened: deafened,
+                version: version,
+              ),
+            );
+        app.gateway
+          ..push(moderated(_maya, 3))
+          ..push(moderated(_leo, 4, deafened: true));
+        await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Spaces')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Design Guild'));
+        await tester.pumpAndSettle();
+        await golden(tester, 'moderated_directory');
+        await joinLounge(tester, app);
+        app.gateway.push(moderated(FakeRepository.me.id, 5));
+        await settle(tester);
+        await golden(tester, 'moderated');
+        await finish(tester, app);
+      }),
+    );
+
     testWidgets(
       'screens shared, watched and not, ${b.name}',
       (tester) => withShadows(() async {

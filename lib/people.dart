@@ -13,17 +13,20 @@ import 'chat_view.dart';
 import 'data/images.dart';
 import 'data/links.dart' show isDuvetId;
 import 'data/models.dart';
+import 'data/repository.dart' show ChatRepository;
 import 'data/scope.dart';
 import 'duvet_code.dart' show DuvetCodePage;
 import 'e2e/members.dart' show maxGroupMembers;
 import 'e2e/notices.dart';
 import 'encryption/safety_number.dart' show VerifiedMark, openSafetyNumber;
 import 'members_sheet.dart' show MemberAction, PresenceAvatar;
-import 'space_admin.dart' show RoleSwatch, adminToast, adminTry, confirmDestructive, managesRoleAt, mayRemove;
+import 'space_admin.dart'
+    show AdminPanel, RoleSwatch, adminToast, adminTry, confirmDestructive, managesRoleAt, mayRemove;
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
+import 'widgets/custom_status.dart';
 import 'widgets/depth.dart';
 import 'widgets/glass.dart';
 import 'widgets/message_content.dart';
@@ -229,6 +232,148 @@ Future<String?> _askBanReason(BuildContext context, {required String title}) {
   );
 }
 
+/// What Duvet staff set on someone, as the API numbers them (the desktop's FLAGS and BADGES), with what each does.
+typedef _Mark = ({int bit, String name, String detail});
+const _userFlags = <_Mark>[(bit: staffFlag, name: 'Staff', detail: 'Sets anyone’s flags and badges')];
+const _userBadges = <_Mark>[(bit: 1 << 0, name: 'Silly', detail: 'A badge on their profile')];
+
+/// Duvet staff's editor of [member]'s flags and badges (mobile#188): a switch each, from what the API has now, saved
+/// together.
+Future<void> _editFlags(BuildContext context, Member member) {
+  final repository = context.repository;
+  return showGlassDialogSheet<void>(
+    context,
+    label: 'Edit flags and badges',
+    builder: (_) => _FlagsSheet(repository: repository, member: member),
+  );
+}
+
+class _FlagsSheet extends StatefulWidget {
+  final ChatRepository repository;
+  final Member member;
+  const _FlagsSheet({required this.repository, required this.member});
+
+  @override
+  State<_FlagsSheet> createState() => _FlagsSheetState();
+}
+
+class _FlagsSheetState extends State<_FlagsSheet> {
+  // As the API has them, null until they come; the switches start from them.
+  ({int flags, int badges})? _was;
+  var _flags = 0;
+  var _badges = 0;
+  var _failed = false;
+  var _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_failed) setState(() => _failed = false);
+    try {
+      final now = await widget.repository.userFlags(widget.member.userId);
+      if (!mounted) return;
+      setState(() {
+        _was = now;
+        _flags = now.flags;
+        _badges = now.badges;
+      });
+    } catch (e) {
+      debugPrint('flags: $e');
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final navigator = Navigator.of(context);
+    final name = widget.member.displayName;
+    final saved = await adminTry(
+      context,
+      'Couldn’t save $name’s flags and badges',
+      () => widget.repository.setUserFlags(widget.member.userId, flags: _flags, badges: _badges),
+    );
+    if (!mounted) return;
+    if (!saved) {
+      setState(() => _saving = false);
+      return;
+    }
+    // Before the sheet closes: the toaster sits above it.
+    adminToast(context, 'Saved $name’s flags and badges');
+    navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final m = widget.member;
+    final was = _was;
+    // A panel of [marks]' switches over [value]'s bits.
+    List<Widget> section(String title, List<_Mark> marks, int value, void Function(int value) changed) => [
+      Overline(title),
+      AdminPanel(
+        children: [
+          for (final mark in marks)
+            SettingToggle(
+              label: mark.name,
+              detail: mark.detail,
+              value: value & mark.bit != 0,
+              onChanged: (_) => setState(() => changed(value ^ mark.bit)),
+            ),
+        ],
+      ),
+    ];
+    final switches = [
+      ...section('Flags', _userFlags, _flags, (v) => _flags = v),
+      ...section('Badges', _userBadges, _badges, (v) => _badges = v),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Edit flags and badges', style: DuvetType.title.copyWith(color: colors.foreground)),
+          const SizedBox(height: 4),
+          Text(
+            [m.displayName, if (m.username.isNotEmpty) '@${m.username}'].join(' · '),
+            style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
+          ),
+          if (_failed) ...[
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Couldn’t load their flags and badges',
+                    style: DuvetType.snippet.copyWith(color: colors.destructive),
+                  ),
+                ),
+                TextAction(label: 'Try again', onPressed: _load),
+              ],
+            ),
+          ] else if (was == null)
+            LoadingSkeleton(label: 'Loading their flags and badges', children: switches)
+          else
+            ...switches,
+          const SizedBox(height: 24),
+          DuvetButton(
+            label: 'Save',
+            variant: ButtonVariant.primary,
+            expand: true,
+            busy: _saving,
+            // Once they're here, and changed.
+            onPressed: was == null || (flags: _flags, badges: _badges) == was ? null : _save,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Someone's profile, in a glass sheet: banner, avatar, presence, name, what
 /// they wrote, their roles in the Space; Message, Mention, Add friend, and in
 /// an encrypted conversation Share history ([canShareHistory]). Answers
@@ -398,6 +543,7 @@ class _ProfileState extends State<_Profile> {
             isBot: widget.member.isBot,
             bio: widget.member.bio ?? known.bio,
             bannerUrl: widget.member.bannerUrl ?? known.bannerUrl,
+            customStatus: widget.member.customStatus ?? known.customStatus,
           );
     final me = repository.profile.value?.id == m.userId;
     final spaceName = repository.spaces.value.where((s) => s.id == widget.spaceId).firstOrNull?.name;
@@ -544,6 +690,20 @@ class _ProfileState extends State<_Profile> {
                       Text(
                         [if (m.username.isNotEmpty) '@${m.username}', if (m.isBot) 'bot'].join(' · '),
                         style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                      ),
+                    ],
+                    // What they set beside their name (mobile#435).
+                    if (m.customStatus case final status?) ...[
+                      const SizedBox(height: 8),
+                      Text.rich(
+                        TextSpan(
+                          children: statusSpans(
+                            context,
+                            status,
+                            DuvetType.body.copyWith(color: colors.foreground),
+                            size: 18,
+                          ),
+                        ),
                       ),
                     ],
                     if (!me) ...[
@@ -717,6 +877,16 @@ class _ProfileState extends State<_Profile> {
                         // A ban lifted and the person back in: no longer shown banned.
                         banned: _banned && gone,
                       ),
+                    // Duvet staff's alone, as on the desktop: anyone's flags and badges (mobile#188).
+                    if (repository.profile.value?.staff ?? false) ...[
+                      const SizedBox(height: 16),
+                      DuvetButton(
+                        label: 'Edit flags and badges',
+                        icon: FLucideIcons.badgeCheck,
+                        expand: true,
+                        onPressed: () => _editFlags(context, m),
+                      ),
+                    ],
                   ],
                 ),
               ),

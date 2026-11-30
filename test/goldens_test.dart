@@ -18,6 +18,7 @@ import 'package:duvet/encryption/safety_number.dart';
 import 'package:duvet/main.dart';
 import 'package:duvet/people.dart' show RoleChip;
 import 'package:duvet/theme.dart';
+import 'package:duvet/widgets/avatar.dart';
 import 'package:duvet/widgets/chrome.dart';
 import 'package:duvet/widgets/glass.dart';
 import 'package:duvet/widgets/rows.dart';
@@ -69,6 +70,50 @@ void main() {
       child: Scaffold(backgroundColor: Duvet.theme(b).colors.background, body: child),
     ),
   );
+
+  // mobile#435: a custom status beside the name, on its line and cut there.
+  for (final b in Brightness.values) {
+    testWidgets(
+      'custom status rows, ${b.name}',
+      (tester) => withShadows(() async {
+        phone(tester, height: 320);
+        await tester.pumpWidget(
+          themed(
+            b,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                children: [
+                  ListRow(
+                    leading: UserAvatar(name: 'Maya', size: 48),
+                    title: 'Maya',
+                    status: const CustomStatus(text: 'Out sketching until Friday, back with notes', emoji: '🎨'),
+                    snippet: 'See you then',
+                    trailing: '10:24',
+                  ),
+                  GlassRow(
+                    label: 'Leo',
+                    detail: 'Online · @leo',
+                    status: const CustomStatus(text: 'Shipping'),
+                    leading: UserAvatar(name: 'Leo', size: 48),
+                    onPressed: () {},
+                  ),
+                  GlassRow(
+                    label: 'Ana',
+                    detail: 'Offline · @ana',
+                    status: const CustomStatus(emoji: '🌙'),
+                    leading: UserAvatar(name: 'Ana', size: 48),
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/custom_status_${b.name}.png'));
+      }),
+    );
+  }
 
   for (final b in Brightness.values) {
     testWidgets(

@@ -31,8 +31,14 @@ abstract final class Perm {
   static const kickMembers = 1 << 19;
   static const banMembers = 1 << 20;
 
+  /// A moderator's mute and deafen, in every voice room of the Space (mobile#416).
+  static const muteMembers = 1 << 21;
+
+  /// Moving someone to another voice room of the Space, or out of voice.
+  static const moveMembers = 1 << 22;
+
   /// Every bit: the owner, or an administrator.
-  static const all = (1 << 21) - 1;
+  static const all = (1 << 23) - 1;
 
   /// Any of these opens Space settings.
   static const anyAdmin =
@@ -71,6 +77,12 @@ const permissionGroups = <(String, List<PermissionInfo>)>[
       (bit: Perm.joinVoice, label: 'Join voice', description: 'Come into voice rooms'),
       (bit: Perm.speakInVoice, label: 'Speak', description: 'Be heard in voice rooms'),
       (bit: Perm.video, label: 'Camera and screen', description: 'Turn on a camera, share the screen'),
+      (bit: Perm.muteMembers, label: 'Mute members', description: 'Mute and deafen those below their highest role'),
+      (
+        bit: Perm.moveMembers,
+        label: 'Move members',
+        description: 'Move those below their highest role to another voice room, or out',
+      ),
     ],
   ),
   (
