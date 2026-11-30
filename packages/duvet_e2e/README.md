@@ -1,6 +1,6 @@
 # duvet_e2e, vendored
 
-The end-to-end encryption core's Flutter plugin, as `tool/vendor_core.sh` copied it from commit `74f50210d1871ea6ea368bde5a8326c872769e0a` of
+The end-to-end encryption core's Flutter plugin, as `tool/vendor_core.sh` copied it from commit `8896128ed703b05de0fe12f07fa691a9851d3b79` of
 duvetchat/e2e: its Dart, for Android and iOS, with the libraries the core's CI built in place of cargokit, so the
 app's builds compile no Rust. `android/src/main/jniLibs/arm64-v8a/libduvet_e2e.so` is Android's;
 `ios/duvet_e2e/Frameworks/duvet_e2e.xcframework`, a phone's framework and a simulator's, is iOS's, which
