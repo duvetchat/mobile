@@ -1155,12 +1155,18 @@ class StickerView extends StatelessWidget {
     null => url,
   };
 
+  /// The viewer's backdrop is always black: a default sticker opens as its picture for a dark background.
+  String _openedUrl(BuildContext context) => switch (art) {
+    final art? => art.url(dark: true, still: MediaQuery.disableAnimationsOf(context)),
+    null => url,
+  };
+
   void _open(BuildContext context) => openImageViewer(context, [
     MessageAttachment(
-      id: 'sticker:${_url(context)}',
+      id: 'sticker:${_openedUrl(context)}',
       filename: name ?? 'Sticker',
       contentType: art == null ? 'image/png' : 'image/webp',
-      url: _url(context),
+      url: _openedUrl(context),
     ),
   ]);
 

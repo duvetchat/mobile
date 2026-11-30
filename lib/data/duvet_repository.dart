@@ -6110,22 +6110,39 @@ class DuvetRepository implements ChatRepository {
 
   @override
   Future<List<Sticker>> stickers() async {
-    final pending = _stickers ??= Future.wait([
-      _defaultStickers(),
-      _call((api) => api.listMyStickers()).then(
-        (list) => [
-          for (final s in list)
-            if (s.deletedAt == null)
-              Sticker(
-                id: s.id,
-                name: s.name,
-                attachmentId: s.attachmentId,
-                url: attachmentUrl(s.attachmentId),
-                spaceId: s.spaceId,
-              ),
-        ],
-      ),
-    ]).then((both) => [...both[0], ...both[1]]);
+    // A failed list of the default ones isn't kept: the next call asks again, the Spaces' showing meanwhile.
+    var defaultsFailed = false;
+    late final Future<List<Sticker>> pending;
+    pending = _stickers ??=
+        Future.wait([
+          _defaultStickers().catchError((Object e) {
+            debugPrint('default stickers: $e');
+            defaultsFailed = true;
+            return const <Sticker>[];
+          }),
+          _call((api) => api.listMyStickers()).then(
+            (list) => [
+              for (final s in list)
+                if (s.deletedAt == null)
+                  Sticker(
+                    id: s.id,
+                    name: s.name,
+                    attachmentId: s.attachmentId,
+                    url: attachmentUrl(s.attachmentId),
+                    spaceId: s.spaceId,
+                  ),
+            ],
+          ),
+        ]).then((both) {
+          final all = [...both[0], ...both[1]];
+          if (defaultsFailed) {
+            // Answered, not kept: the next call asks for the default ones again.
+            scheduleMicrotask(() {
+              if (identical(_stickers, pending)) _stickers = null;
+            });
+          }
+          return all;
+        });
     try {
       return await pending;
     } catch (_) {
@@ -6137,32 +6154,27 @@ class DuvetRepository implements ChatRepository {
   // The default stickers' pictures, by ID, as the API's list gave them (stickers()).
   final Map<String, DefaultStickerArt> _defaultArt = {};
 
-  /// The default stickers, the API's list's, which needs no session; none when it fails, so the Spaces' still show.
+  /// The default stickers, the API's list's, which needs no session.
   Future<List<Sticker>> _defaultStickers() async {
-    try {
-      final manifest = await _call((api) => api.listDefaultStickers());
-      final stickers = [
-        for (final pack in manifest.packs)
-          for (final s in pack.stickers)
-            Sticker.defaultOne(
-              DefaultStickerArt(
-                id: s.id,
-                name: s.name,
-                packName: pack.name,
-                tags: s.tags,
-                animated: (light: _rootUrl(s.files.webp.light), dark: _rootUrl(s.files.webp.dark)),
-                still: (light: _rootUrl(s.files.still.light), dark: _rootUrl(s.files.still.dark)),
-              ),
+    final manifest = await _call((api) => api.listDefaultStickers());
+    final stickers = [
+      for (final pack in manifest.packs)
+        for (final s in pack.stickers)
+          Sticker.defaultOne(
+            DefaultStickerArt(
+              id: s.id,
+              name: s.name,
+              packName: pack.name,
+              tags: s.tags,
+              animated: (light: _rootUrl(s.files.webp.light), dark: _rootUrl(s.files.webp.dark)),
+              still: (light: _rootUrl(s.files.still.light), dark: _rootUrl(s.files.still.dark)),
             ),
-      ];
-      for (final s in stickers) {
-        _defaultArt[s.id] = s.art!;
-      }
-      return stickers;
-    } catch (e) {
-      debugPrint('default stickers: $e');
-      return const [];
+          ),
+    ];
+    for (final s in stickers) {
+      _defaultArt[s.id] = s.art!;
     }
+    return stickers;
   }
 
   String _rootUrl(String path) => _router.urlFromPath(path, root: true).toString();

@@ -98,6 +98,25 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a default sticker opens full screen as its picture for a dark background, the viewer\'s', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: Duvet.material(Brightness.light),
+        home: FTheme(
+          data: Duvet.theme(Brightness.light),
+          child: Scaffold(body: Center(child: StickerView.defaultOne(art, zoomable: true))),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(StickerView));
+    await tester.pumpAndSettle();
+    final urls = tester.widgetList<Image>(find.byType(Image)).map(_urlOf).whereType<String>().toSet();
+    expect(urls, contains(art.animated.dark));
+  });
+
   testWidgets('the picker lists the default stickers first, and one sends by its ID', (tester) async {
     final semantics = tester.ensureSemantics();
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
