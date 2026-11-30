@@ -221,7 +221,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   /// device with those the API lists. Asked again as the contacts or the members change.
   Map<String, KeyChange> _keyChanges = const {};
   List<CustomEmoji> _customEmojis = const [];
-  late final Future<List<Sticker>> _stickers;
   List<Sticker> _stickerList = const [];
   EmojiCatalog? _catalog;
 
@@ -454,10 +453,17 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         if (mounted) setState(() => _commands = c);
       }, onError: (Object e) => debugPrint('commands: $e'));
     }
-    _stickers = _repository.stickers();
-    _stickers.then((s) {
+    _lookUpStickers();
+  }
+
+  /// The stickers, asked for at each look (the repository keeps what came): the picker opened again gets the default
+  /// ones a failed list left out, and what changed in the Spaces' since.
+  Future<List<Sticker>> _lookUpStickers() {
+    final stickers = _repository.stickers();
+    stickers.then((s) {
       if (mounted) setState(() => _stickerList = s);
     }, onError: (Object e) => debugPrint('stickers: $e'));
+    return stickers;
   }
 
   MessageDirectory get _directory {
@@ -1978,7 +1984,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final choice = await showEmojiPicker(
       context,
       customEmojis: Future.value(_customEmojis),
-      stickers: _stickers,
+      stickers: _lookUpStickers(),
       spaces: _spacesListed,
       currentSpaceId: _spaceId,
       tab: tab,

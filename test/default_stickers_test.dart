@@ -147,4 +147,35 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('the picker opened again lists the default stickers a failed list left out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    // The API's list of the default stickers failed as the chat opened: the Spaces' show alone.
+    final repository = FakeRepository()..defaultStickers = [];
+    await tester.pumpWidget(DuvetApp(repository: repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Maya'));
+    await tester.pumpAndSettle();
+    Future<void> openStickers() async {
+      await tester.tap(find.bySemanticsLabel('Emoji and stickers').hitTestable().last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Stickers').hitTestable().last);
+      await tester.pumpAndSettle();
+    }
+
+    await openStickers();
+    expect(find.text('DUVET GHOST'), findsNothing);
+    expect(find.text('DESIGN GUILD'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // It came at the next look, in the same chat.
+    repository.defaultStickers = [Sticker.defaultOne(art)];
+    await openStickers();
+    expect(find.text('DUVET GHOST'), findsOneWidget);
+    semantics.dispose();
+  });
 }
