@@ -8,6 +8,7 @@ import '../data/images.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import 'avatar.dart';
+import 'custom_status.dart';
 import 'depth.dart';
 
 /// A two-line list row (ChatRow, ChannelRow): 72pt, no divider, a 48pt
@@ -30,6 +31,9 @@ class ListRow extends StatelessWidget {
 
   /// Right after the title, a small glyph kept when a long title is cut: [OwnerCrown], the pin.
   final Widget? titleIcon;
+
+  /// After the title, on its line: a DM's other person's custom status.
+  final CustomStatus? status;
   final String? snippet;
 
   /// Right-aligned on the first line, e.g. the time.
@@ -61,6 +65,7 @@ class ListRow extends StatelessWidget {
     this.hash = false,
     this.titleSuffix,
     this.titleIcon,
+    this.status,
     this.snippet,
     this.trailing,
     this.unread = false,
@@ -85,6 +90,7 @@ class ListRow extends StatelessWidget {
     final compact = leading == null && snippet == null && mentions == 0;
     final label = [
       '${hash ? '# ' : ''}$title${titleSuffix == null ? '' : ' $titleSuffix'}',
+      if (status case final status?) statusLabel(status),
       if (unread) 'unread',
       if (detail.isNotEmpty) detail,
       ?snippet,
@@ -104,6 +110,10 @@ class ListRow extends StatelessWidget {
               text: ' $titleSuffix',
               style: TextStyle(color: secondary, fontWeight: FontWeight.w400),
             ),
+          if (status case final status?) ...[
+            const TextSpan(text: '  '),
+            ...statusSpans(context, status, TextStyle(color: secondary, fontWeight: FontWeight.w400), size: 15),
+          ],
         ],
       ),
       maxLines: 1,

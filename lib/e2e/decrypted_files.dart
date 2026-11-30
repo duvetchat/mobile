@@ -265,7 +265,8 @@ class DecryptedFiles extends ChangeNotifier {
     }
     // Every message that asked for it before still shows it.
     final entry = _files[place] = _Entry(++_serial, {...?had?.messages, messageId}, ++_clock, sealedSize(file.size));
-    notifyListeners();
+    // The views hear of it once the build is over: a view asks as it's made, while its row builds (mobile#358).
+    scheduleMicrotask(notifyListeners);
     final work = entry.work = _inPlace(entry, first: !auto).then((go) async {
       if (!go) return _settled(place, entry, _unavailable);
       try {

@@ -423,6 +423,9 @@ Map<String, Object?> profileToJson(Profile p) => {
   'bio': p.bio,
   'emailVerified': p.emailVerified,
   'status': p.status.name,
+  'flags': p.flags,
+  'statusText': p.customStatus?.text,
+  'statusEmoji': p.customStatus?.emoji,
 };
 
 Profile profileFromJson(Map<String, Object?> j) => Profile(
@@ -434,6 +437,8 @@ Profile profileFromJson(Map<String, Object?> j) => Profile(
   bio: j['bio'] as String?,
   emailVerified: j['emailVerified'] as bool? ?? true,
   status: j['status'] == Presence.doNotDisturb.name ? Presence.doNotDisturb : Presence.online,
+  flags: j['flags'] as int? ?? 0,
+  customStatus: CustomStatus.of(j['statusText'] as String?, j['statusEmoji'] as String?),
 );
 
 Map<String, Object?> conversationToJson(ConversationSummary c) => {
@@ -446,6 +451,8 @@ Map<String, Object?> conversationToJson(ConversationSummary c) => {
   'updatedAt': c.updatedAt?.toUtc().toIso8601String(),
   'ownerId': c.ownerId,
   'name': c.name,
+  'statusText': c.customStatus?.text,
+  'statusEmoji': c.customStatus?.emoji,
 };
 
 ConversationSummary conversationFromJson(Map<String, Object?> j) => ConversationSummary(
@@ -458,6 +465,7 @@ ConversationSummary conversationFromJson(Map<String, Object?> j) => Conversation
   updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? '')?.toLocal(),
   ownerId: j['ownerId'] as String?,
   name: j['name'] as String?,
+  customStatus: CustomStatus.of(j['statusText'] as String?, j['statusEmoji'] as String?),
 );
 
 Map<String, Object?> spaceToJson(Space s) => {

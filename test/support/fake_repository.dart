@@ -533,6 +533,25 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setCustomStatus(CustomStatus? status) async {
+    account.add('custom status ${status?.emoji ?? ''} ${status?.text ?? ''}'.trim());
+    _refuse('setCustomStatus');
+    final p = profile.value!;
+    profile.value = Profile(
+      id: p.id,
+      username: p.username,
+      alias: p.alias,
+      avatarUrl: p.avatarUrl,
+      bannerUrl: p.bannerUrl,
+      bio: p.bio,
+      emailVerified: p.emailVerified,
+      status: p.status,
+      flags: p.flags,
+      customStatus: status,
+    );
+  }
+
+  @override
   Future<void> uploadProfileImage(ProfileImage kind, String path, {void Function(double progress)? onProgress}) async {
     await _upload(onProgress);
     if (pictureRefused != null) throw ActionFailed(pictureRefused!);
@@ -1433,6 +1452,23 @@ class FakeRepository implements ChatRepository {
   @override
   Future<Member> user(String userId) async => users[userId] ?? (throw const ActionFailed('Couldn’t find that user'));
 
+  /// Each user's flags and badges, as the API has them; every save, in order.
+  final userFlagsOf = <String, ({int flags, int badges})>{};
+  final flagsSaved = <(String, int, int)>[];
+
+  @override
+  Future<({int flags, int badges})> userFlags(String userId) async {
+    _refuse('userFlags');
+    return userFlagsOf[userId] ?? (flags: 0, badges: 0);
+  }
+
+  @override
+  Future<void> setUserFlags(String userId, {required int flags, required int badges}) async {
+    _refuse('setUserFlags');
+    flagsSaved.add((userId, flags, badges));
+    userFlagsOf[userId] = (flags: flags, badges: badges);
+  }
+
   @override
   Future<void> addBot(String spaceId, String botId) async {
     _refuse('addBot');
@@ -1452,6 +1488,30 @@ class FakeRepository implements ChatRepository {
 
   final kicked = <(String, String)>[];
   final banned = <(String, String, String?)>[];
+
+  /// Each moderator's say on someone's voice, as `<user> <what>`.
+  final voiceModerated = <String>[];
+
+  @override
+  Future<void> setMemberVoice(
+    String spaceId,
+    String userId, {
+    bool? muted,
+    bool? deafened,
+    String? roomId,
+    bool disconnect = false,
+  }) async {
+    _refuse('setMemberVoice');
+    voiceModerated.add(
+      [
+        userId,
+        if (muted != null) 'muted:$muted',
+        if (deafened != null) 'deafened:$deafened',
+        if (roomId != null) 'room:$roomId',
+        if (disconnect) 'disconnect',
+      ].join(' '),
+    );
+  }
 
   @override
   Future<void> kick(String spaceId, String userId) async {
@@ -2160,10 +2220,28 @@ class FakeRepository implements ChatRepository {
   /// More members of the conversations, after [everyone] but Leo.
   final extraConversationMembers = <Member>[];
 
+  /// Custom statuses by user ID, which the members lists carry.
+  final customStatuses = <String, CustomStatus>{};
+  Member _withStatus(Member m) => switch (customStatuses[m.userId]) {
+    final status? => Member(
+      userId: m.userId,
+      username: m.username,
+      alias: m.alias,
+      avatarUrl: m.avatarUrl,
+      isBot: m.isBot,
+      bio: m.bio,
+      bannerUrl: m.bannerUrl,
+      customStatus: status,
+    ),
+    null => m,
+  };
+
   @override
   Future<List<Member>> members(ChatTarget target, {bool refresh = false}) async {
-    if (target is! RoomTarget) return [...everyone.where((m) => m.userId != leo), ...extraConversationMembers];
-    final list = [...everyone, ...extraRoomMembers];
+    if (target is! RoomTarget) {
+      return [...everyone.where((m) => m.userId != leo), ...extraConversationMembers].map(_withStatus).toList();
+    }
+    final list = [...everyone, ...extraRoomMembers].map(_withStatus).toList();
     // As the real one: a list loaded tells who's in the Space.
     (spaceMembers[target.spaceId] ??= {}).addAll(list.map((m) => m.userId));
     return list;

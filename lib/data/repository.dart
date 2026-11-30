@@ -375,6 +375,10 @@ abstract interface class ChatRepository {
   /// [Presence.doNotDisturb]: what others see while they're connected.
   Future<void> setStatus(Presence status);
 
+  /// Sets what shows beside the user's name, or clears it ([status] null). A refusal the API explains throws an
+  /// [ActionFailed] with its reason.
+  Future<void> setCustomStatus(CustomStatus? status);
+
   /// A new avatar or banner: the picture at [path], cropped already.
   /// [onProgress] follows the upload (0 to 1).
   Future<void> uploadProfileImage(ProfileImage kind, String path, {void Function(double progress)? onProgress});
@@ -589,6 +593,18 @@ abstract interface class ChatRepository {
   /// The gateway's member removal drops them from the members list.
   Future<void> kick(String spaceId, String userId);
 
+  /// A moderator's say on a person's voice in a Space (mobile#416): their mute and deafen in every voice room of it
+  /// (Mute Members), or a move to another of its voice rooms, or out of voice with [disconnect] (Move Members). A
+  /// refusal the API explains throws an [ActionFailed] with its reason.
+  Future<void> setMemberVoice(
+    String spaceId,
+    String userId, {
+    bool? muted,
+    bool? deafened,
+    String? roomId,
+    bool disconnect,
+  });
+
   /// Bans a person from a Space (Ban Members), with [reason] or none: they
   /// leave it as a kick takes them, and can't join it again.
   Future<void> ban(String spaceId, String userId, {String? reason});
@@ -741,6 +757,13 @@ abstract interface class ChatRepository {
   /// Anyone, by user ID, from the API: for those no list has, such as
   /// someone who left.
   Future<Member> user(String userId);
+
+  /// [userId]'s flags and badges as the API has them now, which Duvet staff's editor of them starts from.
+  Future<({int flags, int badges})> userFlags(String userId);
+
+  /// Sets [userId]'s flags and badges, for Duvet staff: the API refuses anyone else. A refusal the API explains throws
+  /// an [ActionFailed] with its reason.
+  Future<void> setUserFlags(String userId, {required int flags, required int badges});
 
   /// A user's name, if any list or message seen this session gave it.
   String? nameOf(String userId);

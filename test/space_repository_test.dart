@@ -2342,4 +2342,68 @@ void main() {
       expect(told, ['t-1 Acme $_maya', 't-1 Acme $_leo']);
     });
   });
+
+  // mobile#188.
+  group('flags and badges', () {
+    test('the user\'s own flags tell staff; anyone\'s are read from their user, and saved together', () async {
+      routes[('GET', '/api/users/@me')] = (_) => {..._user(_me, 'gaby'), 'email_verified': true, 'flags': staffFlag};
+      routes[('GET', '/api/users/$_leo')] = (_) => {..._user(_leo, 'leo'), 'flags': 0, 'badges': 1};
+      routes[('PATCH', '/api/internal/users/$_leo/flags-badges')] = (request) => {
+        ..._user(_leo, 'leo'),
+        ...jsonDecode(request.body) as Map<String, dynamic>,
+      };
+      await signIn();
+      expect(repository.profile.value!.staff, isTrue);
+
+      expect(await repository.userFlags(_leo), (flags: 0, badges: 1));
+      await repository.setUserFlags(_leo, flags: staffFlag, badges: 0);
+      expect((requests.last.method, requests.last.url.path), ('PATCH', '/api/internal/users/$_leo/flags-badges'));
+      expect(jsonDecode(requests.last.body), {'flags': staffFlag, 'badges': 0});
+    });
+
+    test('anyone else isn\'t staff, and a save the API refuses says why', () async {
+      routes[('PATCH', '/api/internal/users/$_leo/flags-badges')] = (_) =>
+          http.Response(jsonEncode({'error': 'staff only'}), 403, headers: {'content-type': 'application/json'});
+      await signIn();
+      expect(repository.profile.value!.staff, isFalse);
+      await expectLater(
+        repository.setUserFlags(_leo, flags: staffFlag, badges: 0),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'Staff only')),
+      );
+    });
+  });
+
+  // mobile#416.
+  group('voice moderation', () {
+    test('Mute members and Move members are their bits, in Perm.all, and the role editor lists them', () {
+      expect((Perm.muteMembers, Perm.moveMembers), (1 << 21, 1 << 22));
+      expect((Perm.all & Perm.muteMembers, Perm.all & Perm.moveMembers), (Perm.muteMembers, Perm.moveMembers));
+      final voice = [for (final p in permissionGroups.firstWhere((g) => g.$1 == 'Voice').$2) p.bit];
+      expect(voice, containsAll([Perm.muteMembers, Perm.moveMembers]));
+    });
+
+    test('a moderator\'s say names the member by their member ID, and sends only what\'s given', () async {
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', _space()));
+      routes[('GET', '/api/spaces/s-1/members')] = (_) => [
+        _member('mem-me', _me, 'gaby'),
+        _member('mem-maya', _maya, 'maya'),
+      ];
+      final bodies = <Object?>[];
+      routes[('PATCH', '/api/spaces/s-1/members/mem-maya/voice')] = (request) {
+        bodies.add(jsonDecode(request.body));
+        return _member('mem-maya', _maya, 'maya');
+      };
+      await repository.setMemberVoice('s-1', _maya, muted: true);
+      await repository.setMemberVoice('s-1', _maya, deafened: false);
+      await repository.setMemberVoice('s-1', _maya, roomId: 'r-stage');
+      await repository.setMemberVoice('s-1', _maya, disconnect: true);
+      expect(bodies, [
+        {'muted': true},
+        {'deafened': false},
+        {'room_id': 'r-stage'},
+        {'room_id': null},
+      ]);
+    });
+  });
 }

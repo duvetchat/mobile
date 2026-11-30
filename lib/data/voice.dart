@@ -361,6 +361,16 @@ class VoiceController extends ChangeNotifier {
   bool get muted => _muted;
   bool get deafened => _deafened;
 
+  /// A moderator's mute and deafen of the user in this voice's Space (mobile#416), which the user can't lift.
+  bool get serverMuted => _ownState?.serverMuted ?? false;
+  bool get serverDeafened => _ownState?.serverDeafened ?? false;
+
+  duvet.VoiceParticipant? get _ownState {
+    final (target, me) = (_target, _repository.profile.value?.id);
+    if (target == null || me == null) return null;
+    return participants(target.id).where((p) => p.userId == me).firstOrNull;
+  }
+
   /// Whether the user may speak where they are (SpeakInVoice in a room).
   bool get canSpeak => _canSpeak;
 
@@ -614,6 +624,10 @@ class VoiceController extends ChangeNotifier {
     if (!_muted) {
       _muted = true;
     } else {
+      if (serverMuted) {
+        _notice('A moderator muted you');
+        return;
+      }
       if (!_canSpeak) {
         _notice('You can’t speak in this room');
         return;
@@ -1289,6 +1303,8 @@ class VoiceController extends ChangeNotifier {
         _onAnswer(data);
       case duvet.VoiceSessionReplacedPayloadEvent(:final data):
         _onReplaced(data);
+      case duvet.VoiceMovedEvent(:final data):
+        _onMoved(data);
       case duvet.CallIncomingPayloadEvent(:final data):
         _onIncoming(data);
       case duvet.CallAcceptedEvent(:final data):
@@ -1654,10 +1670,38 @@ class VoiceController extends ChangeNotifier {
       _record(call!);
       _call = null;
     }
-    _notice(
-      data.reason == 'permissions' ? 'You can’t be in this voice room anymore' : 'Your voice moved to another device',
-    );
+    _notice(switch (data.reason) {
+      'permissions' => 'You can’t be in this voice room anymore',
+      'disconnected' => 'A moderator disconnected you from voice',
+      _ => 'Your voice moved to another device',
+    });
     notifyListeners();
+  }
+
+  // A moderator moved the user to another voice room of the Space (mobile#416): the gateway took them out of the
+  // room, and the new one's VOICE_JOIN asks for it, the microphone's service kept running between the two.
+  void _onMoved(duvet.VoiceMoveEvent data) {
+    final target = _target;
+    if (target is! RoomVoice || target.roomId != data.fromRoomId) return;
+    final room = _repository.spaces.value
+        .where((s) => s.id == target.spaceId)
+        .firstOrNull
+        ?.rooms
+        .where((r) => r.id == data.roomId)
+        .firstOrNull;
+    if (room == null || !canJoin(room)) {
+      _handOver(() => _teardown(sendLeave: false));
+      _notice('A moderator moved you out of this voice room');
+      notifyListeners();
+      return;
+    }
+    _handOver(() => _teardown(sendLeave: false, keepAwake: true));
+    final next = RoomVoice(spaceId: room.spaceId, roomId: room.id);
+    _canSpeak = _speakAllowed(next);
+    _canVideo = _videoAllowed(next);
+    if (!_canSpeak) _muted = true;
+    _notice('A moderator moved you to ${room.name}');
+    unawaited(_begin(next, speaker: true));
   }
 
   // ---------------------------------------------------------------------------
@@ -2116,7 +2160,7 @@ class VoiceController extends ChangeNotifier {
   // Ends the voice connection: the peer, the microphone, the foreground
   // service. [sendLeave] tells the gateway (VOICE_LEAVE).
   // Without a target, it releases what a call placed opened.
-  void _teardown({required bool sendLeave}) {
+  void _teardown({required bool sendLeave, bool keepAwake = false}) {
     final target = _target;
     if (sendLeave && target != null) _signaling.leaveVoice(target.id);
     _target = null;
@@ -2152,7 +2196,8 @@ class VoiceController extends ChangeNotifier {
       await peer?.close();
       await mic?.stop();
     }());
-    if (_keptAlive) {
+    // A move keeps the microphone's service for the next room.
+    if (_keptAlive && !keepAwake) {
       _keptAlive = false;
       unawaited(_engine.letSleep());
     }
