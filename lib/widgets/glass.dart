@@ -4,10 +4,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
-import '../data/models.dart' show RoleColors;
+import '../data/models.dart' show CustomStatus, RoleColors;
 import '../shell.dart';
 import '../theme.dart';
 import 'avatar.dart';
+import 'custom_status.dart';
 import 'role_name.dart';
 
 /// Duvet's Liquid Glass: a 78% glass fill over a backdrop blur, a 1px edge that
@@ -281,6 +282,9 @@ class GlassRow extends StatefulWidget {
   /// Right after the label, kept when a long label is cut: [OwnerCrown].
   final Widget? labelIcon;
 
+  /// After the name, on its line: someone's custom status.
+  final CustomStatus? status;
+
   /// A member's banner, faintly behind the row: see [memberBanner].
   final String? banner;
   final bool bannerOffline;
@@ -297,6 +301,7 @@ class GlassRow extends StatefulWidget {
     this.selected = false,
     this.labelColors,
     this.labelIcon,
+    this.status,
     this.banner,
     this.bannerOffline = false,
     super.key,
@@ -326,7 +331,7 @@ class _GlassRowState extends State<GlassRow> {
     return Semantics(
       button: true,
       selected: widget.selected,
-      label: widget.detail == null ? widget.label : '${widget.label}, ${widget.detail}',
+      label: [widget.label, if (widget.status case final status?) statusLabel(status), ?widget.detail].join(', '),
       hint: widget.hint,
       excludeSemantics: true,
       onTap: widget.onPressed,
@@ -381,6 +386,23 @@ class _GlassRowState extends State<GlassRow> {
                             },
                           ),
                           if (widget.labelIcon case final icon?) ...[const SizedBox(width: 4), icon],
+                          if (widget.status case final status?) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text.rich(
+                                TextSpan(
+                                  children: statusSpans(
+                                    context,
+                                    status,
+                                    DuvetType.caption.copyWith(color: colors.mutedForeground),
+                                    size: 15,
+                                  ),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       if (widget.detail != null)

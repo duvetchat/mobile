@@ -320,6 +320,8 @@ void main() {
         ('PATCH', '/api/users/@me') => {
           ..._user(_me, body()['username'] as String? ?? 'gaby', alias: body()['alias'] as String?),
           'custom': bio = apiHasBios ? (body()['custom'] as String? ?? bio).trim() : bio,
+          'status_text': body()['status_text'],
+          'status_emoji': body()['status_emoji'],
         },
         ('PUT', '/api/users/@me/status') when apiHasStatus => {..._user(_me, 'gaby'), 'status': body()['status']},
         ('DELETE', '/api/spaces/s-1') => deleteReply,
@@ -622,6 +624,37 @@ void main() {
     final again = (await repository.members(const ConversationTarget('c-1'))).firstWhere((m) => m.userId == _maya);
     expect((again.displayName, again.bio, again.avatarUrl), ('Maya', 'Night owl', null));
     expect(repository.conversations.value.single.title, 'Maya');
+  });
+
+  // mobile#435.
+  test('a custom status shows wherever its user does, and follows USER_UPDATE', () async {
+    const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+    await pumpEventQueue();
+    await repository.members(general);
+    expect(repository.conversations.value.single.customStatus, isNull);
+
+    repository.handleEvent(
+      _event('USER_UPDATE', {
+        'id': _maya,
+        'username': 'maya',
+        'alias': 'Maya',
+        'status_text': 'Out sketching',
+        'status_emoji': '🎨',
+      }),
+    );
+    final dm = repository.conversations.value.single.customStatus;
+    expect((dm?.emoji, dm?.text), ('🎨', 'Out sketching'));
+    final inDm = (await repository.members(const ConversationTarget('c-1'))).firstWhere((m) => m.userId == _maya);
+    expect(inDm.customStatus?.text, 'Out sketching');
+    expect((await repository.members(general)).single.customStatus?.emoji, '🎨');
+    expect(repository.friends.value.friends.firstWhere((f) => f.userId == _maya).customStatus?.text, 'Out sketching');
+
+    // Cleared, it's none anywhere.
+    repository.handleEvent(_event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya'}));
+    expect(repository.conversations.value.single.customStatus, isNull);
+    expect((await repository.members(general)).single.customStatus, isNull);
   });
 
   test('a group the API refuses to make says why, as the API says it', () async {
@@ -3236,6 +3269,33 @@ void main() {
       const p = Profile(id: _me, username: 'gaby', status: Presence.doNotDisturb);
       expect(profileFromJson(profileToJson(p)).status, Presence.doNotDisturb);
       expect(profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby'))).status, Presence.online);
+    });
+
+    test('a custom status saves both fields, and clears with both empty (mobile#435)', () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      await repository.setCustomStatus(const CustomStatus(text: 'Shipping', emoji: '🚀'));
+      expect(jsonDecode(requests.last.body), {'status_text': 'Shipping', 'status_emoji': '🚀'});
+      final saved = repository.profile.value!.customStatus;
+      expect((saved?.text, saved?.emoji), ('Shipping', '🚀'));
+
+      await repository.setCustomStatus(const CustomStatus(text: 'Words alone'));
+      expect(jsonDecode(requests.last.body), {'status_text': 'Words alone', 'status_emoji': ''});
+      expect(repository.profile.value!.customStatus?.emoji, isNull);
+
+      await repository.setCustomStatus(null);
+      expect(jsonDecode(requests.last.body), {'status_text': '', 'status_emoji': ''});
+      expect(repository.profile.value!.customStatus, isNull);
+    });
+
+    test('the cache keeps custom statuses (mobile#435)', () {
+      const status = CustomStatus(text: 'Shipping', emoji: '🚀');
+      final p = profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby', customStatus: status)));
+      expect((p.customStatus?.text, p.customStatus?.emoji), ('Shipping', '🚀'));
+      final c = conversationFromJson(
+        conversationToJson(const ConversationSummary(id: 'c-1', title: 'Maya', isGroup: false, customStatus: status)),
+      );
+      expect((c.customStatus?.text, c.customStatus?.emoji), ('Shipping', '🚀'));
+      expect(profileFromJson({'id': _me, 'username': 'gaby'}).customStatus, isNull);
     });
 
     test('the cache keeps the flags, staff among them (mobile#188)', () {

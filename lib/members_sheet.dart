@@ -368,6 +368,7 @@ class _MemberRow extends StatelessWidget {
         label: member.displayName,
         labelColors: roleColors,
         labelIcon: owner ? OwnerCrown(offline: isOffline(presence)) : null,
+        status: member.customStatus,
         detail: detail,
         hint: me ? null : 'Double tap for options',
         leading: PresenceAvatar(member: member, presence: presence, mobileOnly: mobileOnly, size: 48),

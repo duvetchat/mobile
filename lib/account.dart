@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:duvet_client/duvet.dart' show maxBioLength;
+import 'package:duvet_client/duvet.dart' show maxBioLength, maxStatusTextLength;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -16,6 +16,7 @@ import 'data/images.dart';
 import 'data/launcher_icon.dart';
 import 'data/links.dart';
 import 'data/models.dart';
+import 'data/repository.dart' show ChatRepository;
 import 'data/scope.dart';
 import 'developer.dart' show DeveloperPage, TeamPage;
 import 'encryption/devices.dart' show DevicesPage, signOut;
@@ -30,6 +31,8 @@ import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
 import 'widgets/code_highlight.dart';
+import 'widgets/custom_status.dart';
+import 'widgets/emoji_picker.dart';
 import 'widgets/ghost_art.dart';
 import 'widgets/glass.dart';
 import 'widgets/picture_edit.dart';
@@ -1992,6 +1995,123 @@ class YouTab extends StatefulWidget {
   State<YouTab> createState() => _YouTabState();
 }
 
+/// What shows beside the user's name (mobile#435): an emoji from the picker, a line of text, Save and Clear.
+class _CustomStatusSheet extends StatefulWidget {
+  final ChatRepository repository;
+  final CustomStatus? initial;
+  const _CustomStatusSheet({required this.repository, this.initial});
+
+  @override
+  State<_CustomStatusSheet> createState() => _CustomStatusSheetState();
+}
+
+class _CustomStatusSheetState extends State<_CustomStatusSheet> {
+  late final _text = TextEditingController(text: widget.initial?.text);
+  late String? _emoji = widget.initial?.emoji;
+  var _saving = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  // The Unicode emojis, then the user's Spaces' own.
+  Future<void> _pickEmoji() async {
+    final repository = widget.repository;
+    final choice = await showEmojiPicker(
+      context,
+      customEmojis: repository.customEmojis(),
+      stickers: Future.value(const []),
+      spaces: repository.spaces.value,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case PickedEmoji(:final emoji):
+        setState(() => _emoji = emoji);
+      case PickedCustomEmoji(:final emoji):
+        setState(() => _emoji = emoji.id);
+      case PickedSticker() || PickedGif() || null:
+    }
+  }
+
+  // Saves [status], or clears it (null); a refusal says the API's words.
+  Future<void> _save(CustomStatus? status) async {
+    setState(() => _saving = true);
+    try {
+      await widget.repository.setCustomStatus(status);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      _toast(context, e is ActionFailed ? e.message : 'Couldn’t set your status');
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final status = CustomStatus.of(_text.text, _emoji);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Set a custom status', style: DuvetType.title.copyWith(color: colors.foreground)),
+          const SizedBox(height: 16),
+          DuvetTextField(
+            label: 'Status',
+            hint: 'What’s happening?',
+            controller: _text,
+            helper: '${_text.text.runes.length} of $maxStatusTextLength characters',
+            inputFormatters: [CodePointLimit(maxStatusTextLength)],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {}),
+            trailing: Semantics(
+              button: true,
+              label: _emoji == null ? 'Choose an emoji' : 'Change the emoji',
+              excludeSemantics: true,
+              onTap: _pickEmoji,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _pickEmoji,
+                child: SizedBox.square(
+                  dimension: 44,
+                  child: Center(
+                    child: switch (_emoji) {
+                      final emoji? => Text.rich(
+                        TextSpan(
+                          children: statusSpans(context, CustomStatus(emoji: emoji), const TextStyle(), size: 22),
+                        ),
+                      ),
+                      null => Icon(FLucideIcons.smilePlus, size: 22, color: colors.mutedForeground),
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          DuvetButton(
+            label: 'Save',
+            variant: ButtonVariant.primary,
+            expand: true,
+            busy: _saving,
+            onPressed: status == null ? null : () => _save(status),
+          ),
+          const SizedBox(height: 12),
+          DuvetButton(
+            label: 'Clear',
+            expand: true,
+            onPressed: _saving || widget.initial == null ? null : () => _save(null),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _YouTabState extends State<YouTab> {
   // The status chosen while the server takes it: shown meanwhile.
   Presence? _choosing;
@@ -2082,6 +2202,22 @@ class _YouTabState extends State<YouTab> {
                                   '@${profile.username}',
                                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                                 ),
+                                if (profile.customStatus case final status?)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text.rich(
+                                      TextSpan(
+                                        children: statusSpans(
+                                          context,
+                                          status,
+                                          DuvetType.caption.copyWith(color: colors.foreground),
+                                          size: 15,
+                                        ),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -2108,6 +2244,19 @@ class _YouTabState extends State<YouTab> {
                       options: const {Presence.online: 'Online', Presence.doNotDisturb: 'Do not disturb'},
                       onChanged: _setStatus,
                     ),
+                    // What shows beside the user's name (mobile#435).
+                    const SizedBox(height: 12),
+                    panel([
+                      GlassRow(
+                        icon: FLucideIcons.smilePlus,
+                        label: 'Set a custom status',
+                        onPressed: () => showGlassDialogSheet<void>(
+                          context,
+                          label: 'Set a custom status',
+                          builder: (_) => _CustomStatusSheet(repository: repository, initial: profile.customStatus),
+                        ),
+                      ),
+                    ]),
                     const Overline('Settings'),
                     panel([
                       section('My account', FLucideIcons.user, const Color(0xFF5E6380), const EditProfilePage()),

@@ -375,6 +375,10 @@ abstract interface class ChatRepository {
   /// [Presence.doNotDisturb]: what others see while they're connected.
   Future<void> setStatus(Presence status);
 
+  /// Sets what shows beside the user's name, or clears it ([status] null). A refusal the API explains throws an
+  /// [ActionFailed] with its reason.
+  Future<void> setCustomStatus(CustomStatus? status);
+
   /// A new avatar or banner: the picture at [path], cropped already.
   /// [onProgress] follows the upload (0 to 1).
   Future<void> uploadProfileImage(ProfileImage kind, String path, {void Function(double progress)? onProgress});

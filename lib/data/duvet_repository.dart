@@ -3375,6 +3375,7 @@ class DuvetRepository implements ChatRepository {
             isBot: u.isBot,
             bio: u.custom.trim().isEmpty ? null : u.custom,
             bannerUrl: avatarUrl(u.banner),
+            customStatus: CustomStatus.of(u.statusText, u.statusEmoji),
           ),
     ];
     for (final m in members) {
@@ -3414,6 +3415,7 @@ class DuvetRepository implements ChatRepository {
       updatedAt: c.updatedAt,
       ownerId: c.ownerId,
       name: c.name,
+      customStatus: c.isGroup ? null : others.firstOrNull?.customStatus,
     );
   }
 
@@ -3435,6 +3437,7 @@ class DuvetRepository implements ChatRepository {
         final bio => bio.trim().isEmpty ? null : bio,
       },
       bannerUrl: avatarUrl(u.banner),
+      customStatus: CustomStatus.of(u.statusText, u.statusEmoji),
     );
     // In place: [members] answers these very lists.
     bool patch(List<Member> list) {
@@ -4392,8 +4395,21 @@ class DuvetRepository implements ChatRepository {
   int _friendsLoads = 0;
   int _friendsShown = 0;
 
-  Member _person(String id, String username, String? alias, String? avatar, String? banner) =>
-      Member(userId: id, username: username, alias: alias, avatarUrl: avatarUrl(avatar), bannerUrl: avatarUrl(banner));
+  Member _person(
+    String id,
+    String username,
+    String? alias,
+    String? avatar,
+    String? banner, [
+    duvet.GatewayUser? user,
+  ]) => Member(
+    userId: id,
+    username: username,
+    alias: alias,
+    avatarUrl: avatarUrl(avatar),
+    bannerUrl: avatarUrl(banner),
+    customStatus: CustomStatus.of(user?.statusText, user?.statusEmoji),
+  );
 
   @override
   Future<void> loadFriends() async {
@@ -4432,13 +4448,14 @@ class DuvetRepository implements ChatRepository {
             f.userAlias,
             f.userAvatar,
             f.userBanner,
+            f.user,
           ),
       ]..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase())),
       incoming: [
         for (final r in incoming)
           FriendRequestItem(
             id: r.id,
-            person: _person(r.senderId, r.userUsername ?? 'someone', r.userAlias, r.userAvatar, r.userBanner),
+            person: _person(r.senderId, r.userUsername ?? 'someone', r.userAlias, r.userAvatar, r.userBanner, r.user),
             at: r.createdAt.toLocal(),
           ),
       ],
@@ -4446,7 +4463,14 @@ class DuvetRepository implements ChatRepository {
         for (final r in outgoing)
           FriendRequestItem(
             id: r.id,
-            person: _person(r.recipientId, r.userUsername ?? 'someone', r.userAlias, r.userAvatar, r.userBanner),
+            person: _person(
+              r.recipientId,
+              r.userUsername ?? 'someone',
+              r.userAlias,
+              r.userAvatar,
+              r.userBanner,
+              r.user,
+            ),
             at: r.createdAt.toLocal(),
           ),
       ],
@@ -4474,6 +4498,7 @@ class DuvetRepository implements ChatRepository {
         isBot: m.isBot,
         bio: m.bio,
         bannerUrl: banner,
+        customStatus: m.customStatus,
       ),
       _ => m,
     };
@@ -4623,6 +4648,7 @@ class DuvetRepository implements ChatRepository {
       bio: me.custom.trim().isEmpty ? null : me.custom,
       emailVerified: me.emailVerified,
       flags: me.flags,
+      customStatus: CustomStatus.of(me.statusText, me.statusEmoji),
       // An answer that doesn't say keeps the status known (READY's, say).
       status: _chosen(me.status) ?? (profile.value?.id == me.id ? profile.value?.status : null) ?? Presence.online,
     );
@@ -4784,6 +4810,11 @@ class DuvetRepository implements ChatRepository {
       throw const ActionFailed('This server can’t save a bio yet: it needs the latest API');
     }
   }
+
+  @override
+  Future<void> setCustomStatus(CustomStatus? status) async => _setProfile(
+    await _attempt((api) => api.updateUser(statusText: status?.text ?? '', statusEmoji: status?.emoji ?? '')),
+  );
 
   @override
   Future<void> setStatus(Presence status) async {
@@ -6061,6 +6092,7 @@ class DuvetRepository implements ChatRepository {
           isBot: m.user.isBot,
           bio: m.user.custom.trim().isEmpty ? null : m.user.custom,
           bannerUrl: avatarUrl(m.user.banner),
+          customStatus: CustomStatus.of(m.user.statusText, m.user.statusEmoji),
         ),
     ];
     for (final m in members) {

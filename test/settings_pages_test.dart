@@ -136,7 +136,7 @@ void main() {
     // The card's Edit opens the same page, at the tab's top, which the way to My account scrolled from.
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    await tester.drag(find.text('Friends'), const Offset(0, 600));
+    await tester.drag(find.text('My account'), const Offset(0, 600));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();

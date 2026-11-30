@@ -533,6 +533,25 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setCustomStatus(CustomStatus? status) async {
+    account.add('custom status ${status?.emoji ?? ''} ${status?.text ?? ''}'.trim());
+    _refuse('setCustomStatus');
+    final p = profile.value!;
+    profile.value = Profile(
+      id: p.id,
+      username: p.username,
+      alias: p.alias,
+      avatarUrl: p.avatarUrl,
+      bannerUrl: p.bannerUrl,
+      bio: p.bio,
+      emailVerified: p.emailVerified,
+      status: p.status,
+      flags: p.flags,
+      customStatus: status,
+    );
+  }
+
+  @override
   Future<void> uploadProfileImage(ProfileImage kind, String path, {void Function(double progress)? onProgress}) async {
     await _upload(onProgress);
     if (pictureRefused != null) throw ActionFailed(pictureRefused!);
@@ -2177,10 +2196,28 @@ class FakeRepository implements ChatRepository {
   /// More members of the conversations, after [everyone] but Leo.
   final extraConversationMembers = <Member>[];
 
+  /// Custom statuses by user ID, which the members lists carry.
+  final customStatuses = <String, CustomStatus>{};
+  Member _withStatus(Member m) => switch (customStatuses[m.userId]) {
+    final status? => Member(
+      userId: m.userId,
+      username: m.username,
+      alias: m.alias,
+      avatarUrl: m.avatarUrl,
+      isBot: m.isBot,
+      bio: m.bio,
+      bannerUrl: m.bannerUrl,
+      customStatus: status,
+    ),
+    null => m,
+  };
+
   @override
   Future<List<Member>> members(ChatTarget target, {bool refresh = false}) async {
-    if (target is! RoomTarget) return [...everyone.where((m) => m.userId != leo), ...extraConversationMembers];
-    final list = [...everyone, ...extraRoomMembers];
+    if (target is! RoomTarget) {
+      return [...everyone.where((m) => m.userId != leo), ...extraConversationMembers].map(_withStatus).toList();
+    }
+    final list = [...everyone, ...extraRoomMembers].map(_withStatus).toList();
     // As the real one: a list loaded tells who's in the Space.
     (spaceMembers[target.spaceId] ??= {}).addAll(list.map((m) => m.userId));
     return list;

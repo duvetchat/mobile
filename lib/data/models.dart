@@ -18,6 +18,21 @@ bool isPictureType(String contentType) {
 /// The flag of Duvet staff, who set anyone's flags and badges (the API's FlagStaff).
 const staffFlag = 1 << 0;
 
+/// What someone set beside their name (mobile#435): a line of text, an emoji, or both.
+class CustomStatus {
+  final String? text;
+
+  /// A Unicode emoji, fully qualified, or a custom emoji's ID.
+  final String? emoji;
+  const CustomStatus({this.text, this.emoji});
+
+  /// The status of [text] and [emoji] as the API gives them: none when both are missing or empty.
+  static CustomStatus? of(String? text, String? emoji) {
+    final (t, e) = (text?.trim() ?? '', emoji?.trim() ?? '');
+    return t.isEmpty && e.isEmpty ? null : CustomStatus(text: t.isEmpty ? null : t, emoji: e.isEmpty ? null : e);
+  }
+}
+
 /// The signed-in user.
 class Profile {
   final String id;
@@ -39,6 +54,9 @@ class Profile {
   /// What Duvet marks them as, as the API numbers its flags: [staffFlag] among them.
   final int flags;
 
+  /// What they set beside their name, if anything.
+  final CustomStatus? customStatus;
+
   const Profile({
     required this.id,
     required this.username,
@@ -49,6 +67,7 @@ class Profile {
     this.emailVerified = true,
     this.status = Presence.online,
     this.flags = 0,
+    this.customStatus,
   });
 
   String get displayName => alias?.isNotEmpty == true ? alias! : username;
@@ -67,6 +86,7 @@ class Profile {
     emailVerified: emailVerified,
     status: status,
     flags: flags,
+    customStatus: customStatus,
   );
 }
 
@@ -846,7 +866,11 @@ class Member {
     this.isBot = false,
     this.bio,
     this.bannerUrl,
+    this.customStatus,
   });
+
+  /// What they set beside their name, if anything.
+  final CustomStatus? customStatus;
 
   String get displayName => alias?.isNotEmpty == true ? alias! : username;
 }
@@ -1361,6 +1385,9 @@ class ConversationSummary {
   /// The group's own name, if it has one (else [title] lists its people).
   final String? name;
 
+  /// The other user's custom status, for a DM.
+  final CustomStatus? customStatus;
+
   const ConversationSummary({
     required this.id,
     required this.title,
@@ -1371,6 +1398,7 @@ class ConversationSummary {
     this.updatedAt,
     this.ownerId,
     this.name,
+    this.customStatus,
   });
 
   ConversationTarget get target => ConversationTarget(id);

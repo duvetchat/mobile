@@ -26,6 +26,7 @@ import 'shell.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
+import 'widgets/custom_status.dart';
 import 'widgets/depth.dart';
 import 'widgets/glass.dart';
 import 'widgets/message_content.dart';
@@ -542,6 +543,7 @@ class _ProfileState extends State<_Profile> {
             isBot: widget.member.isBot,
             bio: widget.member.bio ?? known.bio,
             bannerUrl: widget.member.bannerUrl ?? known.bannerUrl,
+            customStatus: widget.member.customStatus ?? known.customStatus,
           );
     final me = repository.profile.value?.id == m.userId;
     final spaceName = repository.spaces.value.where((s) => s.id == widget.spaceId).firstOrNull?.name;
@@ -688,6 +690,20 @@ class _ProfileState extends State<_Profile> {
                       Text(
                         [if (m.username.isNotEmpty) '@${m.username}', if (m.isBot) 'bot'].join(' · '),
                         style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                      ),
+                    ],
+                    // What they set beside their name (mobile#435).
+                    if (m.customStatus case final status?) ...[
+                      const SizedBox(height: 8),
+                      Text.rich(
+                        TextSpan(
+                          children: statusSpans(
+                            context,
+                            status,
+                            DuvetType.body.copyWith(color: colors.foreground),
+                            size: 18,
+                          ),
+                        ),
                       ),
                     ],
                     if (!me) ...[

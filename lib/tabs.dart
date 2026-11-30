@@ -165,6 +165,7 @@ class ChatsTab extends StatelessWidget {
                         title: row.title,
                         hash: row.target is RoomTarget,
                         titleSuffix: row.space == null ? null : '· ${row.space}',
+                        status: row.status,
                         snippet: typingSentence(repository.typingNow.value[row.target.id] ?? const []) ?? row.snippet,
                         trailing: row.at == null ? null : shortTime(row.at!),
                         unread: repository.shownUnread(row.target.id),
@@ -308,6 +309,7 @@ class ChatsTab extends StatelessWidget {
               snippet: preview(chat, named: summary?.isGroup ?? false),
               leading: avatar(title, summary),
               at: chat.at,
+              status: summary?.customStatus,
             );
           }(),
         },
@@ -320,6 +322,7 @@ class ChatsTab extends StatelessWidget {
             snippet: c.isGroup ? '${c.memberCount} members' : null,
             leading: avatar(c.title, c),
             at: c.updatedAt,
+            status: c.customStatus,
           ),
     ];
     // A pinned room that dropped out of the recents comes back from its Space,
@@ -367,6 +370,9 @@ class _ChatRow {
   final Widget? leading;
   final DateTime? at;
   final bool pinned;
+
+  /// A DM's other person's custom status.
+  final CustomStatus? status;
   const _ChatRow({
     required this.target,
     required this.title,
@@ -376,6 +382,7 @@ class _ChatRow {
     this.leading,
     this.at,
     this.pinned = false,
+    this.status,
   });
 
   _ChatRow pinnedRow() => _ChatRow(
@@ -387,6 +394,7 @@ class _ChatRow {
     leading: leading,
     at: at,
     pinned: true,
+    status: status,
   );
 }
 
