@@ -139,8 +139,12 @@ void main() {
     await tester.pumpAndSettle();
     final sent = repository.sent.last;
     expect((sent.target.id, sent.sticker?.defaultId, sent.sticker?.sendId), ('c-maya', 'ghost/wave', 'ghost/wave'));
-    // It shows in the chat, drawn for the theme.
+    // It shows in the chat as the default sticker it is, drawn for the theme.
     expect(find.bySemanticsLabel(RegExp('Sticker, Ghost waving')), findsWidgets);
+    expect(
+      tester.widgetList<Image>(find.descendant(of: find.byType(StickerView), matching: find.byType(Image))).map(_urlOf),
+      contains(art.animated.light),
+    );
     semantics.dispose();
   });
 }

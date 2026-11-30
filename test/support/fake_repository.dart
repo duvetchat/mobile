@@ -2207,7 +2207,8 @@ class FakeRepository implements ChatRepository {
       content: content,
       createdAt: DateTime(2026, 10, 23, 9, 30),
       nonce: nonce,
-      stickerUrl: sticker?.url,
+      stickerUrl: sticker?.art == null ? sticker?.url : null,
+      defaultStickerId: sticker?.defaultId,
       reply: switch (replyTo) {
         null => null,
         final id => () {
