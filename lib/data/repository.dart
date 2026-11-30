@@ -805,7 +805,7 @@ abstract interface class ChatRepository {
   Future<List<Sticker>> stickers();
 
   /// A default sticker's pictures by its ID, as a message names it: the API's list's, once [stickers] loaded it, else
-  /// its files by their names alone (`/stickers/<pack>/<sticker>/<file>`, which the API serves too) and a plain name.
+  /// its files by their names alone (`/stickers/<pack>/<sticker>/<file>`, which the API serves too) and no name.
   /// None while that list may still come: by their names, the files would be fetched again at its versioned URLs.
   DefaultStickerArt? defaultStickerArt(String id);
 

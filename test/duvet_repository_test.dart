@@ -2896,6 +2896,16 @@ void main() {
         );
         // A message's default sticker is drawn from the list's files once it came.
         expect(repository.defaultStickerArt('ghost/wave')?.animated.light, art.animated.light);
+        // One the list lacks (a newer pack): its files by their names, on the API, and no name of its own.
+        final missing = repository.defaultStickerArt('ghost/new')!;
+        expect(
+          (missing.name, missing.animated.light, missing.still.dark),
+          (
+            '',
+            'https://api.duvet.chat/stickers/ghost/new/light.webp',
+            'https://api.duvet.chat/stickers/ghost/new/dark.still.webp',
+          ),
+        );
 
         await repository.stickers();
         expect((asked('/api/stickers/default'), asked('/api/users/@me/stickers')), (2, 1));

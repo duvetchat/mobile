@@ -1150,7 +1150,7 @@ class StickerView extends StatelessWidget {
   /// theme's background.
   StickerView.defaultOne(DefaultStickerArt this.art, {this.zoomable = false, super.key})
     : url = '',
-      name = art.name,
+      name = art.name.isEmpty ? null : art.name,
       _loading = false;
 
   /// A default sticker whose pictures come with the API's list of them, on its way: its pulsing square until then.

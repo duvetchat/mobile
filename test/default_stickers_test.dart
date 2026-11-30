@@ -100,6 +100,40 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("one the API's list lacks, drawn by its files' names, has no name: it reads as a sticker", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: Duvet.material(Brightness.light),
+        home: FTheme(
+          data: Duvet.theme(Brightness.light),
+          child: Scaffold(
+            body: StickerView.defaultOne(
+              const DefaultStickerArt(
+                id: 'ghost/new',
+                name: '',
+                packName: '',
+                animated: (
+                  light: 'https://example.invalid/stickers/ghost/new/light.webp',
+                  dark: 'https://example.invalid/stickers/ghost/new/dark.webp',
+                ),
+                still: (
+                  light: 'https://example.invalid/stickers/ghost/new/light.still.webp',
+                  dark: 'https://example.invalid/stickers/ghost/new/dark.still.webp',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Sticker'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('a default sticker opens full screen as its picture for a dark background, the viewer\'s', (
     tester,
   ) async {

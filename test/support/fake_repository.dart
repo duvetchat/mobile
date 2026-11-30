@@ -2305,7 +2305,7 @@ class FakeRepository implements ChatRepository {
       (_listed
           ? DefaultStickerArt(
               id: id,
-              name: 'Sticker',
+              name: '',
               packName: '',
               animated: (
                 light: 'https://example.invalid/stickers/$id/light.webp',

@@ -6258,7 +6258,7 @@ class DuvetRepository implements ChatRepository {
       (_defaultsSettled
           ? DefaultStickerArt(
               id: id,
-              name: 'Sticker',
+              name: '',
               packName: '',
               animated: (light: _rootUrl('/stickers/$id/light.webp'), dark: _rootUrl('/stickers/$id/dark.webp')),
               still: (
