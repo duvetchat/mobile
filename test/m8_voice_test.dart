@@ -9,6 +9,7 @@ import 'package:duvet/data/models.dart';
 import 'package:duvet/data/voice.dart';
 import 'package:duvet/data/voice_engine.dart' show PeerState;
 import 'package:duvet/main.dart';
+import 'package:duvet/voice_room.dart' show VoiceButton;
 import 'package:duvet/widgets/avatar.dart';
 import 'package:duvet/widgets/chrome.dart';
 import 'package:duvet/widgets/facehash.dart';
@@ -650,6 +651,167 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1600));
     expect(buzzes, greaterThan(0));
     await finish(tester, app);
+  });
+
+  // mobile#416: a moderator's say on someone's voice.
+  group('voice moderation', () {
+    // The Space with a second voice room to move people to.
+    void withStage(FakeRepository r) => r.spaces.value = const [
+      Space(
+        id: 's-guild',
+        name: 'Design Guild',
+        onlineCount: 1,
+        ownerId: FakeRepository.maya,
+        sections: [
+          RoomSection(
+            name: null,
+            rooms: [Room(id: 'r-general', spaceId: 's-guild', name: 'general', kind: RoomKind.text, position: 0)],
+          ),
+          RoomSection(
+            name: 'Voice',
+            rooms: [
+              Room(id: 'r-lounge', spaceId: 's-guild', name: 'lounge', kind: RoomKind.voice, position: 1),
+              Room(id: 'r-stage', spaceId: 's-guild', name: 'stage', kind: RoomKind.voice, position: 2),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    duvet.VoiceStateUpdatedEvent moderated(String user, int version, {bool muted = false, bool deafened = false}) =>
+        duvet.VoiceStateUpdatedEvent(
+          duvet.VoiceStateEvent(
+            roomId: 'r-lounge',
+            userId: user,
+            joined: true,
+            muted: muted || deafened,
+            deafened: deafened,
+            serverMuted: muted,
+            serverDeafened: deafened,
+            version: version,
+          ),
+        );
+
+    testWidgets(
+      'a moderator\'s mute and deafen show as their own marks, and a long press offers what the user may do',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final app = await pumpApp(tester);
+        withStage(app.repository);
+        app.gateway
+          ..push(moderated(FakeRepository.maya, 3, muted: true))
+          ..push(moderated(FakeRepository.leo, 4, deafened: true));
+        await openLounge(tester);
+        // The Directory's row: their marks, and who for screen readers.
+        expect(find.bySemanticsLabel(RegExp('Maya muted by a moderator, leo deafened by a moderator')), findsOneWidget);
+        await tester.tap(find.text('lounge').last);
+        await settle(tester);
+        expect(find.bySemanticsLabel(RegExp(r'^Maya, muted by a moderator')), findsOneWidget);
+        final leo = find.bySemanticsLabel(RegExp(r'^leo, deafened by a moderator'));
+        expect(leo, findsOneWidget);
+
+        // Leo's tile, as the user holds every permission; Maya owns the Space, so nothing opens on her.
+        await tester.longPress(leo);
+        await settle(tester);
+        expect(
+          [
+            for (final label in ['Mute', 'Undeafen', 'Move to…', 'Disconnect']) find.text(label).evaluate().length,
+          ],
+          [1, 1, 1, 1],
+        );
+        await tester.tap(find.text('Undeafen'));
+        await settle(tester);
+        expect(app.repository.voiceModerated, ['${FakeRepository.leo} deafened:false']);
+
+        await tester.longPress(leo);
+        await settle(tester);
+        await tester.tap(find.text('Move to…'));
+        await settle(tester);
+        await tester.tap(find.text('stage'));
+        await settle(tester);
+        expect(app.repository.voiceModerated.last, '${FakeRepository.leo} room:r-stage');
+
+        await tester.longPress(find.bySemanticsLabel(RegExp(r'^Maya, muted by a moderator')));
+        await settle(tester);
+        expect(find.text('Disconnect'), findsNothing, reason: 'nobody acts on the owner');
+        semantics.dispose();
+        await finish(tester, app);
+      },
+    );
+
+    testWidgets('without Mute members or Move members, a long press offers nothing', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester);
+      app.repository
+        ..spaceOwner = false
+        ..spacePerms = Perm.joinVoice | Perm.speakInVoice;
+      app.gateway.push(moderated(FakeRepository.leo, 4));
+      await openLounge(tester);
+      await tester.tap(find.text('lounge').last);
+      await settle(tester);
+      await tester.longPress(find.bySemanticsLabel(RegExp(r'^leo')).first);
+      await settle(tester);
+      expect(find.text('Disconnect'), findsNothing);
+      expect(app.repository.voiceModerated, isEmpty);
+      semantics.dispose();
+      await finish(tester, app);
+    });
+
+    testWidgets('the user\'s own: a moderator\'s mute locks Mute, a move joins the next room, a disconnect leaves', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester);
+      withStage(app.repository);
+      await openLounge(tester);
+      await tester.tap(find.text('lounge').last);
+      await settle(tester);
+      await tester.tap(find.text('Join voice'));
+      await settle(tester);
+      app.gateway.push(
+        const duvet.VoiceJoinedPayloadEvent(
+          duvet.VoiceJoinedEvent(
+            roomId: 'r-lounge',
+            answer: duvet.SessionDescription(type: 'answer', sdp: 'a1'),
+          ),
+        ),
+      );
+      app.engine.peer.stateHandler!(PeerState.connected);
+      await settle(tester);
+
+      // Muted by a moderator: Mute is locked, and says so.
+      app.gateway.push(moderated(FakeRepository.me.id, 5, muted: true));
+      await settle(tester);
+      expect(find.bySemanticsLabel('Muted by a moderator'), findsOneWidget);
+      expect(tester.widget<VoiceButton>(find.widgetWithText(VoiceButton, 'Muted by a moderator')).onPressed, isNull);
+      await app.voice.toggleMute();
+      expect(app.voice.muted, isTrue, reason: 'nor does the controller lift it');
+
+      // Moved: the next room's VOICE_JOIN, the microphone's service kept running.
+      final sleeps = app.engine.sleeps;
+      final sent = app.gateway.types.length;
+      app.gateway.push(const duvet.VoiceMovedEvent(duvet.VoiceMoveEvent(fromRoomId: 'r-lounge', roomId: 'r-stage')));
+      await settle(tester);
+      expect(app.voice.target, const RoomVoice(spaceId: 's-guild', roomId: 'r-stage'));
+      expect(app.gateway.types.skip(sent), contains('VOICE_JOIN'));
+      expect(app.gateway.types.skip(sent), isNot(contains('VOICE_LEAVE')));
+      expect(app.engine.sleeps, sleeps);
+      expect(find.text('A moderator moved you to stage'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+
+      // Disconnected by a moderator: out of voice, and told.
+      app.gateway.push(
+        const duvet.VoiceSessionReplacedPayloadEvent(
+          duvet.VoiceSessionReplacedEvent(roomId: 'r-stage', reason: 'disconnected'),
+        ),
+      );
+      await settle(tester);
+      expect(app.voice.target, isNull);
+      expect(find.text('A moderator disconnected you from voice'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+      await finish(tester, app);
+    });
   });
 }
 

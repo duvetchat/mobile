@@ -26,6 +26,10 @@ class VoicePerson {
   final String? bannerUrl;
   final bool muted;
   final bool deafened;
+
+  /// A moderator's mute and deafen, which they can't lift (mobile#416).
+  final bool serverMuted;
+  final bool serverDeafened;
   final bool camera;
   final bool screenSharing;
 
@@ -39,6 +43,8 @@ class VoicePerson {
     this.bannerUrl,
     this.muted = false,
     this.deafened = false,
+    this.serverMuted = false,
+    this.serverDeafened = false,
     this.camera = false,
     this.screenSharing = false,
     this.watching = const [],
@@ -125,7 +131,16 @@ class VoiceStage extends StatefulWidget {
   final List<VoicePerson> people;
   final bool here;
   final EdgeInsets padding;
-  const VoiceStage({required this.people, required this.here, required this.padding, super.key});
+
+  /// A long press on someone else's tile: a moderator's options (mobile#416).
+  final void Function(VoicePerson person)? onPersonLongPress;
+  const VoiceStage({
+    required this.people,
+    required this.here,
+    required this.padding,
+    this.onPersonLongPress,
+    super.key,
+  });
 
   @override
   State<VoiceStage> createState() => _VoiceStageState();
@@ -293,14 +308,29 @@ class _VoiceStageState extends State<VoiceStage> {
         return _TileFrame(
           label: [
             p.isMe ? '${p.name} (you)' : p.name,
-            if (p.deafened) 'deafened' else if (p.muted) 'muted',
+            if (p.serverDeafened)
+              'deafened by a moderator'
+            else if (p.deafened)
+              'deafened'
+            else if (p.serverMuted)
+              'muted by a moderator'
+            else if (p.muted)
+              'muted',
             // Out of this place's voice no video comes in: the camera is only on, not off here.
             if (p.camera) widget.here && video == null ? 'camera on, video is off' : 'camera on',
             if (speaking) 'speaking',
           ].join(', '),
           name: p.name,
+          moderated: p.serverDeafened
+              ? FLucideIcons.headphoneOff
+              : p.serverMuted
+              ? FLucideIcons.micOff
+              : null,
           marks: [
-            if (p.deafened) FLucideIcons.headphoneOff else if (p.muted) FLucideIcons.micOff,
+            if (p.deafened && !p.serverDeafened)
+              FLucideIcons.headphoneOff
+            else if (p.muted && !p.serverMuted && !p.serverDeafened)
+              FLucideIcons.micOff,
             if (p.camera && video == null) widget.here ? FLucideIcons.videoOff : FLucideIcons.video,
           ],
           speaking: speaking,
@@ -308,6 +338,7 @@ class _VoiceStageState extends State<VoiceStage> {
           media: video != null,
           focused: focused,
           onTap: onTap,
+          onLongPress: p.isMe || widget.onPersonLongPress == null ? null : () => widget.onPersonLongPress!(p),
           child:
               video ??
               Center(
@@ -441,7 +472,13 @@ class _TileFrame extends StatelessWidget {
   /// After the name pill, which gives way to it: a screen's viewers.
   final Widget? trailing;
   final Widget child;
+
+  /// Before the other marks, in red: a moderator's mute or deafen.
+  final IconData? moderated;
+  final VoidCallback? onLongPress;
   const _TileFrame({
+    this.moderated,
+    this.onLongPress,
     required this.label,
     required this.name,
     required this.marks,
@@ -469,11 +506,13 @@ class _TileFrame extends StatelessWidget {
       label: label,
       hint: focused ? 'Show everyone' : 'Show large',
       onTap: onTap,
+      onLongPress: onLongPress,
       excludeSemantics: !buttonsInside,
       explicitChildNodes: buttonsInside,
       child: Pressable(
         scale: 0.98,
         onTap: onTap,
+        onLongPress: onLongPress,
         builder: (context, pressed) => AnimatedContainer(
           duration: reduce ? Duration.zero : DuvetTokens.pressOut,
           curve: DuvetTokens.decelerate,
@@ -518,6 +557,10 @@ class _TileFrame extends StatelessWidget {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (moderated case final icon?) ...[
+                                      Icon(icon, size: 16, color: colors.destructive),
+                                      const SizedBox(width: 4),
+                                    ],
                                     for (final m in marks) ...[Icon(m, size: 16, color: ink), const SizedBox(width: 4)],
                                     Flexible(
                                       child: Text(

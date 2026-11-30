@@ -1,3 +1,4 @@
+import 'package:duvet_client/duvet.dart' as duvet show VoiceParticipant;
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
@@ -759,8 +760,15 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
                                         key: ValueKey(room.id),
                                         leading: Icon(FLucideIcons.volume2, size: 24, color: colors.mutedForeground),
                                         title: room.name,
+                                        titleIcon: moderationMarks(context, voice.participants(room.id)),
                                         snippet: voiceSnippet(repository, voice, room.id),
-                                        detail: voice.target?.id == room.id ? 'you’re in voice here' : null,
+                                        detail: switch ([
+                                          if (voice.target?.id == room.id) 'you’re in voice here',
+                                          ...moderationNotes(repository, voice.participants(room.id)),
+                                        ]) {
+                                          final notes when notes.isNotEmpty => notes.join(', '),
+                                          _ => null,
+                                        },
                                         onTap: () => openVoiceRoom(context, room),
                                       ),
                                     },
@@ -796,6 +804,29 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
 
 /// Who's in a voice room, for its row: "Maya, Leo and 2 more", or no one,
 /// then what is live there, as Now's room cards say it: "· sharing screen".
+/// A moderator's mute and deafen among [people], each with its own mark in red (mobile#416); none without them.
+Widget? moderationMarks(BuildContext context, List<duvet.VoiceParticipant> people) {
+  final muted = people.any((p) => p.serverMuted && !p.serverDeafened);
+  final deafened = people.any((p) => p.serverDeafened);
+  if (!muted && !deafened) return null;
+  final red = context.theme.colors.destructive;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (muted) Icon(FLucideIcons.micOff, size: 14, color: red),
+      if (muted && deafened) const SizedBox(width: 4),
+      if (deafened) Icon(FLucideIcons.headphoneOff, size: 14, color: red),
+    ],
+  );
+}
+
+/// Who among [people] a moderator muted or deafened, as screen readers hear it.
+List<String> moderationNotes(ChatRepository repository, List<duvet.VoiceParticipant> people) => [
+  for (final p in people)
+    if (p.serverDeafened || p.serverMuted)
+      '${repository.nameOf(p.userId) ?? 'Someone'} ${p.serverDeafened ? 'deafened' : 'muted'} by a moderator',
+];
+
 String voiceSnippet(ChatRepository repository, VoiceController voice, String roomId) {
   final me = repository.profile.value?.id;
   final known = {for (final m in repository.people) m.userId: m.displayName};

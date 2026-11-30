@@ -3,9 +3,12 @@ import 'package:forui/forui.dart';
 
 import 'data/models.dart';
 import 'data/repository.dart';
+import 'data/scope.dart';
 import 'e2e/engine.dart' show EngineStage;
 import 'people.dart' show showProfileSheet;
+import 'space_admin.dart' show mayRemove;
 import 'theme.dart';
+import 'voice_room.dart' show showVoiceModeration;
 import 'widgets/avatar.dart';
 import 'widgets/glass.dart';
 import 'widgets/rows.dart';
@@ -363,8 +366,30 @@ class _MemberRow extends StatelessWidget {
       if (member.isBot) 'bot',
       if (me) 'you',
     ].join(' · ');
+    // In a voice room of the Space: a moderator's options on a long press (mobile#416).
+    final repository = context.repository;
+    final voice = context.voice;
+    final spaceId = this.spaceId;
+    final inVoice =
+        spaceId != null &&
+        !me &&
+        (repository.spaces.value
+                .where((s) => s.id == spaceId)
+                .firstOrNull
+                ?.rooms
+                .any(
+                  (r) => r.kind == RoomKind.voice && voice.participants(r.id).any((p) => p.userId == member.userId),
+                ) ??
+            false);
+    final moderates =
+        inVoice &&
+        (mayRemove(repository, spaceId, member.userId, Perm.muteMembers) ||
+            mayRemove(repository, spaceId, member.userId, Perm.moveMembers));
     return Builder(
       builder: (rowContext) => GlassRow(
+        onLongPress: moderates
+            ? () => showVoiceModeration(rowContext, spaceId: spaceId, userId: member.userId, name: member.displayName)
+            : null,
         label: member.displayName,
         labelColors: roleColors,
         labelIcon: owner ? OwnerCrown(offline: isOffline(presence)) : null,

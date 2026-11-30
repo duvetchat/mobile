@@ -275,6 +275,9 @@ class GlassRow extends StatefulWidget {
   final bool selected;
   final VoidCallback onPressed;
 
+  /// A long press: a member's voice options for a moderator (mobile#416).
+  final VoidCallback? onLongPress;
+
   /// The label in a member's role colors, a gradient across it if the role
   /// has one, in place of `ink`.
   final RoleColors? labelColors;
@@ -290,6 +293,7 @@ class GlassRow extends StatefulWidget {
   final bool bannerOffline;
 
   const GlassRow({
+    this.onLongPress,
     required this.label,
     required this.onPressed,
     this.icon,
@@ -335,12 +339,14 @@ class _GlassRowState extends State<GlassRow> {
       hint: widget.hint,
       excludeSemantics: true,
       onTap: widget.onPressed,
+      onLongPress: widget.onLongPress,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _press(true),
         onTapUp: (_) => _press(false),
         onTapCancel: () => _press(false),
         onTap: widget.onPressed,
+        onLongPress: widget.onLongPress,
         child: AnimatedScale(
           scale: _pressed && !reduce ? 0.97 : 1,
           duration: Duration(milliseconds: _pressed ? 120 : 150),

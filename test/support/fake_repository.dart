@@ -1489,6 +1489,30 @@ class FakeRepository implements ChatRepository {
   final kicked = <(String, String)>[];
   final banned = <(String, String, String?)>[];
 
+  /// Each moderator's say on someone's voice, as `<user> <what>`.
+  final voiceModerated = <String>[];
+
+  @override
+  Future<void> setMemberVoice(
+    String spaceId,
+    String userId, {
+    bool? muted,
+    bool? deafened,
+    String? roomId,
+    bool disconnect = false,
+  }) async {
+    _refuse('setMemberVoice');
+    voiceModerated.add(
+      [
+        userId,
+        if (muted != null) 'muted:$muted',
+        if (deafened != null) 'deafened:$deafened',
+        if (roomId != null) 'room:$roomId',
+        if (disconnect) 'disconnect',
+      ].join(' '),
+    );
+  }
+
   @override
   Future<void> kick(String spaceId, String userId) async {
     _refuse('kick');

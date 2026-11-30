@@ -593,6 +593,18 @@ abstract interface class ChatRepository {
   /// The gateway's member removal drops them from the members list.
   Future<void> kick(String spaceId, String userId);
 
+  /// A moderator's say on a person's voice in a Space (mobile#416): their mute and deafen in every voice room of it
+  /// (Mute Members), or a move to another of its voice rooms, or out of voice with [disconnect] (Move Members). A
+  /// refusal the API explains throws an [ActionFailed] with its reason.
+  Future<void> setMemberVoice(
+    String spaceId,
+    String userId, {
+    bool? muted,
+    bool? deafened,
+    String? roomId,
+    bool disconnect,
+  });
+
   /// Bans a person from a Space (Ban Members), with [reason] or none: they
   /// leave it as a kick takes them, and can't join it again.
   Future<void> ban(String spaceId, String userId, {String? reason});

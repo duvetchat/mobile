@@ -2372,4 +2372,38 @@ void main() {
       );
     });
   });
+
+  // mobile#416.
+  group('voice moderation', () {
+    test('Mute members and Move members are their bits, in Perm.all, and the role editor lists them', () {
+      expect((Perm.muteMembers, Perm.moveMembers), (1 << 21, 1 << 22));
+      expect((Perm.all & Perm.muteMembers, Perm.all & Perm.moveMembers), (Perm.muteMembers, Perm.moveMembers));
+      final voice = [for (final p in permissionGroups.firstWhere((g) => g.$1 == 'Voice').$2) p.bit];
+      expect(voice, containsAll([Perm.muteMembers, Perm.moveMembers]));
+    });
+
+    test('a moderator\'s say names the member by their member ID, and sends only what\'s given', () async {
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', _space()));
+      routes[('GET', '/api/spaces/s-1/members')] = (_) => [
+        _member('mem-me', _me, 'gaby'),
+        _member('mem-maya', _maya, 'maya'),
+      ];
+      final bodies = <Object?>[];
+      routes[('PATCH', '/api/spaces/s-1/members/mem-maya/voice')] = (request) {
+        bodies.add(jsonDecode(request.body));
+        return _member('mem-maya', _maya, 'maya');
+      };
+      await repository.setMemberVoice('s-1', _maya, muted: true);
+      await repository.setMemberVoice('s-1', _maya, deafened: false);
+      await repository.setMemberVoice('s-1', _maya, roomId: 'r-stage');
+      await repository.setMemberVoice('s-1', _maya, disconnect: true);
+      expect(bodies, [
+        {'muted': true},
+        {'deafened': false},
+        {'room_id': 'r-stage'},
+        {'room_id': null},
+      ]);
+    });
+  });
 }

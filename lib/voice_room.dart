@@ -5,9 +5,11 @@ import 'data/models.dart';
 import 'data/repository.dart';
 import 'data/scope.dart';
 import 'data/voice.dart';
+import 'space_admin.dart' show adminTry, mayRemove;
 import 'theme.dart';
 import 'widgets/chrome.dart';
 import 'widgets/depth.dart';
+import 'widgets/glass.dart' show GlassRow, showGlassDialogSheet;
 import 'widgets/rows.dart';
 import 'widgets/voice_video.dart';
 
@@ -33,6 +35,8 @@ List<VoicePerson> voicePeople(ChatRepository repository, VoiceController voice, 
     bannerUrl: me.bannerUrl,
     muted: voice.muted,
     deafened: voice.deafened,
+    serverMuted: voice.serverMuted,
+    serverDeafened: voice.serverDeafened,
     camera: voice.cameraOn,
     screenSharing: voice.screenSharing,
     watching: voice.incomingVideo ? voice.watching : const [],
@@ -50,6 +54,8 @@ List<VoicePerson> voicePeople(ChatRepository repository, VoiceController voice, 
           bannerUrl: known[p.userId]?.bannerUrl,
           muted: p.muted,
           deafened: p.deafened,
+          serverMuted: p.serverMuted,
+          serverDeafened: p.serverDeafened,
           camera: p.camera,
           screenSharing: p.screenSharing,
           watching: p.watching,
@@ -86,6 +92,9 @@ class VoiceButton extends StatelessWidget {
   final bool? on;
   final bool destructive;
   final VoidCallback? onPressed;
+
+  /// Wraps the label within this width, centred: one too long for a single line.
+  final double? labelWidth;
   const VoiceButton({
     required this.icon,
     required this.label,
@@ -94,6 +103,7 @@ class VoiceButton extends StatelessWidget {
     this.hint,
     this.on,
     this.destructive = false,
+    this.labelWidth,
     super.key,
   });
 
@@ -145,7 +155,18 @@ class VoiceButton extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(label, style: DuvetType.tabLabel.copyWith(color: colors.mutedForeground)),
+              switch (labelWidth) {
+                null => Text(label, style: DuvetType.tabLabel.copyWith(color: colors.mutedForeground)),
+                // A long label (a moderator's mute) wraps rather than crowding the row.
+                final width => SizedBox(
+                  width: width,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: DuvetType.tabLabel.copyWith(color: colors.mutedForeground),
+                  ),
+                ),
+              },
             ],
           ),
         ),
@@ -211,14 +232,27 @@ class _VoiceControlsState extends State<VoiceControls> {
         padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          // The buttons in one line, whatever their labels' lines.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            VoiceButton(
-              icon: voice.muted ? FLucideIcons.micOff : FLucideIcons.mic,
-              label: voice.muted ? 'Unmute' : 'Mute',
-              semanticLabel: 'Mute',
-              on: voice.muted,
-              onPressed: voice.toggleMute,
-            ),
+            // A moderator's mute is theirs to lift (mobile#416).
+            if (voice.serverMuted)
+              const VoiceButton(
+                icon: FLucideIcons.micOff,
+                label: 'Muted by a moderator',
+                labelWidth: 72,
+                semanticLabel: 'Muted by a moderator',
+                on: true,
+                onPressed: null,
+              )
+            else
+              VoiceButton(
+                icon: voice.muted ? FLucideIcons.micOff : FLucideIcons.mic,
+                label: voice.muted ? 'Unmute' : 'Mute',
+                semanticLabel: 'Mute',
+                on: voice.muted,
+                onPressed: voice.toggleMute,
+              ),
             VoiceButton(
               icon: voice.deafened ? FLucideIcons.headphoneOff : FLucideIcons.headphones,
               label: voice.deafened ? 'Undeafen' : 'Deafen',
@@ -310,6 +344,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                         people: people,
                         here: here,
                         padding: EdgeInsets.fromLTRB(16, top + 16, 16, 140 + media.padding.bottom),
+                        onPersonLongPress: (p) =>
+                            showVoiceModeration(context, spaceId: widget.spaceId, userId: p.id, name: p.name),
                       ),
               ),
               Positioned(
@@ -389,5 +425,115 @@ class _JoinPanel extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A moderator's options on [userId]'s voice in the Space [spaceId] (mobile#416), in a sheet: only what the user may do
+/// ([mayRemove]'s rule), Mute members for Mute and Deafen, Move members for Move to… and Disconnect. Nothing opens
+/// when they may do none of it, or when [userId] isn't in the Space's voice.
+Future<void> showVoiceModeration(
+  BuildContext context, {
+  required String spaceId,
+  required String userId,
+  required String name,
+}) async {
+  final repository = context.repository;
+  final voice = context.voice;
+  final mute = mayRemove(repository, spaceId, userId, Perm.muteMembers);
+  final move = mayRemove(repository, spaceId, userId, Perm.moveMembers);
+  if (!mute && !move) return;
+  final space = repository.spaces.value.where((s) => s.id == spaceId).firstOrNull;
+  final rooms = [...?space?.rooms.where((r) => r.kind == RoomKind.voice)];
+  final from = rooms.where((r) => voice.participants(r.id).any((p) => p.userId == userId)).firstOrNull;
+  if (from == null) return;
+  final state = voice.participants(from.id).firstWhere((p) => p.userId == userId);
+  // Those the user can join; the API refuses one [userId] can't.
+  final elsewhere = [
+    for (final r in rooms)
+      if (r.id != from.id && voice.canJoin(r)) r,
+  ];
+  Widget title(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+    child: Text(text, style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+  );
+  final action = await showGlassDialogSheet<String>(
+    context,
+    label: name,
+    builder: (context) {
+      void pick(String action) => Navigator.of(context).pop(action);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            title(context, name),
+            if (mute) ...[
+              GlassRow(
+                icon: state.serverMuted ? FLucideIcons.mic : FLucideIcons.micOff,
+                label: state.serverMuted ? 'Unmute' : 'Mute',
+                onPressed: () => pick('mute'),
+              ),
+              GlassRow(
+                icon: state.serverDeafened ? FLucideIcons.headphones : FLucideIcons.headphoneOff,
+                label: state.serverDeafened ? 'Undeafen' : 'Deafen',
+                onPressed: () => pick('deafen'),
+              ),
+            ],
+            if (move) ...[
+              if (elsewhere.isNotEmpty)
+                GlassRow(icon: FLucideIcons.arrowRightLeft, label: 'Move to…', onPressed: () => pick('move')),
+              GlassRow(
+                icon: FLucideIcons.phoneOff,
+                label: 'Disconnect',
+                destructive: true,
+                onPressed: () => pick('disconnect'),
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+  if (action == null || !context.mounted) return;
+  switch (action) {
+    case 'mute':
+      await adminTry(
+        context,
+        'Couldn’t ${state.serverMuted ? 'unmute' : 'mute'} $name',
+        () => repository.setMemberVoice(spaceId, userId, muted: !state.serverMuted),
+      );
+    case 'deafen':
+      await adminTry(
+        context,
+        'Couldn’t ${state.serverDeafened ? 'undeafen' : 'deafen'} $name',
+        () => repository.setMemberVoice(spaceId, userId, deafened: !state.serverDeafened),
+      );
+    case 'disconnect':
+      await adminTry(
+        context,
+        'Couldn’t disconnect $name',
+        () => repository.setMemberVoice(spaceId, userId, disconnect: true),
+      );
+    case 'move':
+      final to = await showGlassDialogSheet<Room>(
+        context,
+        label: 'Move $name to…',
+        builder: (context) => Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              title(context, 'Move $name to…'),
+              for (final r in elsewhere)
+                GlassRow(icon: FLucideIcons.volume2, label: r.name, onPressed: () => Navigator.of(context).pop(r)),
+            ],
+          ),
+        ),
+      );
+      if (to != null && context.mounted) {
+        await adminTry(context, 'Couldn’t move $name', () => repository.setMemberVoice(spaceId, userId, roomId: to.id));
+      }
   }
 }

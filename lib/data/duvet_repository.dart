@@ -5379,6 +5379,28 @@ class DuvetRepository implements ChatRepository {
   }
 
   // The API names a member by member ID, which the members list gives.
+  @override
+  Future<void> setMemberVoice(
+    String spaceId,
+    String userId, {
+    bool? muted,
+    bool? deafened,
+    String? roomId,
+    bool disconnect = false,
+  }) async {
+    final memberId = await _memberId(spaceId, userId);
+    await _explained(
+      (api) => api.setMemberVoice(
+        spaceId,
+        memberId,
+        muted: muted,
+        deafened: deafened,
+        roomId: roomId,
+        disconnect: disconnect,
+      ),
+    );
+  }
+
   Future<String> _memberId(String spaceId, String userId) async {
     String? memberIdOf() => _memberUsers[spaceId]?.entries.where((e) => e.value == userId).firstOrNull?.key;
     if (memberIdOf() == null) await _spaceMemberList(spaceId, refresh: true);
