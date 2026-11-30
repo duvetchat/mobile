@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
 import '../data/models.dart' show CustomStatus, RoleColors;
+import '../l10n/l10n.dart';
 import '../shell.dart';
 import '../theme.dart';
 import 'avatar.dart';
@@ -91,8 +92,10 @@ class GlassMenuItem<T> {
 /// [anchor]'s context, and answers the picked item's value, or null when
 /// dismissed. It's a route: back, a tap outside and a screen reader's
 /// dismiss gesture all close it, and focus stays inside while it's open.
-Future<T?> showGlassMenu<T>(BuildContext anchor, {required List<GlassMenuItem<T>> items, String label = 'Menu'}) {
-  return Navigator.of(anchor).push(_GlassMenuRoute<T>(anchor: anchor, items: items, label: label));
+Future<T?> showGlassMenu<T>(BuildContext anchor, {required List<GlassMenuItem<T>> items, String? label}) {
+  return Navigator.of(
+    anchor,
+  ).push(_GlassMenuRoute<T>(anchor: anchor, items: items, label: label ?? anchor.l10n.shellMenu));
 }
 
 /// Where [anchor]'s widget is now in its navigator, which the menu is placed in, or null once it's gone. That
@@ -129,7 +132,7 @@ class _GlassMenuRoute<T> extends PopupRoute<T> {
   bool get barrierDismissible => true;
 
   @override
-  String get barrierLabel => 'Close ${label.toLowerCase()}';
+  String get barrierLabel => deviceL10n.commonCloseNamed(label.toLowerCase());
 
   @override
   Duration get transitionDuration => DuvetTokens.dropdownIn;
@@ -452,7 +455,7 @@ Future<T?> showGlassSheet<T>(
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: const Color(0x52000000),
-    barrierLabel: 'Close ${label.toLowerCase()}',
+    barrierLabel: context.l10n.commonCloseNamed(label.toLowerCase()),
     sheetAnimationStyle: reduce
         ? AnimationStyle.noAnimation
         : const AnimationStyle(
@@ -503,7 +506,7 @@ Future<T?> showGlassDialogSheet<T>(BuildContext context, {required String label,
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: const Color(0x52000000),
-    barrierLabel: 'Close ${label.toLowerCase()}',
+    barrierLabel: context.l10n.commonCloseNamed(label.toLowerCase()),
     sheetAnimationStyle: reduce
         ? AnimationStyle.noAnimation
         : const AnimationStyle(
@@ -554,7 +557,7 @@ class _Grabber extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'Close',
+    label: context.l10n.commonClose,
     onTap: () => Navigator.of(context).maybePop(),
     excludeSemantics: true,
     child: SizedBox(

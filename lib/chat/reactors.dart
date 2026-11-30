@@ -17,7 +17,7 @@ Future<Member?> _showReactors(
   required Presence? Function(String userId) presenceOf,
 }) => showGlassSheet<Member>(
   context,
-  label: 'Reactions',
+  label: context.l10n.chatReactions,
   builder: (context, scroll) => _Reactors(
     reactions: reactions,
     initial: initial,
@@ -68,7 +68,7 @@ class _ReactorsState extends State<_Reactors> {
     }
     // Their name if any list gave it, without a username rather than a
     // made-up one, until the API answers.
-    return Member(userId: userId, username: '', alias: widget.directory.nameOf(userId) ?? 'Someone');
+    return Member(userId: userId, username: '', alias: widget.directory.nameOf(userId) ?? context.l10n.commonSomeone);
   }
 
   @override
@@ -77,7 +77,7 @@ class _ReactorsState extends State<_Reactors> {
     return ListView(
       controller: widget.scroll,
       children: [
-        const SheetTitle(title: 'Reactions'),
+        SheetTitle(title: context.l10n.chatReactions),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

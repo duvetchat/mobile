@@ -6,6 +6,7 @@ import '../chat_view.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/scope.dart';
+import '../l10n/l10n.dart';
 import '../members_sheet.dart';
 import '../people.dart';
 import '../theme.dart';
@@ -108,7 +109,7 @@ class _NowBlockState extends State<NowBlock> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Overline('In voice now'),
+        Overline(context.l10n.shellNowInVoice),
         for (final (room, space) in rooms)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -120,7 +121,9 @@ class _NowBlockState extends State<NowBlock> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: TextAction(
-                label: _all ? 'Show fewer rooms' : '${sorted.length - nowRooms} more rooms',
+                label: _all
+                    ? context.l10n.shellNowFewerRooms
+                    : context.l10n.shellNowMoreRooms(sorted.length - nowRooms),
                 onPressed: () => setState(() => _all = !_all),
               ),
             ),
@@ -154,7 +157,7 @@ class OnlineFriends extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Overline('Online friends'),
+            Overline(context.l10n.shellNowOnlineFriends),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Wrap(
@@ -163,7 +166,7 @@ class OnlineFriends extends StatelessWidget {
                   if (friends.more > 0)
                     Semantics(
                       button: true,
-                      label: '${friends.more} more friends online, open Friends',
+                      label: context.l10n.shellNowMoreFriends(friends.more),
                       excludeSemantics: true,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -207,7 +210,7 @@ class _FriendFace extends StatelessWidget {
     final repository = context.repository;
     return Semantics(
       button: true,
-      label: 'Message ${friend.displayName}',
+      label: context.l10n.shellNowMessageFriend(friend.displayName),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -219,7 +222,7 @@ class _FriendFace extends StatelessWidget {
             if (context.mounted) {
               showFToast(
                 context: context,
-                title: const Text('Couldn’t open the chat'),
+                title: Text(context.l10n.peopleNewChatFailed),
                 duration: const Duration(seconds: 4),
               );
             }
@@ -255,20 +258,24 @@ class _RoomCard extends StatelessWidget {
     final tokens = context.duvet;
     final people = voice.participants(room.id);
     final known = {for (final m in repository.people) m.userId: m};
-    String nameOf(duvet.VoiceParticipant p) => known[p.userId]?.displayName ?? repository.nameOf(p.userId) ?? 'Someone';
+    String nameOf(duvet.VoiceParticipant p) =>
+        known[p.userId]?.displayName ?? repository.nameOf(p.userId) ?? context.l10n.commonSomeone;
     // Who is live, by name: the faces' glyphs say it to the eye.
     final liveNames = [
       for (final p in people)
-        if (p.screenSharing) '${nameOf(p)}, sharing screen' else if (p.camera) '${nameOf(p)}, camera on',
+        if (p.screenSharing)
+          '${nameOf(p)}, ${context.l10n.callSharingScreen}'
+        else if (p.camera)
+          '${nameOf(p)}, ${context.l10n.callCameraOn}',
     ];
     final shown = capFaces(people, nowRoomFaces);
     final live = switch (liveIn(people)) {
-      NowLive.screen => ' · sharing screen',
-      NowLive.camera => ' · camera on',
+      NowLive.screen => ' · ${context.l10n.callSharingScreen}',
+      NowLive.camera => ' · ${context.l10n.callCameraOn}',
       null => '',
     };
-    final detail = 'Live · ${space.name}$live';
-    final count = people.length == 1 ? '1 person' : '${people.length} people';
+    final detail = context.l10n.callLiveDetail('${space.name}$live');
+    final count = context.l10n.chatPeopleCount(people.length);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       decoration: BoxDecoration(
@@ -351,7 +358,7 @@ class _RoomCard extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           DuvetButton(
-            label: 'Join',
+            label: context.l10n.commonJoin,
             onPressed: () {
               voice.joinRoom(room);
               openVoiceRoom(context, room);

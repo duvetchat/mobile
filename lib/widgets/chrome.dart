@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
+import '../l10n/l10n.dart';
 import '../shell.dart';
 import '../theme.dart';
 import 'depth.dart';
@@ -192,7 +193,7 @@ class GlassTopBar extends StatelessWidget {
             ? null
             : Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: IconAction(icon: FLucideIcons.chevronLeft, label: 'Back', onPressed: onBack),
+                child: IconAction(icon: FLucideIcons.chevronLeft, label: context.l10n.commonBack, onPressed: onBack),
               ),
       ),
     );
@@ -501,7 +502,7 @@ class DuvetTabBar extends StatelessWidget {
                             selected: i == index,
                             inMutuallyExclusiveGroup: true,
                             label: item.label,
-                            hint: 'Tab ${i + 1} of ${items.length}',
+                            hint: context.l10n.shellTabOf(i + 1, items.length),
                             excludeSemantics: true,
                             onTap: () => onChange(i),
                             child: Pressable(
@@ -559,7 +560,7 @@ class DuvetNavRail extends StatelessWidget {
     Widget item(int i) => _RailItem(
       item: items[i],
       selected: i == index,
-      hint: 'Tab ${i + 1} of ${items.length}',
+      hint: context.l10n.shellTabOf(i + 1, items.length),
       onTap: () => onChange(i),
     );
     final rule = Padding(
@@ -664,7 +665,7 @@ class RailButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: unread ? '$label, unread' : label,
+      label: unread ? context.l10n.shellUnreadLabel(label) : label,
       excludeSemantics: true,
       onTap: onTap,
       onLongPress: onLongPress,

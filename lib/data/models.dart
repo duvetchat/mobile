@@ -2,6 +2,7 @@
 library;
 
 import '../e2e/files.dart' show ShownFile;
+import '../l10n/l10n.dart';
 import 'admin.dart' show RoleColors;
 import 'bots.dart';
 
@@ -594,9 +595,9 @@ class ChatMessage {
 }
 
 /// What a history share's notice says (PLAN-E2E-CLIENTES.md, «La vista de una conversación»): the member its author
-/// shared the conversation's history with ([toUserId], named [toName] as the app knew them then, "you" for the
+/// shared the conversation's history with ([toUserId], named [toName] as the app knew them then, none for the
 /// reader), and how far back it went ([range]: day, week, month or all).
-typedef SharedHistoryNotice = ({String toUserId, String toName, String range});
+typedef SharedHistoryNotice = ({String toUserId, String? toName, String range});
 
 /// What a call notice says about its call: who was in it, by user ID, its
 /// caller first, then each member who joined its voice; and when it started
@@ -1409,15 +1410,15 @@ String? typingSentence(Iterable<TypingUser> users) {
   return [
     if (typing.isNotEmpty)
       switch (typing) {
-        [final one] => '$one is typing…',
-        [final a, final b] => '$a and $b are typing…',
-        _ => 'Several people are typing…',
+        [final one] => deviceL10n.chatTypingOne(one),
+        [final a, final b] => deviceL10n.chatTypingTwo(a, b),
+        _ => deviceL10n.chatTypingSeveral,
       },
     if (recording.isNotEmpty)
       switch (recording) {
-        [final one] => '$one is recording a voice message',
-        [final a, final b] => '$a and $b are recording voice messages',
-        _ => 'Several people are recording voice messages',
+        [final one] => deviceL10n.chatRecordingOne(one),
+        [final a, final b] => deviceL10n.chatRecordingTwo(a, b),
+        _ => deviceL10n.chatRecordingSeveral,
       },
   ].join(' · ');
 }

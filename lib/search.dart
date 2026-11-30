@@ -8,6 +8,7 @@ import 'chat_view.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
 import 'data/scope.dart';
+import 'l10n/l10n.dart';
 import 'people.dart' show PersonRow;
 import 'tabs.dart' show SpaceDirectory;
 import 'theme.dart';
@@ -66,7 +67,9 @@ class SearchResultRow extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: '${message.authorName}${where == null ? '' : ' in $where'}, ${shortTime(message.createdAt)}: $text',
+      label: (where == null
+          ? context.l10n.chatSearchResultLabel(message.authorName, shortTime(message.createdAt), text)
+          : context.l10n.chatSearchResultLabelIn(message.authorName, where!, shortTime(message.createdAt), text)),
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
@@ -135,7 +138,7 @@ class _ResultsSkeleton extends StatelessWidget {
     const line = BorderRadius.all(Radius.circular(4));
     return Semantics(
       container: true,
-      label: 'Searching',
+      label: context.l10n.chatSearchingShort,
       excludeSemantics: true,
       child: DuvetSkeleton(
         child: Column(
@@ -242,22 +245,22 @@ SearchQuery parseSearch(
         final member =
             members.where((u) => u.username.toLowerCase() == value).firstOrNull ??
             members.where((u) => u.displayName.toLowerCase() == value).firstOrNull;
-        if (member == null) throw FormatException('No member is called $named');
+        if (member == null) throw FormatException(deviceL10n.chatSearchNoMember(named));
         (key == 'from' ? authorIds : mentionIds).add(member.userId);
       case 'in':
         final room = rooms.where((r) => roomSlug(r.name) == value).firstOrNull;
-        if (room == null) throw FormatException('No room is called $named');
+        if (room == null) throw FormatException(deviceL10n.chatSearchNoRoom(named));
         roomIds.add(room.id);
       case 'has':
         final takes = conversationId == null ? searchHas : conversationHas;
-        if (!takes.contains(value)) throw FormatException('has: takes ${takes.join(', ')}');
+        if (!takes.contains(value)) throw FormatException(deviceL10n.chatSearchHasTakes(takes.join(', ')));
         has.add(value);
       case 'pinned':
-        if (value != 'true' && value != 'false') throw const FormatException('pinned: takes true or false');
+        if (value != 'true' && value != 'false') throw FormatException(deviceL10n.chatSearchPinnedTakes);
         pinned = value == 'true';
       default:
         final day = _parseDay(value);
-        if (day == null) throw FormatException('$key: takes a date like ${_isoDay(now ?? DateTime.now())}');
+        if (day == null) throw FormatException(deviceL10n.chatSearchDateTakes(key, _isoDay(now ?? DateTime.now())));
         final next = DateTime(day.year, day.month, day.day + 1);
         // Dates narrow each other: the latest start and the earliest end win, so
         // `after:` one day and `during:` an earlier one find nothing.
@@ -304,13 +307,13 @@ List<SearchSuggestion> searchSuggestions(
     final typed = token.toLowerCase();
     return [
       for (final (key, detail) in [
-        ('from', 'Messages by a member'),
-        ('mentions', 'Messages that mention a member'),
-        if (inSpace) ('in', 'Messages in a room'),
-        ('has', '${has.take(has.length - 1).join(', ')} or ${has.last}'),
-        ('before', 'Messages before a date, like $today'),
-        ('after', 'Messages after a date'),
-        ('during', 'Messages on a date'),
+        ('from', deviceL10n.chatSearchFilterFrom),
+        ('mentions', deviceL10n.chatSearchFilterMentions),
+        if (inSpace) ('in', deviceL10n.chatSearchFilterIn),
+        ('has', deviceL10n.commonListOr(has.take(has.length - 1).join(', '), has.last)),
+        ('before', deviceL10n.chatSearchFilterBefore(today)),
+        ('after', deviceL10n.chatSearchFilterAfter),
+        ('during', deviceL10n.chatSearchFilterDuring),
       ])
         if (key.startsWith(typed)) (label: '$key:', detail: detail, insert: '$key:', member: null, room: null),
     ];
@@ -340,7 +343,7 @@ List<SearchSuggestion> searchSuggestions(
         if (v.startsWith(value)) (label: v, detail: null, insert: 'has:$v ', member: null, room: null),
     ],
     'before' || 'after' || 'during' when today.startsWith(value) => [
-      (label: today, detail: 'Today', insert: '$key:$today ', member: null, room: null),
+      (label: today, detail: deviceL10n.dateToday, insert: '$key:$today ', member: null, room: null),
     ],
     _ => const [],
   };
@@ -485,7 +488,7 @@ class _InChatSearchState extends State<InChatSearch> {
       setState(() {
         if (!more) _hits = const [];
         // What a conversation's search can't do says why: search_split, not_ready, the core's own limits.
-        _failure = e is ActionFailed ? e.message : 'The search failed';
+        _failure = e is ActionFailed ? e.message : context.l10n.chatSearchFailed;
       });
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
@@ -512,9 +515,9 @@ class _InChatSearchState extends State<InChatSearch> {
         firstDate: DateTime(2020),
         lastDate: now,
         helpText: switch (s.insert) {
-          'before:' => 'Messages before',
-          'after:' => 'Messages after',
-          _ => 'Messages on',
+          'before:' => context.l10n.chatSearchDateBefore,
+          'after:' => context.l10n.chatSearchDateAfter,
+          _ => context.l10n.chatSearchDateOn,
         },
       );
       if (day == null || !mounted) return;
@@ -551,12 +554,12 @@ class _InChatSearchState extends State<InChatSearch> {
     final padding = MediaQuery.paddingOf(context);
     final hits = _hits;
     final inSpace = _spaceId != null;
-    final where = inSpace ? (_spaceName ?? 'this Space') : widget.title;
+    final where = inSpace ? (_spaceName ?? context.l10n.chatThisSpace) : widget.title;
     final suggestions = searchSuggestions(_token.value, members: _members, rooms: _rooms, inSpace: inSpace);
     // Members and rooms come as a list under the bar, over the results: chips are for the short values.
     final listed = suggestions.where((s) => s.member != null || s.room != null).toList();
     final words = _shown?.text ?? '';
-    final count = _total >= 1000 ? '1,000+ results' : (_total == 1 ? '1 result' : '$_total results');
+    final count = _total >= 1000 ? context.l10n.chatSearchManyResults : (context.l10n.chatSearchResultCount(_total));
     // By day, the newest first.
     final groups = <String, List<SearchHit>>{};
     for (final h in hits ?? const <SearchHit>[]) {
@@ -585,7 +588,7 @@ class _InChatSearchState extends State<InChatSearch> {
                 else if (_loading && (hits == null || hits.isEmpty))
                   const _ResultsSkeleton(rows: 6)
                 else if (hits != null && hits.isEmpty)
-                  ListNote(_failure ?? 'Nothing found in $where')
+                  ListNote(_failure ?? context.l10n.chatSearchNothingIn(where))
                 else ...[
                   for (final MapEntry(key: day, value: list) in groups.entries) ...[
                     Overline(day),
@@ -604,7 +607,7 @@ class _InChatSearchState extends State<InChatSearch> {
                     else
                       Padding(
                         padding: const EdgeInsets.all(16),
-                        child: FButton(onPress: () => _run(more: true), child: const Text('More results')),
+                        child: FButton(onPress: () => _run(more: true), child: Text(context.l10n.chatSearchMore)),
                       ),
                 ],
               ],
@@ -626,19 +629,22 @@ class _InChatSearchState extends State<InChatSearch> {
                             controller: _query,
                             focusNode: _focus,
                             autofocus: true,
-                            hint: 'Search ${inSpace ? where : widget.title.replaceFirst('# ', '')}',
+                            hint: context.l10n.chatSearchIn(inSpace ? where : widget.title.replaceFirst('# ', '')),
                           ),
                         ),
                         Semantics(
                           button: true,
-                          label: 'Cancel',
+                          label: context.l10n.commonCancel,
                           excludeSemantics: true,
                           onTap: () => Navigator.of(context).pop(),
                           child: GestureDetector(
                             onTap: () => Navigator.of(context).pop(),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                              child: Text('Cancel', style: DuvetType.label.copyWith(color: tokens.accentText)),
+                              child: Text(
+                                context.l10n.commonCancel,
+                                style: DuvetType.label.copyWith(color: tokens.accentText),
+                              ),
                             ),
                           ),
                         ),
@@ -654,7 +660,7 @@ class _InChatSearchState extends State<InChatSearch> {
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: _Chip(
-                              label: 'Pinned',
+                              label: context.l10n.shellPinned,
                               on: _pinnedOnly,
                               onTap: () {
                                 setState(() => _pinnedOnly = !_pinnedOnly);
@@ -688,7 +694,7 @@ class _InChatSearchState extends State<InChatSearch> {
                   child: Semantics(
                     liveRegion: true,
                     child: Text(
-                      '$count in $where',
+                      context.l10n.chatSearchCountIn(count, where),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: DuvetType.caption.copyWith(color: colors.mutedForeground),
@@ -836,7 +842,8 @@ class _GlobalSearchState extends State<GlobalSearch> {
       return '#${room?.name ?? 'room'}';
     }(),
     ConversationTarget(:final conversationId) =>
-      repository.conversations.value.where((c) => c.id == conversationId).firstOrNull?.title ?? 'Direct message',
+      repository.conversations.value.where((c) => c.id == conversationId).firstOrNull?.title ??
+          context.l10n.chatLinkDirectMessage,
   };
 
   @override
@@ -878,7 +885,7 @@ class _GlobalSearchState extends State<GlobalSearch> {
 
     final results = <Widget>[
       if (show(_Filter.messages) && _messages.isNotEmpty) ...[
-        if (_filter == _Filter.all) const Overline('Messages'),
+        if (_filter == _Filter.all) Overline(context.l10n.searchMessages),
         for (final h in _messages)
           SearchResultRow(
             message: h.message,
@@ -894,7 +901,7 @@ class _GlobalSearchState extends State<GlobalSearch> {
           ),
       ],
       if (show(_Filter.people) && people.isNotEmpty) ...[
-        if (_filter == _Filter.all) const Overline('People'),
+        if (_filter == _Filter.all) Overline(context.l10n.searchPeople),
         for (final m in people)
           _PersonResult(
             member: m,
@@ -910,7 +917,9 @@ class _GlobalSearchState extends State<GlobalSearch> {
                 if (mounted) {
                   showFToast(
                     context: this.context,
-                    title: Text(e is ActionFailed ? e.message : 'Couldn’t open a conversation with ${m.displayName}'),
+                    title: Text(
+                      e is ActionFailed ? e.message : this.context.l10n.peopleOpenConversationFailed(m.displayName),
+                    ),
                     duration: const Duration(seconds: 3),
                   );
                 }
@@ -919,12 +928,12 @@ class _GlobalSearchState extends State<GlobalSearch> {
           ),
       ],
       if (show(_Filter.spaces) && spaces.isNotEmpty) ...[
-        if (_filter == _Filter.all) const Overline('Spaces'),
+        if (_filter == _Filter.all) Overline(context.l10n.shellSpaces),
         for (final s in spaces)
           ListRow(
             leading: SpaceIcon(space: s),
             title: s.name,
-            snippet: s.onlineCount == null ? null : '${s.onlineCount} online',
+            snippet: s.onlineCount == null ? null : context.l10n.shellOnlineCount(s.onlineCount!),
             onTap: () {
               _close();
               Navigator.of(context, rootNavigator: true).push(
@@ -958,7 +967,7 @@ class _GlobalSearchState extends State<GlobalSearch> {
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: math.max(120, math.min(screen.height * 0.7, room))),
                 child: Semantics(
-                  label: 'Search results',
+                  label: context.l10n.chatSearchResultsLabel,
                   explicitChildNodes: true,
                   child: GlassSurface(
                     child: Column(
@@ -971,11 +980,11 @@ class _GlobalSearchState extends State<GlobalSearch> {
                             scrollDirection: Axis.horizontal,
                             child: Row(
                               children: [
-                                for (final (f, label) in const [
-                                  (_Filter.all, 'All'),
-                                  (_Filter.messages, 'Messages'),
-                                  (_Filter.people, 'People'),
-                                  (_Filter.spaces, 'Spaces'),
+                                for (final (f, label) in [
+                                  (_Filter.all, context.l10n.searchAll),
+                                  (_Filter.messages, context.l10n.searchMessages),
+                                  (_Filter.people, context.l10n.searchPeople),
+                                  (_Filter.spaces, context.l10n.shellSpaces),
                                 ]) ...[
                                   Semantics(
                                     button: true,
@@ -1009,10 +1018,10 @@ class _GlobalSearchState extends State<GlobalSearch> {
                                   padding: const EdgeInsets.all(16),
                                   child: Text(
                                     text.isEmpty
-                                        ? 'Search messages, people and Spaces'
+                                        ? context.l10n.searchEverythingHint
                                         : _searching
-                                        ? 'Searching…'
-                                        : 'Nothing found for “$text”',
+                                        ? context.l10n.chatSearchSearching
+                                        : context.l10n.searchNothingFor(text),
                                     style: DuvetType.body.copyWith(color: colors.mutedForeground),
                                   ),
                                 )

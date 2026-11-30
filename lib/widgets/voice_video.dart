@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 
 import '../data/scope.dart';
 import '../data/voice.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'avatar.dart';
 import 'depth.dart';
@@ -13,8 +14,7 @@ import 'glass.dart';
 import 'rows.dart';
 
 /// Why the camera and the screen are off limits where the user is.
-String noVideoReason(VoiceController voice) =>
-    'You can’t use video in this ${voice.target is RoomVoice ? 'room' : 'call'}';
+String noVideoReason(VoiceController voice) => deviceL10n.callNoVideoHere(voice.target is RoomVoice ? 'room' : 'call');
 
 /// Someone in voice, as a tile shows them.
 class VoicePerson {
@@ -93,9 +93,9 @@ IconData routeIcon(AudioRouteKind? kind) => switch (kind) {
 };
 
 String routeName(AudioRoute route) => switch (route.kind) {
-  AudioRouteKind.speaker => 'Speaker',
-  AudioRouteKind.earpiece => 'Phone',
-  AudioRouteKind.wired => 'Headphones',
+  AudioRouteKind.speaker => deviceL10n.callRouteSpeaker,
+  AudioRouteKind.earpiece => deviceL10n.callRoutePhone,
+  AudioRouteKind.wired => deviceL10n.callRouteHeadphones,
   AudioRouteKind.bluetooth => route.label.isEmpty ? 'Bluetooth' : route.label,
 };
 
@@ -111,7 +111,7 @@ Future<void> pickAudioRoute(BuildContext anchor, VoiceController voice) async {
   }
   final picked = await showGlassMenu<AudioRoute>(
     anchor,
-    label: 'Audio output',
+    label: anchor.l10n.shellAudioOutput,
     items: [for (final r in available) GlassMenuItem(icon: routeIcon(r.kind), label: routeName(r), value: r)],
   );
   if (picked != null) await voice.selectRoute(picked);
@@ -307,18 +307,19 @@ class _VoiceStageState extends State<VoiceStage> {
         final eyes = eyesToward(widget.people, levels, places)[p.id] ?? Offset.zero;
         return _TileFrame(
           label: [
-            p.isMe ? '${p.name} (you)' : p.name,
+            p.isMe ? context.l10n.callNameYou(p.name) : p.name,
             if (p.serverDeafened)
-              'deafened by a moderator'
+              context.l10n.callTileServerDeafened
             else if (p.deafened)
-              'deafened'
+              context.l10n.callTileDeafened
             else if (p.serverMuted)
-              'muted by a moderator'
+              context.l10n.callTileServerMuted
             else if (p.muted)
-              'muted',
+              context.l10n.callTileMuted,
             // Out of this place's voice no video comes in: the camera is only on, not off here.
-            if (p.camera) widget.here && video == null ? 'camera on, video is off' : 'camera on',
-            if (speaking) 'speaking',
+            if (p.camera)
+              widget.here && video == null ? context.l10n.callTileCameraVideoOff : context.l10n.callCameraOn,
+            if (speaking) context.l10n.callTileSpeaking,
           ].join(', '),
           name: p.name,
           moderated: p.serverDeafened
@@ -372,20 +373,20 @@ class _VoiceStageState extends State<VoiceStage> {
     final Widget content;
     var media = false;
     if (!widget.here) {
-      content = const _Note(icon: FLucideIcons.monitorUp, text: 'Sharing their screen');
+      content = _Note(icon: FLucideIcons.monitorUp, text: context.l10n.callLiveScreen);
     } else if (p.isMe) {
       // Not its preview: the screen would show itself, smaller and smaller.
-      content = const _Note(icon: FLucideIcons.monitorUp, text: 'You’re sharing your screen');
+      content = _Note(icon: FLucideIcons.monitorUp, text: context.l10n.callYouAreSharing);
     } else if (!voice.incomingVideo) {
       content = _Note(
         icon: FLucideIcons.videoOff,
-        text: 'Video is off',
-        action: DuvetButton(label: 'Turn on video', onPressed: () => voice.setIncomingVideo(true)),
+        text: context.l10n.callVideoOff,
+        action: DuvetButton(label: context.l10n.callTurnOnVideo, onPressed: () => voice.setIncomingVideo(true)),
       );
     } else if (!watching) {
       // Secondary: the speaking ring is the screen's one accent.
       content = Center(
-        child: DuvetButton(label: 'Watch', icon: FLucideIcons.monitorUp, onPressed: () => watch(true)),
+        child: DuvetButton(label: context.l10n.callWatch, icon: FLucideIcons.monitorUp, onPressed: () => watch(true)),
       );
     } else {
       final screen = voice.remoteVideos.value.where((v) => v.userId == p.id && v.kind == VideoKind.screen).firstOrNull;
@@ -398,13 +399,13 @@ class _VoiceStageState extends State<VoiceStage> {
             alignment: Alignment.topRight,
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: _MediaChip(label: 'Stop watching', onTap: () => watch(false)),
+              child: _MediaChip(label: context.l10n.callStopWatching, onTap: () => watch(false)),
             ),
           ),
         ],
       );
     }
-    final name = p.isMe ? 'Your screen' : '${p.name}’s screen';
+    final name = p.isMe ? context.l10n.callStreamOwn : context.l10n.callScreenOf(p.name);
     return _TileFrame(
       key: key,
       label: name,
@@ -417,8 +418,8 @@ class _VoiceStageState extends State<VoiceStage> {
       trailing: _MediaChip(
         icon: FLucideIcons.eye,
         label: '${viewers.length}',
-        semanticLabel: '${viewers.length} watching',
-        hint: 'Show who',
+        semanticLabel: context.l10n.callWatchingCount(viewers.length),
+        hint: context.l10n.callShowWho,
         media: media,
         onTap: () => _showViewers(context, name, viewers),
       ),
@@ -430,17 +431,17 @@ class _VoiceStageState extends State<VoiceStage> {
 /// Who watches a screen share: the eye's tap on its tile.
 Future<void> _showViewers(BuildContext context, String screen, List<VoicePerson> viewers) => showGlassSheet<void>(
   context,
-  label: 'Watching',
+  label: context.l10n.callWatching,
   initialSize: 0.4,
   builder: (context, scroll) => ListView(
     controller: scroll,
     children: [
-      SheetTitle(title: 'Watching', caption: screen),
-      if (viewers.isEmpty) const ListNote('No one is watching yet'),
+      SheetTitle(title: context.l10n.callWatching, caption: screen),
+      if (viewers.isEmpty) ListNote(context.l10n.callStreamNoViewers),
       for (final v in viewers)
         ListRow(
           leading: UserAvatar(name: v.name, url: v.avatarUrl, size: 48),
-          title: v.isMe ? '${v.name} (you)' : v.name,
+          title: v.isMe ? context.l10n.callNameYou(v.name) : v.name,
           banner: v.bannerUrl,
         ),
     ],
@@ -504,7 +505,7 @@ class _TileFrame extends StatelessWidget {
       container: true,
       button: true,
       label: label,
-      hint: focused ? 'Show everyone' : 'Show large',
+      hint: focused ? context.l10n.callShowEveryone : context.l10n.callShowLarge,
       onTap: onTap,
       onLongPress: onLongPress,
       excludeSemantics: !buttonsInside,
@@ -707,15 +708,15 @@ class _ScreenWaitState extends State<_ScreenWait> {
 
   @override
   Widget build(BuildContext context) => _late || MediaQuery.disableAnimationsOf(context)
-      ? _Note(icon: FLucideIcons.monitorUp, text: 'Waiting for ${widget.name}’s screen…')
-      : const Center(child: FCircularProgress(semanticsLabel: 'Loading the screen'));
+      ? _Note(icon: FLucideIcons.monitorUp, text: context.l10n.callWaitingScreen(widget.name))
+      : Center(child: FCircularProgress(semanticsLabel: context.l10n.callLoadingScreen));
 }
 
 /// The voice options past the bar's: share the screen, where the sound
 /// plays, flip or pick the camera, and whether others' video comes in.
 Future<void> showVoiceMore(BuildContext context, VoiceController voice) => showGlassDialogSheet<void>(
   context,
-  label: 'More voice options',
+  label: context.l10n.callMoreOptions,
   builder: (_) => _VoiceMore(voice: voice),
 );
 
@@ -756,7 +757,7 @@ class _VoiceMoreState extends State<_VoiceMore> {
                 reason: reason,
                 child: GlassRow(
                   icon: voice.screenSharing ? FLucideIcons.screenShareOff : FLucideIcons.screenShare,
-                  label: voice.screenSharing ? 'Stop sharing' : 'Share screen',
+                  label: voice.screenSharing ? context.l10n.callStopSharing : context.l10n.callShareScreen,
                   onPressed: () => _then(voice.screenSharing ? voice.stopScreenShare : voice.startScreenShare),
                 ),
               ),
@@ -764,8 +765,8 @@ class _VoiceMoreState extends State<_VoiceMore> {
                 Builder(
                   builder: (anchor) => GlassRow(
                     icon: routeIcon(current?.kind),
-                    label: 'Sound plays on',
-                    detail: current == null ? 'Speaker' : routeName(current),
+                    label: context.l10n.callSoundPlaysOn,
+                    detail: current == null ? context.l10n.callRouteSpeaker : routeName(current),
                     onPressed: () => pickAudioRoute(anchor, voice),
                   ),
                 ),
@@ -775,7 +776,7 @@ class _VoiceMoreState extends State<_VoiceMore> {
                   reason: reason,
                   child: GlassRow(
                     icon: FLucideIcons.switchCamera,
-                    label: 'Flip camera',
+                    label: context.l10n.callFlipCamera,
                     onPressed: () => _then(voice.switchCamera),
                   ),
                 ),
@@ -806,8 +807,8 @@ class _VoiceMoreState extends State<_VoiceMore> {
               // One node: the switch's state read with its label, once.
               Semantics(
                 container: true,
-                label: 'Incoming video',
-                hint: 'See the others’ cameras and screens',
+                label: context.l10n.callIncomingVideo,
+                hint: context.l10n.callIncomingVideoHint,
                 toggled: voice.incomingVideo,
                 onTap: () => voice.setIncomingVideo(!voice.incomingVideo),
                 excludeSemantics: true,
@@ -824,9 +825,12 @@ class _VoiceMoreState extends State<_VoiceMore> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Incoming video', style: DuvetType.label.copyWith(color: colors.foreground)),
                               Text(
-                                'See the others’ cameras and screens',
+                                context.l10n.callIncomingVideo,
+                                style: DuvetType.label.copyWith(color: colors.foreground),
+                              ),
+                              Text(
+                                context.l10n.callIncomingVideoHint,
                                 style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                               ),
                             ],
@@ -834,7 +838,7 @@ class _VoiceMoreState extends State<_VoiceMore> {
                         ),
                         const SizedBox(width: 12),
                         DuvetSwitch(
-                          label: 'Incoming video',
+                          label: context.l10n.callIncomingVideo,
                           value: voice.incomingVideo,
                           onChanged: voice.setIncomingVideo,
                         ),
@@ -851,9 +855,9 @@ class _VoiceMoreState extends State<_VoiceMore> {
   }
 
   static String _facing(CameraFacing facing) => switch (facing) {
-    CameraFacing.front => 'Front',
-    CameraFacing.back => 'Back',
-    CameraFacing.external => 'External',
+    CameraFacing.front => deviceL10n.callCameraFront,
+    CameraFacing.back => deviceL10n.callCameraBack,
+    CameraFacing.external => deviceL10n.callCameraExternal,
   };
 }
 

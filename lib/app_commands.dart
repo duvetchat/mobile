@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 
 import 'data/models.dart';
 import 'data/scope.dart';
+import 'l10n/l10n.dart';
 import 'space_admin.dart' show AdminPage, AdminPanel, adminToast, confirmDestructive;
 import 'theme.dart';
 import 'widgets/chrome.dart';
@@ -29,17 +30,17 @@ const _valueKinds = [
 ];
 
 String kindLabel(int kind) => switch (kind) {
-  OptionKind.subcommand => 'Subcommand',
-  OptionKind.subcommandGroup => 'Group of subcommands',
-  OptionKind.string => 'Text',
-  OptionKind.integer => 'Whole number',
-  OptionKind.number => 'Number',
-  OptionKind.boolean => 'Yes or no',
-  OptionKind.user => 'User',
-  OptionKind.room => 'Room',
-  OptionKind.role => 'Role',
-  OptionKind.mentionable => 'User or role',
-  _ => 'Option',
+  OptionKind.subcommand => deviceL10n.botKindSubcommand,
+  OptionKind.subcommandGroup => deviceL10n.botKindGroup,
+  OptionKind.string => deviceL10n.botKindText,
+  OptionKind.integer => deviceL10n.botKindInteger,
+  OptionKind.number => deviceL10n.botKindNumber,
+  OptionKind.boolean => deviceL10n.botKindBoolean,
+  OptionKind.user => deviceL10n.botKindUser,
+  OptionKind.room => deviceL10n.botKindRoom,
+  OptionKind.role => deviceL10n.botKindRole,
+  OptionKind.mentionable => deviceL10n.botKindMentionable,
+  _ => deviceL10n.botKindOption,
 };
 
 IconData _kindIcon(int kind) => switch (kind) {
@@ -101,15 +102,15 @@ class _CommandsPageState extends State<CommandsPage> {
     builder: (context, snapshot) {
       final commands = snapshot.data;
       return AdminPage(
-        title: 'Commands',
-        actions: [IconAction(icon: FLucideIcons.plus, label: 'New command', onPressed: _open)],
+        title: context.l10n.chatCommandsLabel,
+        actions: [IconAction(icon: FLucideIcons.plus, label: context.l10n.botNewCommand, onPressed: _open)],
         children: [
           if (snapshot.hasError)
-            const ListNote('Couldn’t load the commands')
+            ListNote(context.l10n.botCommandsLoadFailed)
           else if (commands == null)
-            LoadingSkeleton(label: 'Loading commands', children: placeholderRows())
+            LoadingSkeleton(label: context.l10n.botCommandsLoading, children: placeholderRows())
           else if (commands.isEmpty)
-            const ListNote('No commands yet. Members of a Space with the bot use them by typing /.')
+            ListNote(context.l10n.botCommandsEmpty)
           else
             for (final c in commands) ListRow(title: '/${c.name}', snippet: c.description, onTap: () => _open(c)),
         ],
@@ -161,7 +162,7 @@ class _CommandEditorPageState extends State<CommandEditorPage> {
     final name = _name.text.trim();
     final description = _description.text.trim();
     if (name.isEmpty || description.isEmpty) {
-      adminToast(context, 'A command needs a name and a description');
+      adminToast(context, context.l10n.botCommandNeedsNameDesc);
       return;
     }
     setState(() => _saving = true);
@@ -181,7 +182,7 @@ class _CommandEditorPageState extends State<CommandEditorPage> {
       navigator.pop();
     } catch (e) {
       // The API's reason: a name it doesn't take, an option's rules.
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t save the command');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.botCommandSaveFailed);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -191,9 +192,9 @@ class _CommandEditorPageState extends State<CommandEditorPage> {
     final command = widget.command!;
     final sure = await confirmDestructive(
       context,
-      title: 'Delete /${command.name}?',
-      body: 'No one can use it any more, in any Space.',
-      action: 'Delete command',
+      title: context.l10n.botDeleteCommandTitle(command.name),
+      body: context.l10n.botDeleteCommandBody,
+      action: context.l10n.botDeleteCommand,
     );
     if (!sure || !mounted) return;
     final navigator = Navigator.of(context);
@@ -201,7 +202,7 @@ class _CommandEditorPageState extends State<CommandEditorPage> {
       await context.repository.deleteAppCommand(widget.app, command.id);
       navigator.pop();
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t delete the command');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.botCommandDeleteFailed);
     }
   }
 
@@ -209,18 +210,18 @@ class _CommandEditorPageState extends State<CommandEditorPage> {
   Widget build(BuildContext context) => UnsavedChanges(
     dirty: _dirty,
     child: AdminPage(
-      title: widget.command == null ? 'New command' : '/${widget.command!.name}',
-      actions: [TextAction(label: 'Save', onPressed: _saving || !_dirty ? null : _save)],
+      title: widget.command == null ? context.l10n.botNewCommand : '/${widget.command!.name}',
+      actions: [TextAction(label: context.l10n.commonSave, onPressed: _saving || !_dirty ? null : _save)],
       children: [
         DuvetTextField(
-          label: 'Name',
+          label: context.l10n.commonName,
           controller: _name,
-          helper: 'Lowercase letters, digits, - and _',
+          helper: context.l10n.botNameHelper,
           maxLength: _nameLimit,
         ),
         const SizedBox(height: 12),
-        DuvetTextField(label: 'Description', controller: _description, maxLength: _descriptionLimit),
-        const Overline('Options'),
+        DuvetTextField(label: context.l10n.commonDescription, controller: _description, maxLength: _descriptionLimit),
+        Overline(context.l10n.commonOptions),
         OptionList(
           options: _options,
           parent: null,
@@ -233,7 +234,12 @@ class _CommandEditorPageState extends State<CommandEditorPage> {
           const SizedBox(height: 16),
           AdminPanel(
             children: [
-              GlassRow(icon: FLucideIcons.trash2, label: 'Delete command', destructive: true, onPressed: _delete),
+              GlassRow(
+                icon: FLucideIcons.trash2,
+                label: context.l10n.botDeleteCommand,
+                destructive: true,
+                onPressed: _delete,
+              ),
             ],
           ),
         ],
@@ -298,7 +304,7 @@ class OptionList extends StatelessWidget {
       if (options.length < _listLimit)
         GlassRow(
           icon: FLucideIcons.plus,
-          label: parent == OptionKind.subcommandGroup ? 'Add subcommand' : 'Add option',
+          label: parent == OptionKind.subcommandGroup ? context.l10n.botAddSubcommand : context.l10n.botAddOption,
           onPressed: () => _edit(context, null),
         ),
     ],
@@ -353,7 +359,9 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
     final t = text.trim();
     if (t.isEmpty) return null;
     final n = _kind == OptionKind.number ? num.tryParse(t) : int.tryParse(t);
-    if (n == null) throw ActionFailed('$what must be ${_kind == OptionKind.number ? 'a number' : 'a whole number'}');
+    if (n == null) {
+      throw ActionFailed(context.l10n.botBoundMustBe(what, _kind == OptionKind.number ? 'number' : 'integer'));
+    }
     return n;
   }
 
@@ -361,18 +369,18 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
     final name = _name.text.trim();
     final description = _description.text.trim();
     if (name.isEmpty || description.isEmpty) {
-      adminToast(context, 'An option needs a name and a description');
+      adminToast(context, context.l10n.botOptionNeedsNameDesc);
       return;
     }
     if (_kind == OptionKind.subcommandGroup && _options.isEmpty) {
-      adminToast(context, 'A group needs a subcommand');
+      adminToast(context, context.l10n.botGroupNeedsSubcommand);
       return;
     }
     final num? min;
     final num? max;
     try {
-      min = _bounded ? _read(_min.text, 'The least') : null;
-      max = _bounded ? _read(_max.text, 'The most') : null;
+      min = _bounded ? _read(_min.text, 'least') : null;
+      max = _bounded ? _read(_max.text, 'most') : null;
     } on ActionFailed catch (e) {
       adminToast(context, e.message);
       return;
@@ -398,7 +406,7 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
   Future<void> _pickKind(BuildContext anchor) async {
     final picked = await showGlassMenu<int>(
       anchor,
-      label: 'Type',
+      label: context.l10n.botType,
       items: [for (final k in widget.kinds) GlassMenuItem(icon: _kindIcon(k), label: kindLabel(k), value: k)],
     );
     if (picked == null || picked == _kind || !mounted) return;
@@ -415,7 +423,7 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
   Future<void> _editChoice(int? index) async {
     final got = await showGlassDialogSheet<({String name, Object value})>(
       context,
-      label: index == null ? 'Add choice' : 'Choice',
+      label: index == null ? context.l10n.botAddChoice : context.l10n.botChoice,
       builder: (_) => _ChoiceSheet(kind: _kind, choice: index == null ? null : _choices[index]),
     );
     if (got == null || !mounted) return;
@@ -436,9 +444,9 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
   Future<void> _remove() async {
     final sure = await confirmDestructive(
       context,
-      title: 'Remove ${widget.option!.name}?',
-      body: 'It goes once the command is saved.',
-      action: 'Remove',
+      title: context.l10n.botRemoveOptionTitle(widget.option!.name),
+      body: context.l10n.botRemoveOptionBody,
+      action: context.l10n.commonRemove,
     );
     if (sure && mounted) Navigator.of(context).pop<_OptionResult>((option: null));
   }
@@ -462,8 +470,8 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
 
   @override
   Widget build(BuildContext context) => AdminPage(
-    title: widget.option == null ? 'New option' : widget.option!.name,
-    actions: [TextAction(label: 'Done', onPressed: _done)],
+    title: widget.option == null ? context.l10n.botNewOption : widget.option!.name,
+    actions: [TextAction(label: context.l10n.commonDone, onPressed: _done)],
     children: [
       if (widget.kinds.length > 1)
         AdminPanel(
@@ -471,7 +479,7 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
             Builder(
               builder: (anchor) => GlassRow(
                 icon: FLucideIcons.shapes,
-                label: 'Type',
+                label: context.l10n.botType,
                 detail: kindLabel(_kind),
                 onPressed: () => _pickKind(anchor),
               ),
@@ -480,46 +488,52 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
         ),
       const SizedBox(height: 12),
       DuvetTextField(
-        label: 'Name',
+        label: context.l10n.commonName,
         controller: _name,
-        helper: 'Lowercase letters, digits, - and _',
+        helper: context.l10n.botNameHelper,
         maxLength: _nameLimit,
       ),
       const SizedBox(height: 12),
-      DuvetTextField(label: 'Description', controller: _description, maxLength: _descriptionLimit),
+      DuvetTextField(label: context.l10n.commonDescription, controller: _description, maxLength: _descriptionLimit),
       if (!_sub) ...[
         const SizedBox(height: 12),
-        AdminPanel(children: [_switchRow('Required', _required, (on) => setState(() => _required = on))]),
+        AdminPanel(
+          children: [_switchRow(context.l10n.botRequiredSwitch, _required, (on) => setState(() => _required = on))],
+        ),
       ],
       if (_bounded) ...[
-        Overline(_kind == OptionKind.string ? 'Length' : 'Range'),
+        Overline(_kind == OptionKind.string ? context.l10n.botLength : context.l10n.botRange),
         Row(
           children: [
             Expanded(
-              child: DuvetTextField(label: 'Least', controller: _min, keyboardType: TextInputType.number),
+              child: DuvetTextField(label: context.l10n.botLeast, controller: _min, keyboardType: TextInputType.number),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: DuvetTextField(label: 'Most', controller: _max, keyboardType: TextInputType.number),
+              child: DuvetTextField(label: context.l10n.botMost, controller: _max, keyboardType: TextInputType.number),
             ),
           ],
         ),
-        const Overline('Choices'),
+        Overline(context.l10n.botChoices),
         AdminPanel(
           children: [
             for (final (i, c) in _choices.indexed)
               GlassRow(label: c.name, detail: '${c.value}', onPressed: () => _editChoice(i)),
             if (_choices.length < _listLimit)
-              GlassRow(icon: FLucideIcons.plus, label: 'Add choice', onPressed: () => _editChoice(null)),
+              GlassRow(icon: FLucideIcons.plus, label: context.l10n.botAddChoice, onPressed: () => _editChoice(null)),
           ],
         ),
-        _note('With choices, only those can be picked.'),
+        _note(context.l10n.botChoicesNote),
       ],
       if (_kind == OptionKind.room) ...[
-        const Overline('Rooms it offers'),
+        Overline(context.l10n.botRoomsOffered),
         AdminPanel(
           children: [
-            for (final (type, label) in const [(1, 'Text rooms'), (2, 'Voice rooms'), (3, 'Categories')])
+            for (final (type, label) in [
+              (1, context.l10n.botTextRooms),
+              (2, context.l10n.botVoiceRooms),
+              (3, context.l10n.botCategories),
+            ])
               _switchRow(
                 label,
                 _roomTypes.contains(type),
@@ -527,10 +541,10 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
               ),
           ],
         ),
-        _note('With none on, it offers every room.'),
+        _note(context.l10n.botRoomsNote),
       ],
       if (_sub) ...[
-        Overline(_kind == OptionKind.subcommandGroup ? 'Subcommands' : 'Options'),
+        Overline(_kind == OptionKind.subcommandGroup ? context.l10n.botSubcommands : context.l10n.commonOptions),
         OptionList(options: _options, parent: _kind, onChanged: (o) => setState(() => _options = o)),
       ],
       if (widget.option != null) ...[
@@ -539,7 +553,7 @@ class _OptionEditorPageState extends State<OptionEditorPage> {
           children: [
             GlassRow(
               icon: FLucideIcons.trash2,
-              label: 'Remove ${kindLabel(_kind).toLowerCase()}',
+              label: context.l10n.botRemoveThing(kindLabel(_kind).toLowerCase()),
               destructive: true,
               onPressed: _remove,
             ),
@@ -584,10 +598,10 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
     if (name.isEmpty || value == null) {
       setState(
         () => _problem = name.isEmpty
-            ? 'It needs a name'
+            ? context.l10n.botNeedsName
             : widget.kind == OptionKind.string
-            ? 'It needs a value'
-            : 'The value must be ${widget.kind == OptionKind.number ? 'a number' : 'a whole number'}',
+            ? context.l10n.botNeedsValue
+            : context.l10n.botValueMustBe(widget.kind == OptionKind.number ? 'number' : 'integer'),
       );
       return;
     }
@@ -604,26 +618,32 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            widget.choice == null ? 'Add choice' : 'Choice',
+            widget.choice == null ? context.l10n.botAddChoice : context.l10n.botChoice,
             style: DuvetType.title.copyWith(color: colors.foreground),
           ),
           const SizedBox(height: 16),
-          DuvetTextField(label: 'Name', hint: 'What people see', controller: _name, autofocus: true, maxLength: 100),
+          DuvetTextField(
+            label: context.l10n.commonName,
+            hint: context.l10n.botWhatPeopleSee,
+            controller: _name,
+            autofocus: true,
+            maxLength: 100,
+          ),
           const SizedBox(height: 12),
           DuvetTextField(
-            label: 'Value',
-            hint: 'What the bot gets',
+            label: context.l10n.botValue,
+            hint: context.l10n.botWhatBotGets,
             controller: _value,
             error: _problem,
             maxLength: 100,
             keyboardType: widget.kind == OptionKind.string ? null : TextInputType.number,
           ),
           const SizedBox(height: 16),
-          DuvetButton(label: 'Save', variant: ButtonVariant.primary, expand: true, onPressed: _save),
+          DuvetButton(label: context.l10n.commonSave, variant: ButtonVariant.primary, expand: true, onPressed: _save),
           if (widget.choice != null) ...[
             const SizedBox(height: 12),
             DuvetButton(
-              label: 'Remove choice',
+              label: context.l10n.botRemoveChoice,
               variant: ButtonVariant.destructive,
               expand: true,
               onPressed: () => Navigator.of(context).pop((name: '', value: '')),

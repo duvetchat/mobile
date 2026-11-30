@@ -11,6 +11,7 @@ import 'chat_view.dart';
 import 'data/links.dart';
 import 'data/models.dart';
 import 'data/scope.dart';
+import 'l10n/l10n.dart';
 import 'spaces.dart';
 import 'widgets/link_embeds.dart';
 
@@ -116,13 +117,13 @@ class _DeepLinkHandlerState extends State<DeepLinkHandler> {
       case OpenInvite() || OpenMessage() when !signedIn:
         showFToast(
           context: context,
-          title: const Text('Sign in to open that link'),
+          title: Text(context.l10n.authSignInToOpenLink),
           duration: const Duration(seconds: 3),
         );
       case OpenInvite(:final code):
         showJoinSheet(context, code: code);
       case OpenMessage(:final link) when linksHiddenRoom(context.repository, link):
-        showFToast(context: context, title: const Text(roomUnavailable), duration: const Duration(seconds: 3));
+        showFToast(context: context, title: Text(roomUnavailable), duration: const Duration(seconds: 3));
       case OpenMessage(:final link):
         final repository = context.repository;
         final target = targetOf(link);
@@ -130,10 +131,10 @@ class _DeepLinkHandlerState extends State<DeepLinkHandler> {
         if (target case ConversationTarget(:final conversationId)) {
           title =
               repository.conversations.value.where((c) => c.id == conversationId).firstOrNull?.title ??
-              'Direct message';
+              context.l10n.chatLinkDirectMessage;
         } else {
           final room = repository.spaces.value.expand((s) => s.rooms).where((r) => r.id == link.roomId).firstOrNull;
-          title = '# ${room?.name ?? 'room'}';
+          title = '# ${room?.name ?? context.l10n.chatLinkRoomFallback}';
         }
         // Over a page left open (a form half filled): a link from outside doesn't close it.
         openChatRoute(context, ChatRoute(target: target, title: title, jumpTo: link.messageId), reveal: false);

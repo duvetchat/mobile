@@ -1,0 +1,6 @@
+# The app's words (lib/l10n): app_en.arb is the template, each other app_<language>.arb translates it key for key.
+# gen-l10n writes the Dart beside them on every pub get, and git ignores it.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+nullable-getter: false

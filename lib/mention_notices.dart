@@ -5,6 +5,7 @@ import 'chat_view.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
 import 'data/scope.dart';
+import 'l10n/l10n.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/glass.dart';
@@ -82,7 +83,7 @@ class _Notice extends StatelessWidget {
       container: true,
       button: true,
       liveRegion: true,
-      label: '${notice.authorName} mentioned you ${notice.where}: ${notice.text}',
+      label: context.l10n.chatMentionNoticeLabel(notice.authorName, notice.where, notice.text),
       excludeSemantics: true,
       onTap: onOpen,
       onDismiss: onDismiss,

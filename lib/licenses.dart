@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n/l10n.dart';
+
 /// What the app ships whose notices Flutter's build leaves out of the licence registry, which gathers each Dart
 /// package's LICENSE (or NOTICES) file by itself (#401). Each is a text asset, by the names the licence page lists it
 /// under.
@@ -30,7 +32,7 @@ const coreNotices = 'packages/duvet_e2e/THIRD-PARTY-NOTICES.txt';
 
 /// What the page says in their place while the vendored core has none (its releases until artifacts-b7fc99e), which
 /// test/licenses_test.dart fails on.
-const coreNoticesMissing = "This build doesn't have the encryption core's third-party notices.";
+String get coreNoticesMissing => deviceL10n.licensesCoreNoticesMissing;
 
 /// What Gradle brings into the Android app (#403), which Flutter's registry doesn't know either. The release build
 /// checks each library's licence against those android/app/build.gradle.kts accepts, and writes into the APK's assets
@@ -56,10 +58,10 @@ const acceptedLicences = <String, String>{
 const ownNotices = {'io.github.webrtc-sdk:android': 'assets/licenses/android/libwebrtc.txt'};
 
 /// What the page says in their place in a build that didn't write them.
-const gradleNoticesMissing = "This build doesn't have the notices of the Android libraries it ships.";
+String get gradleNoticesMissing => deviceL10n.licensesGradleNoticesMissing;
 
 /// What it says of a library whose licence it has no text for, which a build that checked them doesn't ship.
-const licenceTextMissing = "This build doesn't have this library's licence.";
+String get licenceTextMissing => deviceL10n.licensesTextMissing;
 
 /// Each library in [libraries], licensee's list, as group:artifact, by the texts the page shows it under: its own
 /// notices, else every licence its POM names that the build accepts. A POM that names two may mean both, as CameraX's
@@ -107,7 +109,7 @@ Stream<LicenseEntry> _gradle() async* {
     // No activity to ask, as in a test.
   }
   if (libraries == null || google == null) {
-    yield const LicenseEntryWithLineBreaks(['Android libraries'], gradleNoticesMissing);
+    yield LicenseEntryWithLineBreaks([deviceL10n.licensesAndroidLibraries], gradleNoticesMissing);
     return;
   }
   for (final MapEntry(key: asset, value: names) in librariesByText(libraries).entries) {

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../l10n/l10n.dart';
+
 /// The most bytes of a GIF the picker found that the app takes to send sealed (Ruling 12): what Duvet's storage takes
 /// of one file.
 const _gifMost = 20 << 20;
@@ -73,7 +75,7 @@ class KlipyGifs implements GifSource {
   KlipyGifs({http.Client Function()? client}) : _client = client ?? http.Client.new;
 
   @override
-  String get attribution => 'GIFs from KLIPY';
+  String get attribution => deviceL10n.mediaGifAttribution;
 
   @override
   Future<Uint8List?> bytes(String url) => gifBytes(url);

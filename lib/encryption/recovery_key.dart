@@ -8,20 +8,17 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import '../widgets/depth.dart';
 import '../widgets/rows.dart';
 
 /// Why the key matters, as the desktop says it: a first device's, and a change of keys' new one (Task 25).
-const recoveryWhy =
-    "It's the only way to read your encrypted conversations on a new device if you don't have this one. Keep it "
-    "somewhere safe: Duvet can't show it again.";
-const rotationWhy =
-    "Your security keys changed, and with them your recovery key. Keep this one somewhere safe: Duvet can't show it "
-    'again.';
+String get recoveryWhy => deviceL10n.e2eRecoveryWhy;
+String get rotationWhy => deviceL10n.e2eRotationWhy;
 
 /// What a failed upload says, the key still shown.
-const recoveryFailed = "Your keys couldn't be saved. Check your connection, then try again.";
+String get recoveryFailed => deviceL10n.e2eRecoveryFailed;
 
 /// Android's clipboard, through MainActivity: the key's copy marked sensitive (ClipDescription's EXTRA_IS_SENSITIVE),
 /// which neither the system's preview of a copy nor a keyboard's clipboard history shows or keeps (mobile#367).
@@ -77,18 +74,12 @@ List<String> keyGroups(String key) => [
 /// screen while the upload waits for Finish, as the key is saved by then (I2 of the desktop's review). Whoever shows
 /// the screen takes it away once the key is done with.
 class RecoveryKeyPage extends StatefulWidget {
-  const RecoveryKeyPage({
-    required this.recoveryKey,
-    required this.onSaved,
-    required this.onLater,
-    this.why = recoveryWhy,
-    super.key,
-  });
+  const RecoveryKeyPage({required this.recoveryKey, required this.onSaved, required this.onLater, this.why, super.key});
 
   final String recoveryKey;
 
-  /// Why the key matters: [recoveryWhy], or [rotationWhy] for a change of keys' new one.
-  final String why;
+  /// Why the key matters: [rotationWhy] for a change of keys' new one; [recoveryWhy] when null.
+  final String? why;
   final Future<void> Function() onSaved;
   final Future<void> Function() onLater;
 
@@ -128,7 +119,7 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
     try {
       await FilePicker.saveFile(
         fileName: 'duvet-recovery-key.txt',
-        bytes: Uint8List.fromList(utf8.encode('Duvet recovery key\n\n$_text\n')),
+        bytes: Uint8List.fromList(utf8.encode(deviceL10n.e2eRecoveryFileText(_text))),
         mimeType: 'text/plain',
       );
     } catch (error) {
@@ -169,12 +160,12 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
                     Semantics(
                       header: true,
                       child: Text(
-                        Notice.recoveryTitle.text,
+                        Notice.recoveryTitle.said,
                         style: DuvetType.largeTitle.copyWith(color: colors.foreground),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Text(widget.why, style: DuvetType.body.copyWith(color: colors.mutedForeground)),
+                    Text(widget.why ?? recoveryWhy, style: DuvetType.body.copyWith(color: colors.mutedForeground)),
                     const SizedBox(height: 24),
                     _KeyGroups(groups: keyGroups(widget.recoveryKey)),
                     const SizedBox(height: 12),
@@ -182,7 +173,7 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
                       children: [
                         Expanded(
                           child: DuvetButton(
-                            label: _copied ? 'Copied' : 'Copy',
+                            label: _copied ? context.l10n.e2eRecoveryCopied : context.l10n.e2eRecoveryCopy,
                             icon: FLucideIcons.copy,
                             expand: true,
                             onPressed: _copy,
@@ -191,7 +182,7 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: DuvetButton(
-                            label: 'Save file',
+                            label: context.l10n.e2eRecoverySaveFile,
                             icon: FLucideIcons.download,
                             expand: true,
                             onPressed: _saveFile,
@@ -208,13 +199,13 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
                           children: [
                             Expanded(
                               child: Text(
-                                Notice.recoverySaved.text,
+                                Notice.recoverySaved.said,
                                 style: DuvetType.rowTitle.copyWith(color: colors.foreground),
                               ),
                             ),
                             DuvetSwitch(
                               value: _saved,
-                              label: Notice.recoverySaved.text,
+                              label: Notice.recoverySaved.said,
                               onChanged: _busy ? null : (value) => setState(() => _saved = value),
                             ),
                           ],
@@ -230,7 +221,7 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
                     ],
                     const SizedBox(height: 24),
                     DuvetButton(
-                      label: 'Continue',
+                      label: context.l10n.e2eRecoveryContinue,
                       variant: ButtonVariant.primary,
                       expand: true,
                       busy: _busy,
@@ -239,7 +230,10 @@ class _RecoveryKeyPageState extends State<RecoveryKeyPage> {
                     if (_failed) ...[
                       const SizedBox(height: 8),
                       Center(
-                        child: TextAction(label: 'Later', onPressed: _busy ? null : widget.onLater),
+                        child: TextAction(
+                          label: context.l10n.e2eRecoveryLater,
+                          onPressed: _busy ? null : widget.onLater,
+                        ),
                       ),
                     ],
                   ],
@@ -264,7 +258,7 @@ class _KeyGroups extends StatelessWidget {
     final colors = context.theme.colors;
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
     return Semantics(
-      label: 'Recovery key',
+      label: context.l10n.e2eRecoveryKey,
       // Read a group at a time.
       value: groups.join(', '),
       excludeSemantics: true,

@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 
 import '../e2e/notices.dart';
 import '../e2e/sync.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import '../widgets/depth.dart';
 import '../widgets/glass.dart';
@@ -43,12 +44,12 @@ class _ConversationStateBarState extends State<ConversationStateBar> {
     return switch (state?.name) {
       null => null,
       ConversationNotice.blocked => switch (state!.restart) {
-        Restart.mine => (text: Notice.blocked.text, action: Notice.blockedOwner.text, run: widget.onRestart),
-        Restart.owner => (text: '${Notice.blocked.text} ${Notice.blockedWait.fill(owner)}', action: null, run: null),
-        _ => (text: Notice.blocked.text, action: null, run: null),
+        Restart.mine => (text: Notice.blocked.said, action: Notice.blockedOwner.said, run: widget.onRestart),
+        Restart.owner => (text: '${Notice.blocked.said} ${Notice.blockedWait.fill(owner)}', action: null, run: null),
+        _ => (text: Notice.blocked.said, action: null, run: null),
       },
       ConversationNotice.waitOwner => (text: Notice.waitOwner.fill(owner), action: null, run: null),
-      ConversationNotice.waitRejoin => (text: Notice.waitRejoin.text, action: null, run: null),
+      ConversationNotice.waitRejoin => (text: Notice.waitRejoin.said, action: null, run: null),
       ConversationNotice.noDevice => (
         text: Notice.noDevice.fill({
           'name': peopleNamed([for (final user in state!.users) widget.nameOf(user)]),
@@ -59,19 +60,19 @@ class _ConversationStateBarState extends State<ConversationStateBar> {
       // Whom a yes has this device go in with, which the yes records (N-M10 of step 4's closing re-review).
       ConversationNotice.membersChanged => (
         text: [
-          Notice.membersChanged.text,
+          Notice.membersChanged.said,
           if (state!.users.isNotEmpty)
             Notice.membersNow.fill({
               'names': peopleNamed([for (final user in state.users) widget.nameOf(user)]),
             }),
         ].join('\n'),
-        action: Notice.membersAccept.text,
+        action: Notice.membersAccept.said,
         run: widget.onAccept,
       ),
       // Whom the group holds, whom what's sent would reach: no yes makes it the conversation's.
       ConversationNotice.groupDiffers => (
         text: [
-          Notice.membersChanged.text,
+          Notice.membersChanged.said,
           Notice.membersNow.fill({
             'names': peopleNamed([for (final user in state!.users) widget.nameOf(user)]),
           }),
@@ -136,7 +137,7 @@ class _ConversationStateBarState extends State<ConversationStateBar> {
 String peopleNamed(List<String> names) => switch (names) {
   [] => '',
   [final one] => one,
-  [...final rest, final last] => '${rest.join(', ')} and $last',
+  [...final rest, final last] => deviceL10n.commonListAnd(rest.join(', '), last),
 };
 
 /// Asks the person whether to restart the conversation's encryption without these people ([names], as one), whom the
@@ -144,14 +145,14 @@ String peopleNamed(List<String> names) => switch (names) {
 Future<bool> confirmRestart(BuildContext context, String names) async =>
     await showGlassDialogSheet<bool>(
       context,
-      label: Notice.blockedOwner.text,
+      label: Notice.blockedOwner.said,
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(Notice.blockedOwner.text, style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+            Text(Notice.blockedOwner.said, style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
             const SizedBox(height: 12),
             Text(
               Notice.restartLeavesOut.fill({'names': names}),
@@ -159,13 +160,17 @@ Future<bool> confirmRestart(BuildContext context, String names) async =>
             ),
             const SizedBox(height: 24),
             DuvetButton(
-              label: Notice.blockedOwner.text,
+              label: Notice.blockedOwner.said,
               variant: ButtonVariant.primary,
               expand: true,
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),

@@ -15,23 +15,24 @@ import 'package:path_provider/path_provider.dart';
 import '../data/duvet_repository.dart' show avatarUrlOn, duvetRouter;
 import '../data/links.dart' show isDuvetId;
 import '../data/models.dart' show ConversationTarget;
+import '../l10n/l10n.dart';
 import 'call_decline.dart';
 import 'push_history.dart';
 import 'push_message.dart';
 
 /// The channel every message's notification goes through. Android fixes its sound and importance as it creates it.
-const messagesChannel = AndroidNotificationChannel(
+AndroidNotificationChannel get messagesChannel => AndroidNotificationChannel(
   'messages',
-  'Messages',
+  deviceL10n.pushChannelMessages,
   importance: Importance.high,
   sound: RawResourceAndroidNotificationSound('message_notification'),
 );
 
 /// The channel of the calls that ring the user: the app's own ring (res/raw/voice_calling), as a ringtone, which
 /// Android's ringer volume sets.
-const callsChannel = AndroidNotificationChannel(
+AndroidNotificationChannel get callsChannel => AndroidNotificationChannel(
   'calls',
-  'Calls',
+  deviceL10n.pushChannelCalls,
   importance: Importance.max,
   sound: RawResourceAndroidNotificationSound('voice_calling'),
   audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
@@ -293,8 +294,8 @@ Future<bool> _showCall(CallPush push, {bool fromApp = false}) async {
   final withPhoto = photo != null && await photo.exists();
   await _plugin.show(
     id: id,
-    title: push.initiatorName.isEmpty ? 'Someone' : push.initiatorName,
-    body: push.place.isEmpty ? 'Incoming call' : 'Incoming call · ${push.place}',
+    title: push.initiatorName.isEmpty ? deviceL10n.commonSomeone : push.initiatorName,
+    body: push.place.isEmpty ? deviceL10n.callIncoming : deviceL10n.callIncomingIn(push.place),
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         callsChannel.id,
@@ -312,9 +313,9 @@ Future<bool> _showCall(CallPush push, {bool fromApp = false}) async {
         additionalFlags: Int32List.fromList(const [_flagInsistent]),
         largeIcon: withPhoto ? FilePathAndroidBitmap(photo.path) : null,
         when: push.startedAt.millisecondsSinceEpoch,
-        actions: const [
-          AndroidNotificationAction(declineAction, 'Decline'),
-          AndroidNotificationAction(answerAction, 'Answer', showsUserInterface: true),
+        actions: [
+          AndroidNotificationAction(declineAction, deviceL10n.callDecline),
+          AndroidNotificationAction(answerAction, deviceL10n.callAnswer, showsUserInterface: true),
         ],
       ),
     ),
@@ -383,7 +384,7 @@ Future<void> _showSignedOut({required bool alert}) async {
 Future<void> _show(Directory dir, MessagePush push, List<MessagePush> history, {required bool alert}) async {
   final messages = [for (final p in history) Message(p.text, p.sentAt.toLocal(), await _person(dir, p))];
   final style = MessagingStyleInformation(
-    const Person(name: 'You'),
+    Person(name: deviceL10n.commonYou),
     conversationTitle: push.place.isEmpty ? null : push.place,
     groupConversation: push.place.isNotEmpty,
     messages: messages,

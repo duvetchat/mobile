@@ -6,6 +6,7 @@ import 'dart:convert';
 import '../data/links.dart';
 import '../data/models.dart';
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 
 /// A push: a message that notifies the user, or the end of their session on this phone.
 sealed class Push {
@@ -152,7 +153,7 @@ final class MessagePush extends Push {
     authorName: notice.message.authorName,
     authorAvatar: notice.message.authorAvatarUrl ?? '',
     place: notice.place,
-    text: pushText(notice.text ?? '') ?? Notice.newMessage.text,
+    text: pushText(notice.text ?? '') ?? Notice.newMessage.said,
     target: notice.target,
     sentAt: notice.message.createdAt,
   );
@@ -302,7 +303,7 @@ final class EncryptedMessagePush extends Push {
       authorName: authorName,
       authorAvatar: authorAvatar,
       place: place,
-      text: worded[messageId] ?? Notice.newMessage.text,
+      text: worded[messageId] ?? Notice.newMessage.said,
       target: ConversationTarget(conversationId),
       sentAt: sentAt,
       earlier: {...worded}..remove(messageId),
@@ -322,8 +323,8 @@ final _emoji = RegExp(r'<:([0-9a-fA-F-]+):>');
 String? pushText(String text, {Map<String, String> names = const {}}) {
   final worded = text
       .replaceAll(_spoiler, '▮▮▮')
-      .replaceAllMapped(_mention, (m) => '@${names[m[1]!.toLowerCase()] ?? 'unknown'}')
-      .replaceAll(_room, '#unknown')
+      .replaceAllMapped(_mention, (m) => '@${names[m[1]!.toLowerCase()] ?? deviceL10n.chatPersonUnknown}')
+      .replaceAll(_room, '#${deviceL10n.chatRoomUnknown}')
       .replaceAll(_emoji, ':emoji:')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
@@ -339,7 +340,7 @@ final class SignedOutPush extends Push {
 
 /// What a session's last push shows: one notification, whatever the chat, under an ID [notificationIdOf] never gives.
 /// A tap opens the app, which asks to sign in.
-const signedOutNotice = (id: -1, title: 'Duvet', body: 'Sign in again to get notifications');
+({int id, String title, String body}) get signedOutNotice => (id: -1, title: 'Duvet', body: deviceL10n.pushSignInAgain);
 
 /// A chat's notification ID: FNV-1a (32 bits) of its ID without the sign bit, the same in every isolate and run, so
 /// a chat's messages update one notification.

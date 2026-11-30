@@ -34,6 +34,7 @@ import 'widgets/scrolling.dart' show CarouselPhysics;
 import 'widgets/sheets.dart' show LoadingSkeleton, placeholderNames, placeholderRows;
 import 'widgets/skeleton.dart' show Bone;
 import 'widgets/unsaved_changes.dart';
+import 'l10n/l10n.dart';
 
 /// Picks a Space's banner as it is: resized, Android's picker would make a GIF
 /// a still image. Tests swap in their own.
@@ -155,7 +156,7 @@ Future<String?> chooseSpaceIcon(BuildContext context, {bool camera = false}) asy
     return await saveSquareImage(path, crop, avatarSide);
   } catch (e) {
     debugPrint('icon: $e');
-    if (context.mounted) adminToast(context, 'Couldn’t read this picture');
+    if (context.mounted) adminToast(context, context.l10n.mediaPictureReadFailed);
     return null;
   }
 }
@@ -277,46 +278,46 @@ class _SpaceSettingsPageState extends State<SpaceSettingsPage> {
         final space = spaces.where((s) => s.id == widget.spaceId).firstOrNull;
         final profile = repository.spaceProfile(widget.spaceId);
         if (space == null || profile == null) {
-          return const AdminPage(title: 'Space settings', children: [ListNote('This Space is gone')]);
+          return AdminPage(title: context.l10n.spaceSettings, children: [ListNote(context.l10n.spaceGone)]);
         }
         final id = space.id;
         final rooms = repository.adminRooms(id).where((r) => r.kind != AdminRoomKind.category).length;
         final roles = repository.roles(id).length;
         final groups = <(String, List<Widget>)>[
           (
-            'Space',
+            context.l10n.permGroupSpace,
             [
               if (profile.can(Perm.administrator))
                 GlassRow(
                   icon: FLucideIcons.squarePen,
-                  label: 'Overview',
-                  detail: 'Name, icon, banner',
+                  label: context.l10n.spaceSectionOverview,
+                  detail: context.l10n.spaceOverviewDetail,
                   onPressed: () => _open(SpaceOverviewPage(spaceId: id)),
                 ),
               // ManageChannels in the Space makes rooms; in a room, runs it.
               if (profile.can(Perm.manageChannels) || profile.managesRooms)
                 GlassRow(
                   icon: FLucideIcons.hash,
-                  label: 'Rooms',
+                  label: context.l10n.shellRooms,
                   detail: '$rooms',
                   onPressed: () => _open(RoomsAdminPage(spaceId: id)),
                 ),
               // Any member's to see; changed by those who manage them.
               GlassRow(
                 icon: FLucideIcons.smile,
-                label: 'Emojis and stickers',
+                label: context.l10n.spaceEmojisAndStickers,
                 detail: _assets == null ? null : '${_assets!.$1} · ${_assets!.$2}',
                 onPressed: () => _open(AssetsPage(spaceId: id)),
               ),
             ],
           ),
           (
-            'People',
+            context.l10n.searchPeople,
             [
               if (profile.can(Perm.manageRoles))
                 GlassRow(
                   icon: FLucideIcons.shield,
-                  label: 'Roles',
+                  label: context.l10n.spaceRoles,
                   detail: '$roles',
                   onPressed: () => _open(RolesPage(spaceId: id)),
                 ),
@@ -326,49 +327,49 @@ class _SpaceSettingsPageState extends State<SpaceSettingsPage> {
                   profile.can(Perm.banMembers))
                 GlassRow(
                   icon: FLucideIcons.users,
-                  label: 'Members',
+                  label: context.l10n.peopleMembersTitle,
                   detail: '${profile.memberCount}',
                   onPressed: () => _open(MembersAdminPage(spaceId: id)),
                 ),
               if (profile.can(Perm.manageInvites))
                 GlassRow(
                   icon: FLucideIcons.link,
-                  label: 'Invites',
-                  detail: _invites == null ? null : '$_invites active',
+                  label: context.l10n.spaceSectionInvites,
+                  detail: _invites == null ? null : context.l10n.spaceInvitesActive(_invites!),
                   onPressed: () => _open(InvitesAdminPage(spaceId: id)),
                 ),
               if (profile.can(Perm.banMembers))
                 GlassRow(
                   icon: FLucideIcons.ban,
-                  label: 'Bans',
-                  detail: _banned == null ? null : '$_banned banned',
+                  label: context.l10n.spaceSectionBans,
+                  detail: _banned == null ? null : context.l10n.spaceBannedCount(_banned!),
                   onPressed: () => _open(BansAdminPage(spaceId: id)),
                 ),
             ],
           ),
           (
-            'Integrations',
+            context.l10n.spaceIntegrations,
             [
               if (profile.can(Perm.manageWebhooks))
                 GlassRow(
                   icon: FLucideIcons.webhook,
-                  label: 'Webhooks',
+                  label: context.l10n.roomSectionWebhooks,
                   detail: _webhooks == null ? null : '$_webhooks',
                   onPressed: () => _open(WebhooksPage(spaceId: id)),
                 ),
               if (profile.can(Perm.manageAttachments) || profile.can(Perm.manageBuckets))
                 GlassRow(
                   icon: FLucideIcons.database,
-                  label: 'Storage',
-                  detail: _storage == null ? null : '${formatBytes(_storage!)} used',
+                  label: context.l10n.spaceSectionStorage,
+                  detail: _storage == null ? null : context.l10n.storageUsed(formatBytes(_storage!)),
                   onPressed: () => _open(SpaceStoragePage(spaceId: id)),
                 ),
             ],
           ),
         ];
         return AdminPage(
-          title: 'Space settings',
-          backLabel: 'Back to ${space.name}',
+          title: context.l10n.spaceSettings,
+          backLabel: context.l10n.spaceBackTo(space.name),
           children: [
             Container(
               padding: const EdgeInsets.all(16),
@@ -388,7 +389,7 @@ class _SpaceSettingsPageState extends State<SpaceSettingsPage> {
                         Text(space.name, style: DuvetType.title.copyWith(color: colors.foreground)),
                         const SizedBox(height: 4),
                         Text(
-                          '${profile.memberCount} ${profile.memberCount == 1 ? 'member' : 'members'} · ${profile.standing}',
+                          context.l10n.spaceMembersStanding(profile.memberCount, profile.standing),
                           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                         ),
                       ],
@@ -402,7 +403,7 @@ class _SpaceSettingsPageState extends State<SpaceSettingsPage> {
             if (profile.owner) ...[
               const SizedBox(height: 32),
               DuvetButton(
-                label: 'Delete Space',
+                label: context.l10n.spaceDeleteButton,
                 variant: ButtonVariant.destructive,
                 expand: true,
                 onPressed: () async {
@@ -560,7 +561,11 @@ Future<bool> confirmDestructive(
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),
@@ -572,8 +577,8 @@ Future<(String, T?)?> askName<T>(
   BuildContext context, {
   required String title,
   String initial = '',
-  String label = 'Name',
-  String action = 'Save',
+  String? label,
+  String? action,
   Map<T, String> choices = const {},
   T? choice,
   int? maxLength,
@@ -583,8 +588,8 @@ Future<(String, T?)?> askName<T>(
   builder: (context) => _NameSheet<T>(
     title: title,
     initial: initial,
-    label: label,
-    action: action,
+    label: label ?? context.l10n.commonName,
+    action: action ?? context.l10n.commonSave,
     choices: choices,
     choice: choice,
     maxLength: maxLength,
@@ -640,8 +645,8 @@ class _DescriptionSheetState extends State<_DescriptionSheet> {
           Text(widget.title, style: DuvetType.title.copyWith(color: colors.foreground)),
           const SizedBox(height: 16),
           DuvetTextField(
-            label: 'Description',
-            hint: 'What this room is for',
+            label: context.l10n.commonDescription,
+            hint: context.l10n.spaceRoomDescriptionHint,
             controller: _text,
             autofocus: true,
             maxLines: 4,
@@ -651,15 +656,15 @@ class _DescriptionSheetState extends State<_DescriptionSheet> {
           const SizedBox(height: 8),
           Text(
             _text.text.trim().isEmpty
-                ? 'Leave it empty to clear it.'
+                ? context.l10n.spaceLeaveEmptyToClear
                 : left == 1
-                ? '1 character left'
-                : '$left characters left',
+                ? context.l10n.spaceCharsLeft(1)
+                : context.l10n.spaceCharsLeft(left),
             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
           ),
           const SizedBox(height: 16),
           DuvetButton(
-            label: 'Save',
+            label: context.l10n.commonSave,
             variant: ButtonVariant.primary,
             expand: true,
             // Unchanged, there's nothing to save.
@@ -852,7 +857,11 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
   final _upload = ValueNotifier<double?>(null);
 
   Future<void> _editIcon({required bool has}) async {
-    final choice = await showPictureSheet(context, title: 'Icon', remove: has ? 'Remove icon' : null);
+    final choice = await showPictureSheet(
+      context,
+      title: context.l10n.spaceIcon,
+      remove: has ? context.l10n.spaceRemoveIcon : null,
+    );
     if (choice == null || !mounted) return;
     if (choice == PictureChoice.remove) {
       setState(() {
@@ -871,7 +880,11 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
   }
 
   Future<void> _editBanner({required bool has}) async {
-    final choice = await showPictureSheet(context, title: 'Banner', remove: has ? 'Remove banner' : null);
+    final choice = await showPictureSheet(
+      context,
+      title: context.l10n.spaceOverviewBanner,
+      remove: has ? context.l10n.devRemoveBanner : null,
+    );
     if (choice == null || !mounted) return;
     if (choice == PictureChoice.remove) {
       setState(() {
@@ -894,7 +907,7 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
       cropped = await saveBannerImage(path, crop);
     } catch (e) {
       debugPrint('banner: $e');
-      if (mounted) adminToast(context, 'Couldn’t read this picture');
+      if (mounted) adminToast(context, context.l10n.mediaPictureReadFailed);
       return;
     }
     if (mounted) {
@@ -924,7 +937,7 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
     setState(() => _saving = true);
     final ok = await adminTry(
       context,
-      'Couldn’t save the Space',
+      context.l10n.spaceSaveFailed,
       () => context.repository.updateSpace(
         p.id,
         name: name == p.name ? null : name,
@@ -967,17 +980,17 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
     return UnsavedChanges(
       dirty: dirty,
       child: AdminPage(
-        title: 'Overview',
-        actions: [TextAction(label: 'Save', onPressed: _saving || !dirty ? null : _save)],
+        title: context.l10n.spaceSectionOverview,
+        actions: [TextAction(label: context.l10n.commonSave, onPressed: _saving || !dirty ? null : _save)],
         children: [
           if (p == null)
-            const ListNote('This Space is gone')
+            ListNote(context.l10n.spaceGone)
           else ...[
-            const Overline('Appearance'),
+            Overline(context.l10n.settingsSectionAppearance),
             AdminPanel(
               children: [
                 PictureRow(
-                  label: 'Icon',
+                  label: context.l10n.spaceIcon,
                   set: iconNow != null,
                   onPressed: () => _editIcon(has: iconNow != null),
                   thumb: PictureThumb(
@@ -992,7 +1005,7 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
                   ),
                 ),
                 PictureRow(
-                  label: 'Banner',
+                  label: context.l10n.spaceOverviewBanner,
                   set: bannerNow != null,
                   onPressed: () => _editBanner(has: bannerNow != null),
                   thumb: PictureThumb(
@@ -1009,28 +1022,31 @@ class _SpaceOverviewPageState extends State<SpaceOverviewPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
-                'Everyone in the Space sees the change.',
+                context.l10n.spaceEveryoneSeesChange,
                 style: DuvetType.caption.copyWith(color: colors.mutedForeground),
               ),
             ),
-            const Overline('Details'),
-            DuvetTextField(label: 'Name', controller: _name),
+            Overline(context.l10n.spaceDetails),
+            DuvetTextField(label: context.l10n.commonName, controller: _name),
             const SizedBox(height: 16),
-            DuvetTextField(label: 'What it’s about', controller: _about, maxLines: 3),
+            DuvetTextField(label: context.l10n.spaceWhatItsAbout, controller: _about, maxLines: 3),
             const SizedBox(height: 16),
             // Free text, as the desktop takes it.
-            DuvetTextField(label: 'Locale', controller: _locale, hint: 'en', maxLength: 4),
-            const Overline('Default notifications'),
+            DuvetTextField(label: context.l10n.spaceOverviewLocale, controller: _locale, hint: 'en', maxLength: 4),
+            Overline(context.l10n.spaceOverviewNotifications),
             Segmented<NotificationLevel>(
-              label: 'Default notifications',
+              label: context.l10n.spaceOverviewNotifications,
               value: _default,
-              options: const {NotificationLevel.all: 'All messages', NotificationLevel.mentions: 'Only mentions'},
+              options: {
+                NotificationLevel.all: context.l10n.shellNotifyAll,
+                NotificationLevel.mentions: context.l10n.shellNotifyMentions,
+              },
               onChanged: (level) => setState(() => _default = level),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
-                'Members are notified of this until they choose for themselves.',
+                context.l10n.spaceOverviewNotificationsLine,
                 style: DuvetType.caption.copyWith(color: colors.mutedForeground),
               ),
             ),
@@ -1102,16 +1118,21 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
   Future<void> _create() async {
     final kind = await showGlassDialogSheet<AdminRoomKind>(
       context,
-      label: 'Create room',
+      label: context.l10n.shellRoomCreate,
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SheetTitle(title: 'Create room'),
+          SheetTitle(title: context.l10n.shellRoomCreate),
           for (final (kind, icon, label, hint) in [
-            (AdminRoomKind.text, FLucideIcons.hash, 'Text room', 'Messages, pictures and files'),
-            (AdminRoomKind.voice, FLucideIcons.volume2, 'Voice room', 'Talk, and share a screen'),
-            (AdminRoomKind.category, FLucideIcons.folder, 'Category', 'A heading to group rooms under'),
+            (AdminRoomKind.text, FLucideIcons.hash, context.l10n.shellRoomTypeText, context.l10n.spaceTextRoomHint),
+            (AdminRoomKind.voice, FLucideIcons.volume2, context.l10n.chatVoiceRoom, context.l10n.spaceVoiceRoomHint),
+            (
+              AdminRoomKind.category,
+              FLucideIcons.folder,
+              context.l10n.shellRoomCategory,
+              context.l10n.spaceCategoryHint,
+            ),
           ])
             GlassRow(icon: icon, label: label, detail: hint, onPressed: () => Navigator.of(context).pop(kind)),
           const SizedBox(height: 16),
@@ -1125,19 +1146,21 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
     final got = await askName<String>(
       context,
       title: switch (kind) {
-        AdminRoomKind.text => 'New text room',
-        AdminRoomKind.voice => 'New voice room',
-        AdminRoomKind.category => 'New category',
+        AdminRoomKind.text => context.l10n.spaceNewTextRoom,
+        AdminRoomKind.voice => context.l10n.spaceNewVoiceRoom,
+        AdminRoomKind.category => context.l10n.spaceNewCategory,
       },
-      action: 'Create',
-      choices: categories.isEmpty ? const {} : {'': 'No category', for (final c in categories) c.id: c.name},
+      action: context.l10n.commonCreate,
+      choices: categories.isEmpty
+          ? const {}
+          : {'': context.l10n.spaceNoCategory, for (final c in categories) c.id: c.name},
       choice: '',
     );
     if (got == null || !mounted) return;
     final (name, parent) = got;
     await adminTry(
       context,
-      'Couldn’t create ${kind == AdminRoomKind.category ? name : '#$name'}',
+      context.l10n.spaceCreateRoomFailed(kind == AdminRoomKind.category ? name : '#$name'),
       () => context.repository.createRoom(
         widget.spaceId,
         name,
@@ -1157,39 +1180,43 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
         controller: scroll,
         children: [
           SheetTitle(title: label),
-          GlassRow(icon: FLucideIcons.pencil, label: 'Rename', onPressed: () => Navigator.of(context).pop('rename')),
+          GlassRow(
+            icon: FLucideIcons.pencil,
+            label: context.l10n.commonRename,
+            onPressed: () => Navigator.of(context).pop('rename'),
+          ),
           // Categories have none: the API ignores theirs.
           if (room.kind != AdminRoomKind.category)
             GlassRow(
               icon: FLucideIcons.text,
-              label: 'Edit description',
-              detail: room.description ?? 'None',
+              label: context.l10n.chatEditDescription,
+              detail: room.description ?? context.l10n.commonNone,
               onPressed: () => Navigator.of(context).pop('describe'),
             ),
           if (room.kind != AdminRoomKind.category &&
               context.repository.canInRoom(widget.spaceId, room.id, Perm.createInvites))
             GlassRow(
               icon: FLucideIcons.userPlus,
-              label: 'Invite people',
-              detail: 'A link to $label',
+              label: context.l10n.peopleInviteTitle,
+              detail: context.l10n.spaceLinkTo(label),
               onPressed: () => Navigator.of(context).pop('invite'),
             ),
           if (room.kind != AdminRoomKind.category &&
               (room.parentId != null || _all.any((c) => c.kind == AdminRoomKind.category)))
             GlassRow(
               icon: FLucideIcons.folderInput,
-              label: 'Move to…',
+              label: context.l10n.peopleMenuVoiceMove,
               onPressed: () => Navigator.of(context).pop('move'),
             ),
           if (room.kind != AdminRoomKind.category)
             GlassRow(
               icon: FLucideIcons.shield,
-              label: 'Permissions',
+              label: context.l10n.peopleProfilePermissions,
               onPressed: () => Navigator.of(context).pop('perms'),
             ),
           GlassRow(
             icon: FLucideIcons.trash2,
-            label: 'Delete',
+            label: context.l10n.commonDelete,
             destructive: true,
             onPressed: () => Navigator.of(context).pop('delete'),
           ),
@@ -1201,15 +1228,19 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
     final id = widget.spaceId;
     switch (picked) {
       case 'rename':
-        final got = await askName<void>(context, title: 'Rename $label', initial: room.name);
+        final got = await askName<void>(context, title: context.l10n.commonRenameNamed(label), initial: room.name);
         if (got == null || !mounted) return;
-        await adminTry(context, 'Couldn’t rename $label', () => repository.renameRoom(id, room.id, got.$1));
+        await adminTry(context, context.l10n.chatRenameFailed(label), () => repository.renameRoom(id, room.id, got.$1));
       case 'describe':
-        final got = await askDescription(context, title: 'What $label is for', initial: room.description ?? '');
+        final got = await askDescription(
+          context,
+          title: context.l10n.chatWhatRoomIsFor(label),
+          initial: room.description ?? '',
+        );
         if (got == null || !mounted) return;
         await adminTry(
           context,
-          'Couldn’t change what $label is for',
+          context.l10n.chatDescribeFailed(label),
           () => repository.setRoomDescription(id, room.id, got),
         );
       case 'invite':
@@ -1228,14 +1259,14 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
       case 'delete':
         final sure = await confirmDestructive(
           context,
-          title: 'Delete $label?',
+          title: context.l10n.spaceDeleteNamed(label),
           body: room.kind == AdminRoomKind.category
-              ? 'Its rooms stay, without a category.'
-              : 'Its messages go with it, for everyone. This can’t be undone.',
-          action: 'Delete',
+              ? context.l10n.spaceDeleteCategoryBody
+              : context.l10n.chatDeleteRoomBody,
+          action: context.l10n.commonDelete,
         );
         if (!sure || !mounted) return;
-        await adminTry(context, 'Couldn’t delete $label', () => repository.deleteRoom(id, room.id));
+        await adminTry(context, context.l10n.chatDeleteNamedFailed(label), () => repository.deleteRoom(id, room.id));
     }
     if (mounted) setState(() {});
   }
@@ -1273,7 +1304,7 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
     if (!mounted) return;
     SemanticsService.sendAnnouncement(
       View.of(context),
-      'You can’t move ${r.kind == AdminRoomKind.category ? r.name : '#${r.name}'}',
+      context.l10n.spaceCantMove(r.kind == AdminRoomKind.category ? r.name : '#${r.name}'),
       Directionality.of(context),
     );
   }
@@ -1283,7 +1314,7 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
     final label = moved.kind == AdminRoomKind.category ? moved.name : '#${moved.name}';
     final change = context.repository.moveRoom(widget.spaceId, moved.id, parentId: parent, position: position);
     setState(() {});
-    await adminTry(context, 'Couldn’t move $label', () => change);
+    await adminTry(context, context.l10n.spaceMoveFailed(label), () => change);
     if (mounted) setState(() {});
   }
 
@@ -1292,17 +1323,17 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
   /// which share their positions, are listed apart).
   Future<void> _moveTo(AdminRoom room) async {
     final options = [
-      if (room.parentId != null) (id: '', name: 'No category'),
+      if (room.parentId != null) (id: '', name: context.l10n.spaceNoCategory),
       for (final c in _all)
         if (c.kind == AdminRoomKind.category && c.id != room.parentId) (id: c.id, name: c.name),
     ];
     final picked = await showGlassSheet<String>(
       context,
-      label: 'Move #${room.name} to',
+      label: context.l10n.spaceMoveRoomTo(room.name),
       builder: (context, scroll) => ListView(
         controller: scroll,
         children: [
-          SheetTitle(title: 'Move #${room.name} to'),
+          SheetTitle(title: context.l10n.spaceMoveRoomTo(room.name)),
           for (final o in options)
             GlassRow(
               icon: o.id.isEmpty ? null : FLucideIcons.folder,
@@ -1390,9 +1421,8 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
                 ? ExcludeSemantics(child: Icon(FLucideIcons.volume2, size: 20, color: colors.mutedForeground))
                 : null,
             detail: switch ([
-              if (r.kind == AdminRoomKind.voice) 'Voice room',
-              if (mine)
-                list.length > 1 ? 'Double tap for options, or use actions to move it' : 'Double tap for options',
+              if (r.kind == AdminRoomKind.voice) context.l10n.chatVoiceRoom,
+              if (mine) list.length > 1 ? context.l10n.spaceDoubleTapOrMove : context.l10n.peopleDoubleTapOptions,
             ]) {
               [] => null,
               final parts => parts.join('. '),
@@ -1429,12 +1459,12 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
       // on it, so a category and its moves are one stop.
       final header = Semantics(
         button: mine,
-        label: 'Category ${c.name}',
+        label: context.l10n.spaceCategoryNamed(c.name),
         hint: !mine
             ? null
             : categories.length > 1
-            ? 'Double tap for options, or use actions to move it with its rooms'
-            : 'Double tap for options',
+            ? context.l10n.spaceDoubleTapOrMoveCategory
+            : context.l10n.peopleDoubleTapOptions,
         excludeSemantics: true,
         onTap: mine ? () => _options(c) : null,
         // All of the row takes the tap, not only the name.
@@ -1477,7 +1507,7 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
                   child: Semantics(
                     container: true,
                     child: Text(
-                      'No rooms. Move one here from its options.',
+                      context.l10n.spaceCategoryEmpty,
                       style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                     ),
                   ),
@@ -1493,17 +1523,17 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
     }
 
     return AdminPage(
-      title: 'Rooms',
+      title: context.l10n.shellRooms,
       bottom: makes
           ? DuvetButton(
-              label: 'Create room',
+              label: context.l10n.shellRoomCreate,
               icon: FLucideIcons.plus,
               variant: ButtonVariant.primary,
               onPressed: _create,
             )
           : null,
       list: (padding) => all.isEmpty
-          ? ListView(padding: padding, children: const [ListNote('No rooms yet')])
+          ? ListView(padding: padding, children: [ListNote(context.l10n.spaceNoRoomsYet)])
           : Listener(
               // The finger lifted or taken: no room held any more.
               onPointerUp: (_) => _heldAmong = null,
@@ -1570,29 +1600,29 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
   // Every room permission, as the desktop groups them; ManageRoles has no
   // say in a room. An overwrite keeps any bit not shown: an edit changes
   // only the bit it sets.
-  static const _groups = <(String, List<PermissionInfo>)>[
+  static List<(String, List<PermissionInfo>)> get _groups => [
     (
-      'General',
+      deviceL10n.roomPermGeneral,
       [
-        (bit: Perm.viewChannels, label: 'See the room', description: 'And read its messages'),
-        (bit: Perm.manageChannels, label: 'Manage the room', description: 'Its name, what it’s for, and these'),
-        (bit: Perm.createInvites, label: 'Invite people', description: 'Links to this room'),
+        (bit: Perm.viewChannels, label: deviceL10n.roomPermSee, description: deviceL10n.roomPermSeeDetail),
+        (bit: Perm.manageChannels, label: deviceL10n.roomPermManage, description: deviceL10n.roomPermManageDetail),
+        (bit: Perm.createInvites, label: deviceL10n.permInvitePeople, description: deviceL10n.roomPermInviteDetail),
       ],
     ),
     (
-      'Messages',
+      deviceL10n.permGroupMessages,
       [
-        (bit: Perm.sendMessages, label: 'Send messages', description: 'Write here'),
-        (bit: Perm.manageMessages, label: 'Delete others’ messages', description: 'Here'),
-        (bit: Perm.pinMessages, label: 'Pin messages', description: 'Here'),
+        (bit: Perm.sendMessages, label: deviceL10n.permSendMessages, description: deviceL10n.roomPermWriteHere),
+        (bit: Perm.manageMessages, label: deviceL10n.permDeleteOthersMessages, description: deviceL10n.roomPermHere),
+        (bit: Perm.pinMessages, label: deviceL10n.permPinMessages, description: deviceL10n.roomPermHere),
       ],
     ),
     (
-      'Voice',
+      deviceL10n.permGroupVoice,
       [
-        (bit: Perm.joinVoice, label: 'Join voice', description: 'If it’s a voice room'),
-        (bit: Perm.speakInVoice, label: 'Speak', description: 'If it’s a voice room'),
-        (bit: Perm.video, label: 'Video', description: 'Camera and screen, if it’s a voice room'),
+        (bit: Perm.joinVoice, label: deviceL10n.permJoinVoice, description: deviceL10n.roomPermIfVoice),
+        (bit: Perm.speakInVoice, label: deviceL10n.permSpeak, description: deviceL10n.roomPermIfVoice),
+        (bit: Perm.video, label: deviceL10n.permVideo, description: deviceL10n.roomPermVideoDetail),
       ],
     ),
   ];
@@ -1664,7 +1694,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
         (
           id: id,
           type: 1,
-          name: known[id]?.displayName ?? repository.nameOf(id) ?? 'Member',
+          name: known[id]?.displayName ?? repository.nameOf(id) ?? context.l10n.chatMemberMenu,
           colors: null,
           avatarUrl: known[id]?.avatarUrl,
         ),
@@ -1678,7 +1708,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
     final next = _overwrite(t).withState(bit, state);
     await adminTry(
       context,
-      'Couldn’t change the permission',
+      context.l10n.roomPermChangeFailed,
       () => context.repository.setOverwrite(widget.spaceId, widget.room.id, next),
     );
     if (mounted) setState(() {});
@@ -1716,7 +1746,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
     if (_loadingMembers == null) _loadMembers();
     final picked = await showGlassSheet<Member>(
       context,
-      label: 'Add a member',
+      label: context.l10n.roomPermAddMember,
       initialSize: 0.75,
       builder: (context, scroll) => _MemberPicker(
         spaceId: widget.spaceId,
@@ -1744,7 +1774,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
     if (had &&
         !await adminTry(
           context,
-          'Couldn’t remove ${t.name}’s permissions',
+          context.l10n.roomPermRemoveFailed(t.name),
           () => context.repository.setOverwrite(
             widget.spaceId,
             widget.room.id,
@@ -1781,7 +1811,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
             Semantics(
               container: true,
               button: true,
-              label: 'Remove ${t.name}’s own permissions',
+              label: context.l10n.roomPermRemoveOwn(t.name),
               excludeSemantics: true,
               onTap: () => _removeMember(t),
               child: GestureDetector(
@@ -1793,7 +1823,10 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Center(
                       widthFactor: 1,
-                      child: Text('Remove', style: DuvetType.label.copyWith(fontSize: 15, color: colors.destructive)),
+                      child: Text(
+                        context.l10n.commonRemove,
+                        style: DuvetType.label.copyWith(fontSize: 15, color: colors.destructive),
+                      ),
                     ),
                   ),
                 ),
@@ -1820,7 +1853,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                 child: Text(
-                  'Theirs alone, over what their roles say',
+                  context.l10n.roomPermTheirsAlone,
                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                 ),
               ),
@@ -1844,7 +1877,11 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
                       Segmented<bool?>(
                         label: p.label,
                         value: overwrite.stateOf(p.bit),
-                        options: {false: 'Deny', null: t.type == 1 ? 'Their roles' : 'Role default', true: 'Allow'},
+                        options: {
+                          false: context.l10n.roomPermissionDeny,
+                          null: t.type == 1 ? context.l10n.roomPermTheirRoles : context.l10n.roomPermRoleDefault,
+                          true: context.l10n.roomPermissionAllow,
+                        },
                         onChanged: (state) => _set(t, p.bit, state),
                       ),
                     ],
@@ -1904,7 +1941,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
     final index = targets.indexWhere((t) => t.id == _shown);
     if (targets.length > 10) {
       return Text(
-        '${index + 1} of ${targets.length}',
+        context.l10n.commonIndexOf(index + 1, targets.length),
         style: DuvetType.caption.copyWith(color: colors.mutedForeground),
       );
     }
@@ -1955,7 +1992,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
             SizedBox(height: padding.top),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: padding.left),
-              child: const Overline('For'),
+              child: Overline(context.l10n.roomPermFor),
             ),
             // One row of roles and members however many, edge to edge, the
             // one shown brought to the middle; adding a member at its end.
@@ -1976,7 +2013,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
                       ),
                     ),
                   DuvetChip(
-                    label: 'Add member',
+                    label: context.l10n.roomPermAddMemberShort,
                     selected: false,
                     action: true,
                     leading: Icon(FLucideIcons.userPlus, size: 16, color: colors.foreground),
@@ -1990,7 +2027,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  const Expanded(child: Overline('In this room')),
+                  Expanded(child: Overline(context.l10n.roomPermInThisRoom)),
                   ExcludeSemantics(
                     child: Padding(padding: EdgeInsets.fromLTRB(0, 0, inset, 10), child: _dots(context, targets)),
                   ),
@@ -2067,16 +2104,20 @@ class _MemberPickerState extends State<_MemberPicker> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          const SheetTitle(title: 'Add a member', caption: 'Their own permissions here, over their roles'),
+          SheetTitle(title: context.l10n.roomPermAddMember, caption: context.l10n.roomPermAddMemberCaption),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: DuvetTextField(label: 'Search', controller: _search, onChanged: (_) => setState(() {})),
+            child: DuvetTextField(
+              label: context.l10n.commonSearch,
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+            ),
           ),
           if (snapshot.hasError)
-            const ListNote('Couldn’t load the members. Close this and try again.')
+            ListNote(context.l10n.roomPermMembersLoadFailed)
           else if (!snapshot.hasData)
             LoadingSkeleton(
-              label: 'Loading members',
+              label: context.l10n.peopleMembersLoading,
               children: [
                 // As a PersonRow without the handle.
                 for (final name in placeholderNames)
@@ -2096,7 +2137,7 @@ class _MemberPickerState extends State<_MemberPicker> {
             Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                query.isEmpty ? 'Everyone has theirs already' : 'No one by that name',
+                query.isEmpty ? context.l10n.roomPermEveryoneHasTheirs : context.l10n.roomPermNoOneByName,
                 textAlign: TextAlign.center,
                 style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
               ),
@@ -2207,16 +2248,16 @@ Widget liftedRow(Widget child, int _, Animation<double> _) => Builder(
 
 /// What a role may do, in a few words: its strongest permissions first.
 String rolePowers(SpaceRole r) {
-  if (Perm.has(r.perms, Perm.administrator)) return 'Administrator';
+  if (Perm.has(r.perms, Perm.administrator)) return deviceL10n.permAdministrator;
   final names = [
     for (final (_, perms) in permissionGroups)
       for (final p in perms)
         if (r.perms & p.bit == p.bit) p.label,
   ];
   return switch (names.length) {
-    0 => 'No permissions',
+    0 => deviceL10n.peopleProfileNoPermissions,
     1 || 2 => names.join(', '),
-    final n => '${names.take(2).join(', ')} and ${n - 2} more',
+    final n => deviceL10n.callNamesAndMore(names.take(2).join(', '), n - 2),
   };
 }
 
@@ -2230,9 +2271,9 @@ int _adminRank(SpaceRole r) => Perm.has(r.perms, Perm.administrator)
 
 /// A role's colors read aloud: "default", "#30A46C", or a gradient's stops.
 String describeRoleColors(RoleColors c) {
-  if (c.from == null) return 'default';
+  if (c.from == null) return deviceL10n.roleColorDefault;
   if (c.to == null) return hexOf(c.from!);
-  return 'gradient, ${[c.from, c.via, c.to].nonNulls.map(hexOf).join(' to ')}';
+  return deviceL10n.roleColorGradient([c.from, c.via, c.to].nonNulls.map(hexOf).join(' ${deviceL10n.roleColorTo} '));
 }
 
 /// A role's colors on a small rounded swatch, left to right: the picker's
@@ -2324,7 +2365,7 @@ class _RoleColorSheetState extends State<_RoleColorSheet> {
       controller: widget.scroll,
       padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
-        const SheetTitle(title: 'Name color', caption: 'Names only, never fills'),
+        SheetTitle(title: context.l10n.roleNameColor, caption: context.l10n.roleNameColorCaption),
         // The name as members will see it.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -2336,7 +2377,7 @@ class _RoleColorSheetState extends State<_RoleColorSheet> {
             ),
             alignment: Alignment.center,
             child: Semantics(
-              label: 'Preview: ${widget.name}, ${describeRoleColors(_c)}',
+              label: context.l10n.rolePreviewLabel(widget.name, describeRoleColors(_c)),
               excludeSemantics: true,
               child: RoleName(widget.name, colors: _c, style: DuvetType.title),
             ),
@@ -2345,9 +2386,13 @@ class _RoleColorSheetState extends State<_RoleColorSheet> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Segmented<_ColorKind>(
-            label: 'Color',
+            label: context.l10n.spaceRoleColor,
             value: _kind,
-            options: const {_ColorKind.none: 'Default', _ColorKind.solid: 'Solid', _ColorKind.gradient: 'Gradient'},
+            options: {
+              _ColorKind.none: context.l10n.roleColorDefaultOption,
+              _ColorKind.solid: context.l10n.roleColorSolid,
+              _ColorKind.gradient: context.l10n.roleColorGradientOption,
+            },
             onChanged: _kindTo,
           ),
         ),
@@ -2356,9 +2401,13 @@ class _RoleColorSheetState extends State<_RoleColorSheet> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Segmented<_Stop>(
-              label: 'Which stop',
+              label: context.l10n.roleWhichStop,
               value: _stop,
-              options: const {_Stop.start: 'Start', _Stop.middle: 'Middle', _Stop.end: 'End'},
+              options: {
+                _Stop.start: context.l10n.roleStopStart,
+                _Stop.middle: context.l10n.roleStopMiddle,
+                _Stop.end: context.l10n.roleStopEnd,
+              },
               onChanged: (stop) => setState(() => _stop = stop),
             ),
           ),
@@ -2371,7 +2420,7 @@ class _RoleColorSheetState extends State<_RoleColorSheet> {
             child: ColorPick(
               value: _current,
               presets: [if (none) null, ...roleSwatches],
-              label: (rgb) => rgb == null ? 'No middle' : hexOf(rgb),
+              label: (rgb) => rgb == null ? context.l10n.roleNoMiddle : hexOf(rgb),
               fill: (rgb) => rgb == null ? colors.secondary : roleColorOn(context, rgb)!,
               noneIcon: FLucideIcons.ban,
               onChanged: _pick,
@@ -2380,7 +2429,7 @@ class _RoleColorSheetState extends State<_RoleColorSheet> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: DuvetButton(
-            label: 'Done',
+            label: context.l10n.commonDone,
             variant: ButtonVariant.primary,
             expand: true,
             onPressed: () => Navigator.of(context).pop(_c),
@@ -2406,14 +2455,19 @@ class _RolesPageState extends State<RolesPage> {
 
   Future<void> _create() async {
     // The API takes 64 and fails past it.
-    final got = await askName<void>(context, title: 'New role', action: 'Create', maxLength: 64);
+    final got = await askName<void>(
+      context,
+      title: context.l10n.roleNew,
+      action: context.l10n.commonCreate,
+      maxLength: 64,
+    );
     if (got == null || !mounted) return;
     final repository = context.repository;
     try {
       final role = await repository.createRole(widget.spaceId, got.$1);
       if (mounted) await _edit(role);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t create the role');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.roleCreateFailed);
     }
   }
 
@@ -2438,8 +2492,11 @@ class _RolesPageState extends State<RolesPage> {
   bool _below(int position) => managesRoleAt(context.repository, widget.spaceId, position);
 
   // A screen reader's move of a role the user may not move.
-  void _cantMove(SpaceRole r) =>
-      SemanticsService.sendAnnouncement(View.of(context), 'You can’t move ${r.name}', Directionality.of(context));
+  void _cantMove(SpaceRole r) => SemanticsService.sendAnnouncement(
+    View.of(context),
+    context.l10n.spaceCantMove(r.name),
+    Directionality.of(context),
+  );
 
   /// Moves [moved] to [to] among the others above @everyone (0 at the top):
   /// to the position of the role it lands above, going up, or of the one it
@@ -2450,7 +2507,7 @@ class _RolesPageState extends State<RolesPage> {
     final up = to < ranked.indexOf(moved);
     final position = up ? others[to].position : others[to - 1].position;
     if (!_below(position)) {
-      adminToast(context, 'Roles can only go below your highest role');
+      adminToast(context, context.l10n.roleOnlyBelowYours);
       return;
     }
     HapticFeedback.selectionClick();
@@ -2462,7 +2519,7 @@ class _RolesPageState extends State<RolesPage> {
     setState(() => _sorting = true);
     await adminTry(
       context,
-      'Couldn’t move ${moved.name}',
+      context.l10n.spaceMoveFailed(moved.name),
       () => context.repository.moveRole(widget.spaceId, moved.id, position),
     );
     if (mounted) setState(() => _sorting = false);
@@ -2478,7 +2535,7 @@ class _RolesPageState extends State<RolesPage> {
     for (final role in order) {
       final ok = await adminTry(
         context,
-        'Couldn’t move ${role.name}',
+        context.l10n.spaceMoveFailed(role.name),
         () => repository.moveRole(widget.spaceId, role.id, 1),
       );
       if (!ok || !mounted) break;
@@ -2490,9 +2547,9 @@ class _RolesPageState extends State<RolesPage> {
   Future<void> _adminsFirst() async {
     final sure = await confirmDestructive(
       context,
-      title: 'Put admin roles first?',
-      body: 'Roles with Administrator go to the top, then those that manage part of the Space. The rest keep their order below them. Everyone sees the new order.',
-      action: 'Reorder',
+      title: context.l10n.roleAdminsFirstTitle,
+      body: context.l10n.roleAdminsFirstBody,
+      action: context.l10n.roleReorder,
       destructive: false,
     );
     if (!sure || !mounted) return;
@@ -2531,16 +2588,16 @@ class _RolesPageState extends State<RolesPage> {
     Widget row(SpaceRole r, {int? index}) {
       final moves = index != null && _manages(r);
       final members = r.everyone
-          ? 'Everyone in the Space'
-          : '${r.memberCount} ${r.memberCount == 1 ? 'member' : 'members'}';
+          ? context.l10n.roleEveryoneInSpace
+          : context.l10n.peopleMemberCountShort(r.memberCount);
       final body = Semantics(
         button: true,
         label: [
           r.name,
-          if (r.hoisted) 'shown separately',
+          if (r.hoisted) context.l10n.roleShownSeparately,
           members,
           rolePowers(r),
-          if (moves && ranked.length > 1) 'Double tap to edit, or use actions to move it',
+          if (moves && ranked.length > 1) context.l10n.roleDoubleTapOrMove,
         ].join(', '),
         excludeSemantics: true,
         onTap: () => _edit(r),
@@ -2599,15 +2656,15 @@ class _RolesPageState extends State<RolesPage> {
     );
 
     return AdminPage(
-      title: 'Roles',
+      title: context.l10n.spaceRoles,
       actions: [
         if (unsorted)
           IconAction(
             icon: FLucideIcons.arrowUpWideNarrow,
-            label: 'Admins first',
+            label: context.l10n.roleAdminsFirst,
             onPressed: _sorting ? null : _adminsFirst,
           ),
-        IconAction(icon: FLucideIcons.plus, label: 'New role', onPressed: _create),
+        IconAction(icon: FLucideIcons.plus, label: context.l10n.roleNew, onPressed: _create),
       ],
       children: [
         if (ranked.isNotEmpty) ...[
@@ -2641,7 +2698,7 @@ class _RolesPageState extends State<RolesPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
-              _sorting ? 'Reordering…' : 'Higher roles outrank those below them. Drag a role by its edge to move it.',
+              _sorting ? context.l10n.roleReordering : context.l10n.roleOrderHint,
               style: DuvetType.caption.copyWith(color: colors.mutedForeground),
             ),
           ),
@@ -2688,7 +2745,7 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
     final repository = context.repository;
     final fields = _fieldsDirty;
     setState(() => _saving = true);
-    final ok = await adminTry(context, 'Couldn’t save ${r.name}', () async {
+    final ok = await adminTry(context, context.l10n.roleSaveFailed(r.name), () async {
       if (fields) {
         await repository.updateRole(
           widget.spaceId,
@@ -2712,7 +2769,7 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
   Future<void> _pickColor() async {
     final picked = await showGlassSheet<RoleColors>(
       context,
-      label: 'Name color',
+      label: context.l10n.roleNameColor,
       initialSize: 0.7,
       builder: (context, scroll) => _RoleColorSheet(
         name: _name.text.trim().isEmpty ? widget.role.name : _name.text.trim(),
@@ -2734,7 +2791,7 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
     if (!mounted) return;
     await showGlassSheet<void>(
       context,
-      label: 'Who has ${widget.role.name}',
+      label: context.l10n.roleWhoHas(widget.role.name),
       initialSize: 0.75,
       builder: (context, scroll) => StatefulBuilder(
         builder: (context, setSheet) {
@@ -2742,7 +2799,7 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
           return ListView(
             controller: scroll,
             children: [
-              SheetTitle(title: 'Who has ${widget.role.name}'),
+              SheetTitle(title: context.l10n.roleWhoHas(widget.role.name)),
               for (final m in members)
                 PersonRow(
                   member: m,
@@ -2787,15 +2844,15 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
   Future<void> _delete() async {
     final sure = await confirmDestructive(
       context,
-      title: 'Delete ${widget.role.name}?',
-      body: 'Everyone who has it loses it. This can’t be undone.',
-      action: 'Delete role',
+      title: context.l10n.spaceDeleteNamed(widget.role.name),
+      body: context.l10n.roleDeleteBody,
+      action: context.l10n.roleDelete,
     );
     if (!sure || !mounted) return;
     final navigator = Navigator.of(context);
     if (await adminTry(
       context,
-      'Couldn’t delete the role',
+      context.l10n.roleDeleteFailed,
       () => context.repository.deleteRole(widget.spaceId, widget.role.id),
     )) {
       navigator.pop();
@@ -2817,13 +2874,13 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
             child: r.everyone
                 ? Text(r.name, style: DuvetType.title.copyWith(color: colors.foreground))
                 // The API takes 64 and fails past it.
-                : DuvetTextField(label: 'Role name', controller: _name, maxLength: 64),
+                : DuvetTextField(label: context.l10n.spaceRoleName, controller: _name, maxLength: 64),
           ),
           const SizedBox(width: 12),
           Semantics(
             container: true,
             button: true,
-            label: 'Name color: ${describeRoleColors(_colors)}',
+            label: context.l10n.roleNameColorLabel(describeRoleColors(_colors)),
             excludeSemantics: true,
             onTap: _pickColor,
             child: GestureDetector(
@@ -2855,8 +2912,8 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
           children: [
             GlassRow(
               icon: FLucideIcons.users,
-              label: '${holders.length} ${holders.length == 1 ? 'member' : 'members'}',
-              detail: 'Manage',
+              label: context.l10n.peopleMemberCountShort(holders.length),
+              detail: context.l10n.roleManage,
               onPressed: _members,
             ),
           ],
@@ -2875,9 +2932,12 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Show members separately', style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
                           Text(
-                            'In the member list, those online show under this role’s name',
+                            context.l10n.roleShowSeparately,
+                            style: DuvetType.rowTitle.copyWith(color: colors.foreground),
+                          ),
+                          Text(
+                            context.l10n.roleShowSeparatelyDetail,
                             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                           ),
                         ],
@@ -2885,7 +2945,7 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
                     ),
                     const SizedBox(width: 12),
                     DuvetSwitch(
-                      label: 'Show members separately',
+                      label: context.l10n.roleShowSeparately,
                       value: _hoisted,
                       onChanged: (on) => setState(() => _hoisted = on),
                     ),
@@ -2930,7 +2990,12 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
       ],
       if (!r.everyone && !widget.readOnly) ...[
         const SizedBox(height: 24),
-        DuvetButton(label: 'Delete role', variant: ButtonVariant.destructive, expand: true, onPressed: _delete),
+        DuvetButton(
+          label: context.l10n.roleDelete,
+          variant: ButtonVariant.destructive,
+          expand: true,
+          onPressed: _delete,
+        ),
       ],
     ];
     if (!widget.readOnly) {
@@ -2938,8 +3003,8 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
       return UnsavedChanges(
         dirty: dirty,
         child: AdminPage(
-          title: 'Edit role',
-          actions: [TextAction(label: 'Save', onPressed: _saving || !dirty ? null : _save)],
+          title: context.l10n.roleEdit,
+          actions: [TextAction(label: context.l10n.commonSave, onPressed: _saving || !dirty ? null : _save)],
           children: children,
         ),
       );
@@ -2949,10 +3014,7 @@ class _RoleEditorPageState extends State<RoleEditorPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: Text(
-            'It’s at or above your highest role, so only those above it change it.',
-            style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-          ),
+          child: Text(context.l10n.roleAboveYours, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
         ),
         IgnorePointer(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
@@ -2991,24 +3053,28 @@ class _InvitesAdminPageState extends State<InvitesAdminPage> {
 
   /// As the desktop: "Expires 11/15/2026, 3:04 PM", or "Never expires".
   String _until(DateTime? t) {
-    if (t == null) return 'Never expires';
+    if (t == null) return context.l10n.spaceInviteNeverExpires;
     final l = MaterialLocalizations.of(context);
     final time = l.formatTimeOfDay(
       TimeOfDay.fromDateTime(t),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    return 'Expires ${l.formatCompactDate(t)}, $time';
+    return context.l10n.spaceInviteExpires(l.formatCompactDate(t), time);
   }
 
   Future<void> _revoke(SpaceInvite i) async {
     final sure = await confirmDestructive(
       context,
-      title: 'Revoke ${i.code}?',
-      body: 'The link stops working. People who joined with it stay.',
-      action: 'Revoke link',
+      title: context.l10n.spaceInviteRevokeTitle(i.code),
+      body: context.l10n.spaceInviteRevokeBody,
+      action: context.l10n.spaceInviteRevokeLink,
     );
     if (!sure || !mounted) return;
-    await adminTry(context, 'Couldn’t revoke the link', () => context.repository.revokeInvite(widget.spaceId, i.id));
+    await adminTry(
+      context,
+      context.l10n.spaceInviteRevokeFailed,
+      () => context.repository.revokeInvite(widget.spaceId, i.id),
+    );
     if (mounted) _reload();
   }
 
@@ -3027,21 +3093,21 @@ class _InvitesAdminPageState extends State<InvitesAdminPage> {
     builder: (context, snapshot) {
       final invites = snapshot.data;
       return AdminPage(
-        title: 'Invites',
-        actions: [IconAction(icon: FLucideIcons.plus, label: 'New invite', onPressed: _new)],
+        title: context.l10n.spaceSectionInvites,
+        actions: [IconAction(icon: FLucideIcons.plus, label: context.l10n.spaceInviteNew, onPressed: _new)],
         children: [
           if (snapshot.hasError)
-            const ListNote('Couldn’t load the invites')
+            ListNote(context.l10n.spaceInvitesLoadFailed)
           else if (invites == null)
-            LoadingSkeleton(label: 'Loading invites', children: placeholderRows())
+            LoadingSkeleton(label: context.l10n.spaceInvitesLoading, children: placeholderRows())
           else if (invites.isEmpty)
-            const ListNote('No invite links')
+            ListNote(context.l10n.spaceInvitesNone)
           else
             for (final i in invites)
               ListRow(
                 title: i.code,
                 snippet: '#${i.roomName} · ${i.createdBy} · ${_until(i.expiresAt)}',
-                detail: 'Double tap to revoke',
+                detail: context.l10n.spaceInviteDoubleTapRevoke,
                 onTap: () => _revoke(i),
               ),
         ],
@@ -3112,10 +3178,14 @@ class _BansAdminPageState extends State<BansAdminPage> {
     if (!await _askUnban(context, b, _date(b.at)) || !mounted) return;
     final id = b.user.userId;
     setState(() => _lifting.add(id));
-    final lifted = await adminTry(context, 'Couldn’t unban $name', () => context.repository.unban(widget.spaceId, id));
+    final lifted = await adminTry(
+      context,
+      context.l10n.spaceUnbanFailed(name),
+      () => context.repository.unban(widget.spaceId, id),
+    );
     if (!mounted) return;
     if (lifted) {
-      adminToast(context, '$name can join again');
+      adminToast(context, context.l10n.spaceUnbanned(name));
       _reload();
     } else {
       setState(() => _lifting.remove(id));
@@ -3139,16 +3209,16 @@ class _BansAdminPageState extends State<BansAdminPage> {
           if (!_lifting.contains(b.user.userId) && matches(b)) b,
       ];
       return AdminPage(
-        title: 'Bans',
+        title: context.l10n.spaceSectionBans,
         children: [
-          SearchField(controller: _search, hint: 'Search by name, ID or reason'),
+          SearchField(controller: _search, hint: context.l10n.spaceBansSearch),
           const SizedBox(height: 8),
           if (snapshot.hasError)
-            const ListNote('Couldn’t load the bans')
+            ListNote(context.l10n.spaceBansLoadFailed)
           else if (all == null)
-            LoadingSkeleton(label: 'Loading bans', children: placeholderRows(avatar: 40))
+            LoadingSkeleton(label: context.l10n.spaceBansLoading, children: placeholderRows(avatar: 40))
           else if (shown.isEmpty)
-            ListNote(q.isEmpty ? 'No one is banned' : 'No one matches')
+            ListNote(q.isEmpty ? context.l10n.spaceBansNone : context.l10n.spaceMembersNoMatch)
           else
             for (final b in shown)
               ListRow(
@@ -3158,10 +3228,10 @@ class _BansAdminPageState extends State<BansAdminPage> {
                 title: b.user.displayName,
                 snippet: [
                   if (b.user.username.isNotEmpty) '@${b.user.username}',
-                  b.reason ?? 'No reason given',
+                  b.reason ?? context.l10n.spaceBansNoReasonGiven,
                 ].join(' · '),
                 trailing: MaterialLocalizations.of(context).formatCompactDate(b.at),
-                detail: 'Double tap to unban',
+                detail: context.l10n.spaceBansDoubleTapUnban,
                 onTap: () => _open(b),
               ),
         ],
@@ -3174,7 +3244,7 @@ class _BansAdminPageState extends State<BansAdminPage> {
 Future<bool> _askUnban(BuildContext context, SpaceBan b, String date) async =>
     await showGlassDialogSheet<bool>(
       context,
-      label: '${b.user.displayName}’s ban',
+      label: context.l10n.spaceBanOf(b.user.displayName),
       builder: (context) {
         final colors = context.theme.colors;
         final m = b.user;
@@ -3196,7 +3266,11 @@ Future<bool> _askUnban(BuildContext context, SpaceBan b, String date) async =>
                       children: [
                         Text(m.displayName, style: DuvetType.title.copyWith(color: colors.foreground)),
                         Text(
-                          [if (m.username.isNotEmpty) '@${m.username}', 'banned by ${b.bannedBy}', date].join(' · '),
+                          [
+                            if (m.username.isNotEmpty) '@${m.username}',
+                            context.l10n.spaceBannedBy(b.bannedBy),
+                            date,
+                          ].join(' · '),
                           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                         ),
                       ],
@@ -3212,7 +3286,7 @@ Future<bool> _askUnban(BuildContext context, SpaceBan b, String date) async =>
                   borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
                 ),
                 child: Text(
-                  b.reason ?? 'No reason given',
+                  b.reason ?? context.l10n.spaceBansNoReasonGiven,
                   style: DuvetType.body.copyWith(
                     color: b.reason == null ? colors.mutedForeground : colors.foreground,
                     fontStyle: b.reason == null ? FontStyle.italic : null,
@@ -3220,20 +3294,21 @@ Future<bool> _askUnban(BuildContext context, SpaceBan b, String date) async =>
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
-                'Unbanned, they can join again with an invite.',
-                style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
-              ),
+              Text(context.l10n.spaceUnbanBody, style: DuvetType.snippet.copyWith(color: colors.mutedForeground)),
               const SizedBox(height: 24),
               DuvetButton(
-                label: 'Unban',
+                label: context.l10n.spaceBansUnban,
                 icon: FLucideIcons.userCheck,
                 variant: ButtonVariant.primary,
                 expand: true,
                 onPressed: () => Navigator.of(context).pop(true),
               ),
               const SizedBox(height: 12),
-              DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+              DuvetButton(
+                label: context.l10n.commonCancel,
+                expand: true,
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
             ],
           ),
         );
@@ -3332,16 +3407,16 @@ class _MembersAdminPageState extends State<MembersAdminPage> {
                 m,
           ]..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
           return AdminPage(
-            title: 'Members',
+            title: context.l10n.peopleMembersTitle,
             children: [
-              SearchField(controller: _search, hint: 'Search by name or ID'),
+              SearchField(controller: _search, hint: context.l10n.spaceMembersSearchPlaceholder),
               const SizedBox(height: 8),
               if (snapshot.hasError)
-                const ListNote('Couldn’t load the members')
+                ListNote(context.l10n.spaceMembersLoadFailed)
               else if (all == null)
-                LoadingSkeleton(label: 'Loading members', children: placeholderRows(avatar: 40))
+                LoadingSkeleton(label: context.l10n.peopleMembersLoading, children: placeholderRows(avatar: 40))
               else if (shown.isEmpty)
-                ListNote(q.isEmpty ? 'No members' : 'No one matches')
+                ListNote(q.isEmpty ? context.l10n.spaceNoMembers : context.l10n.spaceMembersNoMatch)
               else
                 for (final m in shown)
                   ListRow(
@@ -3355,7 +3430,7 @@ class _MembersAdminPageState extends State<MembersAdminPage> {
                       if (m.userId == ownerId) 'owner',
                       if (m.isBot) 'bot',
                       switch (repository.rolesOf(widget.spaceId, m.userId)) {
-                        [] => 'No roles',
+                        [] => context.l10n.spaceMembersRoleNone,
                         final roles => roles.map((r) => r.name).join(', '),
                       },
                     ].join(' · '),
@@ -3388,7 +3463,7 @@ class MemberRoleSwitches extends StatelessWidget {
     final roles = repository.roles(spaceId).where((r) => !r.everyone).toList();
     return AdminPanel(
       children: [
-        if (roles.isEmpty) const ListNote('This Space has no roles yet'),
+        if (roles.isEmpty) ListNote(context.l10n.spaceMemberNoRoles),
         for (final r in roles)
           Builder(
             builder: (context) {
@@ -3396,7 +3471,7 @@ class MemberRoleSwitches extends StatelessWidget {
               final change = managesRoleAt(repository, spaceId, r.position)
                   ? (bool on) => adminTry(
                       context,
-                      'Couldn’t change ${m.displayName}’s roles',
+                      context.l10n.peopleRolesChangeFailed(m.displayName),
                       () => repository.setRole(spaceId, r.id, m.userId, has: on),
                     )
                   : null;
@@ -3442,10 +3517,10 @@ class MemberAdminPage extends StatelessWidget {
       valueListenable: repository.spaces,
       builder: (context, spaces, _) {
         final profile = repository.spaceProfile(spaceId);
-        final spaceName = spaces.where((s) => s.id == spaceId).firstOrNull?.name ?? 'this Space';
+        final spaceName = spaces.where((s) => s.id == spaceId).firstOrNull?.name ?? context.l10n.chatThisSpace;
         return AdminPage(
           title: m.displayName,
-          backLabel: 'Back to Members',
+          backLabel: context.l10n.spaceBackToMembers,
           children: [
             Row(
               children: [
@@ -3468,25 +3543,25 @@ class MemberAdminPage extends StatelessWidget {
                 ),
               ],
             ),
-            const Overline('User ID'),
+            Overline(context.l10n.peopleFriendsUserId),
             AdminPanel(
               children: [
                 ListRow(
                   title: m.userId,
-                  detail: 'Double tap to copy',
+                  detail: context.l10n.commonDoubleTapCopy,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: m.userId));
-                    adminToast(context, 'ID copied');
+                    adminToast(context, context.l10n.peopleIdCopied);
                   },
                 ),
               ],
             ),
-            const Overline('Roles'),
+            Overline(context.l10n.spaceRoles),
             MemberRoleSwitches(spaceId: spaceId, member: m),
             if (m.isBot && (profile?.can(Perm.manageBots) ?? false)) ...[
               const SizedBox(height: 32),
               DuvetButton(
-                label: 'Remove from Space',
+                label: context.l10n.peopleRemoveFromSpace,
                 icon: FLucideIcons.userMinus,
                 variant: ButtonVariant.destructive,
                 expand: true,
@@ -3572,7 +3647,7 @@ class _AssetsPageState extends State<AssetsPage> {
     if (!mounted) return;
     // The cropper would close on it without a word.
     if (gif != null && !gif.readable) {
-      adminToast(context, 'Couldn’t read this GIF');
+      adminToast(context, context.l10n.spaceGifReadFailed);
       return;
     }
     final CropRect? crop;
@@ -3586,22 +3661,24 @@ class _AssetsPageState extends State<AssetsPage> {
             path: path,
             aspect: 1,
             round: false,
-            note: gif?.animated ?? false
-                ? 'This GIF is over ${cap.bytes ~/ 1024} KiB or ${cap.side} px, so it goes up cropped and resized'
-                : null,
+            note: gif?.animated ?? false ? context.l10n.spaceGifCropped(cap.bytes ~/ 1024, cap.side) : null,
           ),
         ),
       );
       if (crop == null || !mounted) return;
     }
-    final got = await askName<void>(context, title: 'Name the $_noun', action: 'Add');
+    final got = await askName<void>(
+      context,
+      title: context.l10n.spaceAssetNameTitle(_noun),
+      action: context.l10n.commonAdd,
+    );
     if (got == null || !mounted) return;
     final repository = context.repository;
     void progress(double p) {
       if (mounted) _upload.value = p;
     }
 
-    await adminTry(context, 'Couldn’t add the $_noun', () async {
+    await adminTry(context, context.l10n.spaceAssetAddFailed(_noun), () async {
       if (crop == null) return repository.addAsset(widget.spaceId, kind, got.$1, path, onProgress: progress);
       final square = await saveSquareImage(path, crop, kind == AssetKind.emoji ? emojiSide : stickerSide);
       try {
@@ -3625,10 +3702,14 @@ class _AssetsPageState extends State<AssetsPage> {
         controller: scroll,
         children: [
           SheetTitle(title: _kind == AssetKind.emoji ? ':${a.name}:' : a.name),
-          GlassRow(icon: FLucideIcons.pencil, label: 'Rename', onPressed: () => Navigator.of(context).pop('rename')),
+          GlassRow(
+            icon: FLucideIcons.pencil,
+            label: context.l10n.commonRename,
+            onPressed: () => Navigator.of(context).pop('rename'),
+          ),
           GlassRow(
             icon: FLucideIcons.trash2,
-            label: 'Delete',
+            label: context.l10n.commonDelete,
             destructive: true,
             onPressed: () => Navigator.of(context).pop('delete'),
           ),
@@ -3639,22 +3720,26 @@ class _AssetsPageState extends State<AssetsPage> {
     final repository = context.repository;
     switch (picked) {
       case 'rename':
-        final got = await askName<void>(context, title: 'Rename ${a.name}', initial: a.name);
+        final got = await askName<void>(context, title: context.l10n.commonRenameNamed(a.name), initial: a.name);
         if (got == null || !mounted) return;
         await adminTry(
           context,
-          'Couldn’t rename it',
+          context.l10n.commonRenameItFailed,
           () => repository.renameAsset(widget.spaceId, _kind, a.id, got.$1),
         );
       case 'delete':
         final sure = await confirmDestructive(
           context,
-          title: 'Delete ${a.name}?',
-          body: 'Messages that used it show its name instead.',
-          action: 'Delete $_noun',
+          title: context.l10n.spaceDeleteNamed(a.name),
+          body: context.l10n.spaceAssetDeleteBody,
+          action: context.l10n.spaceAssetDelete(_noun),
         );
         if (!sure || !mounted) return;
-        await adminTry(context, 'Couldn’t delete it', () => repository.deleteAsset(widget.spaceId, _kind, a.id));
+        await adminTry(
+          context,
+          context.l10n.commonDeleteItFailed,
+          () => repository.deleteAsset(widget.spaceId, _kind, a.id),
+        );
     }
     if (mounted) _reload();
   }
@@ -3669,15 +3754,17 @@ class _AssetsPageState extends State<AssetsPage> {
       builder: (context, snapshot) {
         final list = snapshot.data;
         return AdminPage(
-          title: 'Emojis and stickers',
-          actions: [if (may) IconAction(icon: FLucideIcons.plus, label: 'Add $_noun', onPressed: _add)],
+          title: context.l10n.spaceEmojisAndStickers,
+          actions: [
+            if (may) IconAction(icon: FLucideIcons.plus, label: context.l10n.spaceAssetAdd(_noun), onPressed: _add),
+          ],
           children: [
             Wrap(
               spacing: 8,
               children: [
                 for (final k in AssetKind.values)
                   DuvetChip(
-                    label: k == AssetKind.emoji ? 'Emojis' : 'Stickers',
+                    label: k == AssetKind.emoji ? context.l10n.spaceSectionEmojis : context.l10n.chatPickerStickers,
                     selected: _kind == k,
                     onTap: () {
                       _kind = k;
@@ -3691,16 +3778,16 @@ class _AssetsPageState extends State<AssetsPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
                 child: Text(
-                  'Anyone here may use them. Those who manage ${_noun}s add and change them.',
+                  context.l10n.spaceAssetsNote(_noun),
                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                 ),
               ),
             const SizedBox(height: 16),
             if (snapshot.hasError)
-              const ListNote('Couldn’t load them')
+              ListNote(context.l10n.spaceAssetsLoadFailed)
             else if (list == null)
               LoadingSkeleton(
-                label: 'Loading ${_noun}s',
+                label: context.l10n.spaceAssetsLoading(_noun),
                 children: [
                   Wrap(
                     spacing: 12,
@@ -3722,7 +3809,7 @@ class _AssetsPageState extends State<AssetsPage> {
                 ],
               )
             else if (list.isEmpty)
-              ListNote('No ${_noun}s yet')
+              ListNote(context.l10n.spaceAssetsNone(_noun))
             else
               Wrap(
                 spacing: 12,
@@ -3733,7 +3820,7 @@ class _AssetsPageState extends State<AssetsPage> {
                       container: true,
                       button: may,
                       label: _kind == AssetKind.emoji ? ':${a.name}:' : a.name,
-                      hint: may ? 'Double tap for options' : null,
+                      hint: may ? context.l10n.peopleDoubleTapOptions : null,
                       excludeSemantics: true,
                       onTap: may ? () => _options(a) : null,
                       child: GestureDetector(
@@ -3800,15 +3887,11 @@ class _WebhooksPageState extends State<WebhooksPage> {
 
   Future<void> _showOnce(String name, String url) => showSecretOnce(
     context,
-    title: '$name’s URL',
-    body: 'Copy it now: it won’t be shown again. Anyone with it can post as $name.',
+    title: context.l10n.webhookUrlOf(name),
+    body: context.l10n.webhookUrlBody(name),
     secret: url,
-    copyLabel: 'Copy URL',
-    also: (
-      label: 'Copy GitHub URL',
-      secret: '$url/github',
-      note: 'Paste it as a GitHub repository’s webhook: its pushes, issues and pull requests post here.',
-    ),
+    copyLabel: context.l10n.roomWebhookCopyUrl,
+    also: (label: context.l10n.roomWebhookCopyGithubUrl, secret: '$url/github', note: context.l10n.webhookGithubNote),
   );
 
   Future<void> _new() async {
@@ -3817,8 +3900,8 @@ class _WebhooksPageState extends State<WebhooksPage> {
     if (rooms.isEmpty) return;
     final got = await askName<String>(
       context,
-      title: 'New webhook',
-      action: 'Create',
+      title: context.l10n.webhookNew,
+      action: context.l10n.commonCreate,
       maxLength: 64,
       choices: {for (final r in rooms) r.id: '#${r.name}'},
       choice: rooms.first.id,
@@ -3828,7 +3911,7 @@ class _WebhooksPageState extends State<WebhooksPage> {
       final url = await repository.createWebhook(widget.spaceId, got.$2 ?? rooms.first.id, got.$1);
       if (mounted) await _showOnce(got.$1, url);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t create the webhook');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.webhookCreateFailed);
     }
     if (mounted) _reload();
   }
@@ -3837,11 +3920,12 @@ class _WebhooksPageState extends State<WebhooksPage> {
   Future<void> _avatar(SpaceWebhook w) async {
     final path = await pickSpaceIcon();
     if (path == null || !mounted) return;
-    final crop = await Navigator.of(context)
-        .push<CropRect>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => CropPage(path: path, aspect: 1)));
+    final crop = await Navigator.of(
+      context,
+    ).push<CropRect>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => CropPage(path: path, aspect: 1)));
     if (crop == null || !mounted) return;
     final repository = context.repository;
-    await adminTry(context, 'Couldn’t change its picture', () async {
+    await adminTry(context, context.l10n.devChangePictureFailed, () async {
       final square = await saveSquareImage(path, crop, 256);
       try {
         await repository.updateWebhook(widget.spaceId, w, avatarPath: square);
@@ -3860,28 +3944,32 @@ class _WebhooksPageState extends State<WebhooksPage> {
         controller: scroll,
         children: [
           SheetTitle(title: w.name, caption: '#${w.roomName}'),
-          GlassRow(icon: FLucideIcons.pencil, label: 'Rename', onPressed: () => Navigator.of(context).pop('rename')),
+          GlassRow(
+            icon: FLucideIcons.pencil,
+            label: context.l10n.commonRename,
+            onPressed: () => Navigator.of(context).pop('rename'),
+          ),
           GlassRow(
             icon: FLucideIcons.image,
-            label: w.avatarUrl == null ? 'Add a picture' : 'Change picture',
-            detail: 'Its past messages keep theirs',
+            label: w.avatarUrl == null ? context.l10n.webhookAddPicture : context.l10n.webhookChangePicture,
+            detail: context.l10n.webhookPictureNote,
             onPressed: () => Navigator.of(context).pop('avatar'),
           ),
           if (w.avatarUrl != null)
             GlassRow(
               icon: FLucideIcons.imageOff,
-              label: 'Remove picture',
+              label: context.l10n.devRemovePicture,
               onPressed: () => Navigator.of(context).pop('noavatar'),
             ),
           GlassRow(
             icon: FLucideIcons.refreshCw,
-            label: 'New URL',
-            detail: 'The old one stops working',
+            label: context.l10n.webhookNewUrl,
+            detail: context.l10n.devResetTokenDetail,
             onPressed: () => Navigator.of(context).pop('reset'),
           ),
           GlassRow(
             icon: FLucideIcons.trash2,
-            label: 'Delete',
+            label: context.l10n.commonDelete,
             destructive: true,
             onPressed: () => Navigator.of(context).pop('delete'),
           ),
@@ -3893,11 +3981,16 @@ class _WebhooksPageState extends State<WebhooksPage> {
     switch (picked) {
       case 'rename':
         // The API takes 64 and fails past it.
-        final got = await askName<void>(context, title: 'Rename ${w.name}', initial: w.name, maxLength: 64);
+        final got = await askName<void>(
+          context,
+          title: context.l10n.commonRenameNamed(w.name),
+          initial: w.name,
+          maxLength: 64,
+        );
         if (got == null || got.$1.trim().isEmpty || !mounted) return;
         await adminTry(
           context,
-          'Couldn’t rename it',
+          context.l10n.commonRenameItFailed,
           () => repository.updateWebhook(widget.spaceId, w, name: got.$1.trim()),
         );
       case 'avatar':
@@ -3905,7 +3998,7 @@ class _WebhooksPageState extends State<WebhooksPage> {
       case 'noavatar':
         await adminTry(
           context,
-          'Couldn’t remove its picture',
+          context.l10n.devRemovePictureFailed,
           () => repository.updateWebhook(widget.spaceId, w, removeAvatar: true),
         );
       case 'reset':
@@ -3913,17 +4006,17 @@ class _WebhooksPageState extends State<WebhooksPage> {
           final url = await repository.resetWebhook(widget.spaceId, w);
           if (mounted) await _showOnce(w.name, url);
         } catch (e) {
-          if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t make a new URL');
+          if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.webhookNewUrlFailed);
         }
       case 'delete':
         final sure = await confirmDestructive(
           context,
-          title: 'Delete ${w.name}?',
-          body: 'Apps using it can’t post any more. Its messages stay.',
-          action: 'Delete webhook',
+          title: context.l10n.spaceDeleteNamed(w.name),
+          body: context.l10n.webhookDeleteBody,
+          action: context.l10n.webhookDelete,
         );
         if (!sure || !mounted) return;
-        await adminTry(context, 'Couldn’t delete it', () => repository.deleteWebhook(widget.spaceId, w));
+        await adminTry(context, context.l10n.commonDeleteItFailed, () => repository.deleteWebhook(widget.spaceId, w));
     }
     if (mounted) _reload();
   }
@@ -3934,15 +4027,15 @@ class _WebhooksPageState extends State<WebhooksPage> {
     builder: (context, snapshot) {
       final list = snapshot.data;
       return AdminPage(
-        title: 'Webhooks',
-        actions: [IconAction(icon: FLucideIcons.plus, label: 'New webhook', onPressed: _new)],
+        title: context.l10n.roomSectionWebhooks,
+        actions: [IconAction(icon: FLucideIcons.plus, label: context.l10n.webhookNew, onPressed: _new)],
         children: [
           if (snapshot.hasError)
-            const ListNote('Couldn’t load the webhooks')
+            ListNote(context.l10n.webhooksLoadFailed)
           else if (list == null)
-            LoadingSkeleton(label: 'Loading webhooks', children: placeholderRows(avatar: 48))
+            LoadingSkeleton(label: context.l10n.webhooksLoading, children: placeholderRows(avatar: 48))
           else if (list.isEmpty)
-            const ListNote('No webhooks. Make one to let another app post in a room.')
+            ListNote(context.l10n.webhooksNone)
           else
             for (final w in list)
               ListRow(
@@ -3950,8 +4043,8 @@ class _WebhooksPageState extends State<WebhooksPage> {
                   child: UserAvatar(name: w.name, url: w.avatarUrl, size: 48),
                 ),
                 title: w.name,
-                snippet: 'Posts in #${w.roomName}',
-                detail: 'Double tap for options',
+                snippet: context.l10n.webhookPostsIn(w.roomName),
+                detail: context.l10n.peopleDoubleTapOptions,
                 onTap: () => _options(w),
               ),
         ],
@@ -4002,21 +4095,21 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
       anchor,
       label: b.name,
       items: [
-        const GlassMenuItem(icon: FLucideIcons.pencil, label: 'Edit', value: 'edit'),
+        GlassMenuItem(icon: FLucideIcons.pencil, label: context.l10n.commonEdit, value: 'edit'),
         b.active
-            ? const GlassMenuItem(
+            ? GlassMenuItem(
                 icon: FLucideIcons.pause,
-                label: 'Deactivate',
+                label: context.l10n.settingsBucketDeactivate,
                 value: 'off',
-                hint: 'Uploads go back to Duvet’s storage',
+                hint: context.l10n.bucketDeactivateHint,
               )
-            : const GlassMenuItem(
+            : GlassMenuItem(
                 icon: FLucideIcons.play,
-                label: 'Activate',
+                label: context.l10n.settingsBucketActivate,
                 value: 'on',
-                hint: 'The Space’s uploads go to it',
+                hint: context.l10n.bucketActivateHint,
               ),
-        const GlassMenuItem(icon: FLucideIcons.trash2, label: 'Delete', value: 'delete', destructive: true),
+        GlassMenuItem(icon: FLucideIcons.trash2, label: context.l10n.commonDelete, value: 'delete', destructive: true),
       ],
     );
     if (picked == null || !mounted) return;
@@ -4025,17 +4118,21 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
     if (picked == 'delete') {
       final sure = await confirmDestructive(
         context,
-        title: 'Delete ${b.name}?',
-        body: 'Duvet forgets its keys. The bucket and what’s in it stay with its owner.',
-        action: 'Delete bucket',
+        title: context.l10n.spaceDeleteNamed(b.name),
+        body: context.l10n.bucketDeleteBody,
+        action: context.l10n.bucketDelete,
       );
       if (!sure || !mounted) return;
       // Refused while it holds files: the repository says how many.
-      await adminTry(context, 'Couldn’t delete the bucket', () => repository.deleteSpaceBucket(widget.spaceId, b.id));
+      await adminTry(
+        context,
+        context.l10n.bucketDeleteFailed,
+        () => repository.deleteSpaceBucket(widget.spaceId, b.id),
+      );
     } else {
       await adminTry(
         context,
-        'Couldn’t change the bucket',
+        context.l10n.bucketChangeFailed,
         () => repository.setSpaceBucketActive(widget.spaceId, b.id, picked == 'on'),
       );
     }
@@ -4043,9 +4140,17 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
   }
 
   Future<void> _deleteFile(MyFile f) async {
-    final sure = await confirmFileDelete(context, 'Delete ${f.name}?', body: 'This can’t be undone.');
+    final sure = await confirmFileDelete(
+      context,
+      context.l10n.spaceDeleteNamed(f.name),
+      body: context.l10n.commonCantBeUndone,
+    );
     if (!sure || !mounted) return;
-    await adminTry(context, 'Couldn’t delete the file', () => context.repository.deleteSpaceFile(widget.spaceId, f.id));
+    await adminTry(
+      context,
+      context.l10n.storageFileDeleteFailed,
+      () => context.repository.deleteSpaceFile(widget.spaceId, f.id),
+    );
     if (mounted) _reload();
   }
 
@@ -4053,14 +4158,16 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
     // The API deletes every file, those posted in messages too: the confirm says so.
     final sure = await confirmFileDelete(
       context,
-      'Delete all files?',
-      body:
-          'Delete all $n ${n == 1 ? 'file' : 'files'} in this Space, including ones posted in messages? '
-          'This can’t be undone.',
-      action: 'Delete all files',
+      context.l10n.storageDeleteAllTitle,
+      body: context.l10n.storageDeleteAllBody(n),
+      action: context.l10n.storageDeleteAll,
     );
     if (!sure || !mounted) return;
-    await adminTry(context, 'Couldn’t delete the files', () => context.repository.deleteAllSpaceFiles(widget.spaceId));
+    await adminTry(
+      context,
+      context.l10n.storageFilesDeleteFailed,
+      () => context.repository.deleteAllSpaceFiles(widget.spaceId),
+    );
     if (mounted) _reload();
   }
 
@@ -4083,14 +4190,14 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
             boxShadow: tokens.shadowRaised,
           ),
           child: Semantics(
-            label: '${formatBytes(s.used)} used by ${s.files.length} files',
+            label: context.l10n.storageUsedByFiles(formatBytes(s.used), s.files.length),
             excludeSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(formatBytes(s.used), style: DuvetType.titleSans.copyWith(color: colors.foreground)),
                 Text(
-                  '${s.files.length} ${s.files.length == 1 ? 'file' : 'files'}',
+                  context.l10n.chatFileCount(s.files.length),
                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                 ),
               ],
@@ -4098,27 +4205,27 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
           ),
         );
         return AdminPage(
-          title: 'Storage',
+          title: context.l10n.spaceSectionStorage,
           children: [
             if (snapshot.hasError)
-              const ListNote('Couldn’t load the storage')
+              ListNote(context.l10n.storageLoadFailed)
             else if (s == null)
               LoadingSkeleton(
-                label: 'Loading the storage',
+                label: context.l10n.storageLoadingThe,
                 children: [
                   usage(const SpaceStorage(used: 0)),
-                  const Overline('Files'),
+                  Overline(context.l10n.storageFiles),
                   for (final f in placeholderFiles) FileRow(file: f),
                 ],
               )
             else ...[
               usage(s),
               if (manageBuckets) ...[
-                const Overline('Buckets'),
+                Overline(context.l10n.storageBuckets),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                   child: Text(
-                    'Connect an S3-compatible bucket. While one is active, the Space’s uploads go to it.',
+                    context.l10n.storageBucketsNote,
                     style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                   ),
                 ),
@@ -4130,11 +4237,14 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
                       builder: (anchor) => Semantics(
                         container: true,
                         button: true,
-                        label: 'Options for ${b.name}',
+                        label: context.l10n.bucketOptionsFor(b.name),
                         onTap: () => _bucketOptions(anchor, b),
                         child: GestureDetector(
                           onTap: () => _bucketOptions(anchor, b),
-                          child: BucketMeter(bucket: b.usage, title: b.active ? 'Active' : 'Off'),
+                          child: BucketMeter(
+                            bucket: b.usage,
+                            title: b.active ? context.l10n.settingsBucketActive : context.l10n.storageBucketOff,
+                          ),
                         ),
                       ),
                     ),
@@ -4142,28 +4252,28 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: DuvetButton(
-                    label: 'Add a bucket',
+                    label: context.l10n.bucketAdd,
                     icon: FLucideIcons.plus,
                     onPressed: () => _editBucket(null),
                   ),
                 ),
               ],
               // Largest first: those worth deleting.
-              const Overline('Files'),
+              Overline(context.l10n.storageFiles),
               if (s.files.isEmpty)
-                const ListNote('No files yet')
+                ListNote(context.l10n.storageNoFilesYet)
               else ...[
                 for (final f in s.files)
                   FileRow(
                     file: f,
                     // The API deletes a file in a message only with all of them.
-                    note: f.inMessage ? 'In a message' : null,
+                    note: f.inMessage ? context.l10n.storageInAMessage : null,
                     onDelete: manageFiles && !f.inMessage ? () => _deleteFile(f) : null,
                   ),
                 if (manageFiles) ...[
                   const SizedBox(height: 24),
                   DuvetButton(
-                    label: 'Delete all files',
+                    label: context.l10n.storageDeleteAll,
                     variant: ButtonVariant.destructive,
                     expand: true,
                     onPressed: () => _deleteAll(s.files.length),
@@ -4254,18 +4364,16 @@ class _BucketFormPageState extends State<BucketFormPage> {
     if (_b == null) {
       final sure = await confirmDestructive(
         context,
-        title: 'Add this bucket?',
-        body:
-            'Only use keys you own and control. Whoever owns the bucket can read, change or delete every file '
-            'kept in it, and cut off access at any time.',
-        action: 'Yes, add bucket',
+        title: context.l10n.bucketAddTitle,
+        body: context.l10n.bucketAddBody,
+        action: context.l10n.settingsBucketAddConfirmButton,
         destructive: false,
       );
       if (!sure || !mounted) return;
     }
     final navigator = Navigator.of(context);
     setState(() => _saving = true);
-    final ok = await adminTry(context, 'Couldn’t save the bucket', () => widget.onSave(draft));
+    final ok = await adminTry(context, context.l10n.bucketSaveFailed, () => widget.onSave(draft));
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) navigator.pop(true);
@@ -4301,16 +4409,31 @@ class _BucketFormPageState extends State<BucketFormPage> {
     return UnsavedChanges(
       dirty: dirty,
       child: AdminPage(
-        title: _b == null ? 'Add a bucket' : 'Edit bucket',
-        actions: [TextAction(label: 'Save', onPressed: _saving || !dirty || !complete ? null : () => _save(draft))],
+        title: _b == null ? context.l10n.bucketAdd : context.l10n.settingsBucketEditTitle,
+        actions: [
+          TextAction(
+            label: context.l10n.commonSave,
+            onPressed: _saving || !dirty || !complete ? null : () => _save(draft),
+          ),
+        ],
         children: [
-          const Overline('Bucket'),
-          DuvetTextField(label: 'Name', controller: _name, hint: 'My R2', textInputAction: TextInputAction.next),
-          gap,
-          DuvetTextField(label: 'Region', controller: _region, hint: 'auto', textInputAction: TextInputAction.next),
+          Overline(context.l10n.bucketSection),
+          DuvetTextField(
+            label: context.l10n.commonName,
+            controller: _name,
+            hint: context.l10n.bucketNameHint,
+            textInputAction: TextInputAction.next,
+          ),
           gap,
           DuvetTextField(
-            label: 'Endpoint',
+            label: context.l10n.settingsBucketRegion,
+            controller: _region,
+            hint: 'auto',
+            textInputAction: TextInputAction.next,
+          ),
+          gap,
+          DuvetTextField(
+            label: context.l10n.settingsBucketEndpoint,
             controller: _endpoint,
             hint: 'https://account-id.r2.cloudflarestorage.com',
             keyboardType: TextInputType.url,
@@ -4318,19 +4441,23 @@ class _BucketFormPageState extends State<BucketFormPage> {
           ),
           gap,
           DuvetTextField(
-            label: 'Bucket name',
+            label: context.l10n.settingsBucketBucketName,
             controller: _bucketName,
             hint: 'my-bucket',
             textInputAction: TextInputAction.next,
           ),
-          const Overline('Keys'),
-          DuvetTextField(label: 'Access key ID', controller: _accessKey, textInputAction: TextInputAction.next),
+          Overline(context.l10n.bucketKeys),
+          DuvetTextField(
+            label: context.l10n.settingsBucketAccessKey,
+            controller: _accessKey,
+            textInputAction: TextInputAction.next,
+          ),
           gap,
           DuvetTextField(
-            label: 'Secret access key',
+            label: context.l10n.settingsBucketSecretKey,
             controller: _secret,
             obscure: true,
-            helper: _b == null ? null : 'Leave it empty to keep the current one',
+            helper: _b == null ? null : context.l10n.bucketKeepSecret,
           ),
           gap,
           AdminPanel(
@@ -4343,9 +4470,12 @@ class _BucketFormPageState extends State<BucketFormPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Path-style addressing', style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
                           Text(
-                            'Needed for MinIO, RustFS and the like',
+                            context.l10n.bucketPathStyle,
+                            style: DuvetType.rowTitle.copyWith(color: colors.foreground),
+                          ),
+                          Text(
+                            context.l10n.bucketPathStyleDetail,
                             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                           ),
                         ],
@@ -4353,7 +4483,7 @@ class _BucketFormPageState extends State<BucketFormPage> {
                     ),
                     const SizedBox(width: 12),
                     DuvetSwitch(
-                      label: 'Path-style addressing',
+                      label: context.l10n.bucketPathStyle,
                       value: _pathStyle,
                       onChanged: (on) => setState(() => _pathStyle = on),
                     ),
@@ -4362,27 +4492,27 @@ class _BucketFormPageState extends State<BucketFormPage> {
               ),
             ],
           ),
-          const Overline('Limits'),
+          Overline(context.l10n.bucketLimits),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: DuvetTextField(
-                  label: 'Total (MB)',
+                  label: context.l10n.bucketTotalMb,
                   controller: _max,
-                  hint: 'No limit',
+                  hint: context.l10n.settingsBucketNoLimit,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  error: max.ok ? null : 'A number above 0',
+                  error: max.ok ? null : context.l10n.bucketNumberAbove0,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: DuvetTextField(
-                  label: 'Per file (MB)',
+                  label: context.l10n.bucketPerFileMb,
                   controller: _uploadLimit,
-                  hint: 'No limit',
+                  hint: context.l10n.settingsBucketNoLimit,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  error: uploadLimit.ok ? null : 'A number above 0',
+                  error: uploadLimit.ok ? null : context.l10n.bucketNumberAbove0,
                 ),
               ),
             ],
@@ -4390,7 +4520,7 @@ class _BucketFormPageState extends State<BucketFormPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
-              'Leave them empty for no limit. With a total limit, the oldest files make room when it’s full.',
+              context.l10n.bucketLimitsNote,
               style: DuvetType.caption.copyWith(color: colors.mutedForeground),
             ),
           ),

@@ -22,6 +22,7 @@ import '../theme.dart';
 import 'attachment_link.dart';
 import 'depth.dart';
 import 'skeleton.dart';
+import '../l10n/l10n.dart';
 
 // -----------------------------------------------------------------------------
 // Playback
@@ -419,10 +420,14 @@ class VoiceNotePlayer extends StatelessWidget {
             ? 0.0
             : position.inMilliseconds / duration.inMilliseconds;
         final time = active && position > Duration.zero ? clock(position) : (duration == null ? '' : clock(duration));
-        final who = mine ? 'Your voice note' : 'Voice note from $authorName';
+        final who = mine ? context.l10n.mediaYourVoiceNote : context.l10n.mediaVoiceNoteFrom(authorName);
         return Semantics(
           container: true,
-          label: [who, if (duration != null) clock(duration), if (playing) 'playing, ${clock(position)} in'].join(', '),
+          label: [
+            who,
+            if (duration != null) clock(duration),
+            if (playing) context.l10n.mediaPlayingAt(clock(position)),
+          ].join(', '),
           child: Container(
             width: 260,
             padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
@@ -436,13 +441,13 @@ class VoiceNotePlayer extends StatelessWidget {
                 _PlaySquare(
                   playing: playing,
                   onAccent: mine,
-                  label: playing ? 'Pause' : 'Play voice note',
+                  label: playing ? context.l10n.mediaPause : context.l10n.mediaPlayVoiceNote,
                   onPressed: () => playing
                       ? playback.pause()
                       : playback.play(
                           attachment.id,
                           attachment.url,
-                          title: 'Voice message',
+                          title: context.l10n.mediaVoiceMessage,
                           artist: authorName,
                           artUrl: authorAvatarUrl,
                           link: linkSource(context, attachment),
@@ -506,7 +511,7 @@ class _SpeedButton extends StatelessWidget {
         return Semantics(
           container: true,
           button: true,
-          label: 'Speed, $shown',
+          label: context.l10n.mediaSpeed(shown),
           excludeSemantics: true,
           onTap: next,
           child: GestureDetector(
@@ -567,7 +572,10 @@ class AudioFileTile extends StatelessWidget {
             : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
         return Semantics(
           container: true,
-          label: ['Audio file ${attachment.displayName}', if (duration != null) clock(duration)].join(', '),
+          label: [
+            context.l10n.mediaAudioFileNamed(attachment.displayName),
+            if (duration != null) clock(duration),
+          ].join(', '),
           child: Container(
             width: 268,
             padding: const EdgeInsets.all(12),
@@ -581,7 +589,7 @@ class AudioFileTile extends StatelessWidget {
                 _PlaySquare(
                   playing: playing,
                   onAccent: false,
-                  label: playing ? 'Pause' : 'Play ${attachment.displayName}',
+                  label: playing ? context.l10n.mediaPause : context.l10n.mediaPlayNamed(attachment.displayName),
                   onPressed: () => playing
                       ? playback.pause()
                       : playback.play(
@@ -589,7 +597,7 @@ class AudioFileTile extends StatelessWidget {
                           attachment.url,
                           // The media session's title leaves the app (the lock screen, a car's display): an encrypted
                           // conversation's file goes under the app's own word, never its name (mobile#356).
-                          title: attachment.sealed == null ? attachment.displayName : 'Audio file',
+                          title: attachment.sealed == null ? attachment.displayName : context.l10n.mediaAudioFile,
                           link: linkSource(context, attachment),
                         ),
                 ),
@@ -612,7 +620,7 @@ class AudioFileTile extends StatelessWidget {
                       const SizedBox(height: 8),
                       ExcludeSemantics(
                         child: Text(
-                          duration == null ? 'Audio' : '${clock(position)} / ${clock(duration)}',
+                          duration == null ? context.l10n.mediaAudio : '${clock(position)} / ${clock(duration)}',
                           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                         ),
                       ),
@@ -900,7 +908,7 @@ class _VideoTileState extends State<VideoTile> {
     return Semantics(
       container: true,
       button: true,
-      label: 'Video, ${attachment.displayName}. Play',
+      label: context.l10n.mediaVideoPlayLabel(attachment.displayName),
       excludeSemantics: true,
       onTap: attachment.local ? null : open,
       child: GestureDetector(
@@ -1137,7 +1145,7 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: 'Video, ${widget.attachment.displayName}',
+      label: context.l10n.mediaVideoLabel(widget.attachment.displayName),
       child: Scaffold(
         backgroundColor: Color.fromRGBO(10, 10, 11, (1 - _drag.abs() / 400).clamp(0.3, 1)),
         body: GestureDetector(
@@ -1162,11 +1170,11 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
                         ? Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('Couldn’t play this video', style: DuvetType.body.copyWith(color: ink)),
+                              Text(context.l10n.mediaVideoFailed, style: DuvetType.body.copyWith(color: ink)),
                               if (widget.onSave case final save?)
                                 TextButton(
                                   onPressed: save,
-                                  child: Text(Notice.fileSave.text, style: DuvetType.body.copyWith(color: ink)),
+                                  child: Text(Notice.fileSave.said, style: DuvetType.body.copyWith(color: ink)),
                                 ),
                             ],
                           )
@@ -1183,7 +1191,7 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
                   shown: controlsShown,
                   child: Semantics(
                     button: true,
-                    label: 'Close',
+                    label: context.l10n.commonClose,
                     excludeSemantics: true,
                     onTap: () => Navigator.of(context).pop(),
                     child: GestureDetector(
@@ -1206,7 +1214,7 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
                       children: [
                         Semantics(
                           button: true,
-                          label: value.isPlaying ? 'Pause' : 'Play',
+                          label: value.isPlaying ? context.l10n.mediaPause : context.l10n.mediaPlay,
                           excludeSemantics: true,
                           onTap: () => value.isPlaying ? controller.pause() : controller.play(),
                           child: GestureDetector(

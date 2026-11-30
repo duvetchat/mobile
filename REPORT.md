@@ -2,7 +2,7 @@
 
 _23 October 2026 · Flutter app in `mobile/`, against `duvet_client` 1.0.1 (local, unpublished) and the Duvet design system (`L1t5M8Kr96KAEGfwD1pjEQ`) with the Feature Layouts canvas (`UYB8DxdUxBCcgauVFZshq2`)._
 
-**In short:** every milestone is built. Messaging, media, navigation and search, people, Spaces and invites, account (now with the status, online or do not disturb, and the bio), bots, Space administration, and voice rooms and calls work, laid out to the design system and covered by widget tests. **M8 (voice and calls) is written and tested against fakes, but hasn't run on a device**: WebRTC can't run here. Three platform tasks remain: push notifications (which calls need to ring in the background), an accessibility pass, Spanish. A debug build runs on the phone against the live server with no crashes. `TODO.md` has the task list; its **Needs you** section lists what needs a server change, a credential, a Mac or the phone.
+**In short:** every milestone is built. Messaging, media, navigation and search, people, Spaces and invites, account (now with the status, online or do not disturb, and the bio), bots, Space administration, and voice rooms and calls work, laid out to the design system and covered by widget tests. **M8 (voice and calls) is written and tested against fakes, but hasn't run on a device**: WebRTC can't run here. Two platform tasks remain: push notifications (which calls need to ring in the background) and an accessibility pass; Spanish is done (#55), the app speaking the phone's language, English or Spanish. A debug build runs on the phone against the live server with no crashes. `TODO.md` has the task list; its **Needs you** section lists what needs a server change, a credential, a Mac or the phone.
 
 | | |
 |---|---|
@@ -29,7 +29,7 @@ _23 October 2026 · Flutter app in `mobile/`, against `duvet_client` 1.0.1 (loca
 | M9 · Bots | ✅ | message buttons and selects, slash commands with options, bot modals, bot invite cards; bots drawn as rounded squares with a BOT tag |
 | M10 · Space administration | ✅ | overview, rooms (with per-role overwrites), roles (colors, members, permissions), emojis and stickers, invites, webhooks (URL shown once), storage (view only) |
 | M11 · Developer portal | ✅ | teams (members, invites by email, live team invites), applications (name, description, public), bots (token shown once, reset, delete, profile, invite link) |
-| Platform | 🟡 | done: offline cache, connection state, token safety, iOS config, golden tests, CI, release signing config, build settings. Open: push, accessibility pass, Spanish |
+| Platform | 🟡 | done: offline cache, connection state, token safety, iOS config, golden tests, CI, release signing config, build settings. Spanish (#55, the phone's language). Open: push, accessibility pass |
 
 ## 2. API coverage
 

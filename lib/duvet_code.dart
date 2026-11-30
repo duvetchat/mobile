@@ -14,6 +14,7 @@ import 'data/models.dart';
 import 'data/scope.dart';
 import 'e2e/tls_web.dart' if (dart.library.io) 'e2e/tls.dart' show tlsFailed;
 import 'encryption/qr.dart' show QrScanner;
+import 'l10n/l10n.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/prism.dart' show prismShadow;
@@ -31,20 +32,20 @@ import 'widgets/rows.dart' show ButtonVariant, DuvetButton;
 // modules by nine are cleared for the avatar, the one circle in it. Every length is in modules, with a quiet zone of
 // three round the code.
 
-const yourCodeTitle = 'Your Duvet code';
-const codeImageLabel = 'A QR code of your user ID';
-const scanCodeTitle = 'Scan a Duvet code';
-const codeLine = 'Friends scan it with Duvet on their phone to add you.';
-const scanCodeLine = 'Point the camera at a friend’s Duvet code.';
-const scanACode = 'Scan a code';
-const scanCodeAgain = 'Scan again';
-const showYourCode = 'Show your code';
-const copyYourId = 'Copy your ID';
-const notADuvetCode = 'That isn’t a Duvet code.';
-const yourOwnCode = 'That’s your own code.';
-const codeLookupFailed = 'Couldn’t find who this code belongs to.';
-const codeLookupOffline = 'Couldn’t reach Duvet. Check your connection and scan again.';
-const codeCameraUnavailable = 'Duvet can’t use the camera here. Add your friend by their user ID instead.';
+String get yourCodeTitle => deviceL10n.peopleCodeTitle;
+String get codeImageLabel => deviceL10n.peopleCodeImage;
+String get scanCodeTitle => deviceL10n.peopleScanCodeTitle;
+String get codeLine => deviceL10n.peopleCodeLine;
+String get scanCodeLine => deviceL10n.peopleScanCodeLine;
+String get scanACode => deviceL10n.peopleScanACode;
+String get scanCodeAgain => deviceL10n.peopleScanAgain;
+String get showYourCode => deviceL10n.peopleShowYourCode;
+String get copyYourId => deviceL10n.peopleCopyYourId;
+String get notADuvetCode => deviceL10n.peopleNotADuvetCode;
+String get yourOwnCode => deviceL10n.peopleYourOwnCode;
+String get codeLookupFailed => deviceL10n.peopleCodeLookupFailed;
+String get codeLookupOffline => deviceL10n.peopleCodeLookupOffline;
+String get codeCameraUnavailable => deviceL10n.peopleCodeCameraUnavailable;
 
 /// What a scanned code's lookup that failed says: the repository's own words; Duvet unreached, when no answer came
 /// (as the encrypted backup tells one, `e2e/backup.dart`) or the server couldn't answer; or else no one found.
@@ -331,7 +332,7 @@ class _DuvetCodePageState extends State<DuvetCodePage> {
 
   void _copy(String id) {
     unawaited(Clipboard.setData(ClipboardData(text: id)));
-    showFToast(context: context, title: const Text('ID copied'), duration: const Duration(seconds: 3));
+    showFToast(context: context, title: Text(context.l10n.peopleIdCopied), duration: const Duration(seconds: 3));
   }
 
   @override

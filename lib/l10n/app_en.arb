@@ -1,0 +1,4020 @@
+{
+  "@@locale": "en",
+  "authAgreeToTerms": "I agree to the Terms of use",
+  "authAgreeToThe": "I agree to the",
+  "authAllSet": "You’re all set.",
+  "authChangeEmail": "Change email",
+  "authChangeEmailLead": "We’ll send a link to the new address. The change happens when you tap it.",
+  "authChangeEmailSent": "Check {email} and tap the link on this phone.",
+  "@authChangeEmailSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authCheckEmail": "Check your email",
+  "authCheckInbox": "Check {email}. You can close this screen.",
+  "@authCheckInbox": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authCheckTyped": "Check what you typed",
+  "authChooseNewPassword": "Choose a new password",
+  "authConfirmPasswordLabel": "Confirm password",
+  "authCreateAccount": "Create account",
+  "authDisplayNameLabel": "Display name (optional)",
+  "authEmailLabel": "Email",
+  "authEmailNow": "Your email is now {email}",
+  "@authEmailNow": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authEmailVerified": "Your email is verified",
+  "authEnterEmailAndPassword": "Enter your email and password.",
+  "authForgotLink": "Forgot password?",
+  "authLicenses": "Licenses",
+  "authLinkExpired": "That link has expired. Ask for a new one.",
+  "authLinkSendFailed": "Couldn’t send a link to that email",
+  "authLinkSent": "Link sent",
+  "authNewEmail": "New email",
+  "authNewPasswordLabel": "New password",
+  "authNotAVerificationLink": "That isn’t a verification link",
+  "authNotAnEmail": "That doesn’t look like an email",
+  "authNotVerifiedYet": "Not verified yet",
+  "authOrPasteLink": "Or paste the link",
+  "authPasswordAtLeast8": "At least 8 characters",
+  "authPasswordChanged": "Password changed. Sign in with it.",
+  "authPasswordFair": "Fair. Add a number or a symbol.",
+  "authPasswordGood": "Good. Make it longer to make it strong.",
+  "authPasswordHide": "Hide password",
+  "authPasswordLabel": "Password",
+  "authPasswordShow": "Show password",
+  "authPasswordStrength": "Password strength: {score} of 4",
+  "@authPasswordStrength": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "authPasswordStrong": "Strong",
+  "authPasswordTooLong": "Too long: 72 characters at most, fewer with accents or emoji",
+  "authPasswordTooShort": "Too short: at least 8 characters",
+  "authPasswordsDontMatch": "Passwords don’t match",
+  "authResend": "Resend link",
+  "authResendIn": "Resend link in {time}",
+  "@authResendIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "authResetEmailed": "We emailed you a link to set a new password",
+  "authResetLead": "Enter your email and we’ll send you a link. It works for 30 minutes.",
+  "authResetQuestion": "Reset your password?",
+  "authResetQuestionBody": "We’ll email you a link to set a new one. Your password stays as it is until you do.",
+  "authResetSubmit": "Reset password",
+  "authResetTitle": "Reset your password",
+  "authSavePassword": "Save password",
+  "authSendFailed": "Couldn’t send it",
+  "authSendLink": "Send link",
+  "authSendLinkFailed": "Couldn’t send the link",
+  "authSendResetLink": "Send reset link",
+  "authSentAgain": "Sent again",
+  "authSentLink": "We sent you a link. Tap it on this phone to verify your address.",
+  "authSentLinkTo": "We sent a link to {email}. Tap it on this phone to verify your address.",
+  "@authSentLinkTo": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authSignIn": "Sign in",
+  "authSignInCreateAccount": "Create an account",
+  "authSignInFailedStatus": "Couldn’t sign in ({status}).",
+  "@authSignInFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "authSignInInstead": "Sign in instead",
+  "authSignInMismatch": "That email and password don’t match.",
+  "authSignInNew": "New to Duvet?",
+  "authSignInToDuvet": "Sign in to Duvet",
+  "authSignInToOpenLink": "Sign in to open that link",
+  "authSignInTooManyTries": "Too many tries. Wait a moment.",
+  "authSignUpHaveAccount": "Already have an account?",
+  "authSignUpLead": "One account for every Space you join.",
+  "authSignUpTitle": "Create your account",
+  "authTaken": "That username or email is taken",
+  "authTermsText": "By creating an account, you agree to follow community guidelines and use Duvet respectfully.",
+  "authTermsTitle": "Terms of use",
+  "authUsernameHelper": "It’s how people mention you.",
+  "authUsernameLabel": "Username",
+  "authVerify": "Verify",
+  "authVerifyDoneTitle": "Email verified",
+  "authVerifyYourEmail": "Verify your email",
+  "authWelcomeTagline": "Talk with your people.",
+  "botANumber": "A number",
+  "botAddABot": "ADD A BOT",
+  "botAddChoice": "Add choice",
+  "botAddFailed": "Couldn’t add {name} to {space}",
+  "@botAddFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "botAddOption": "Add option",
+  "botAddSubcommand": "Add subcommand",
+  "botAddTo": "Add {name} to…",
+  "@botAddTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "botAddToASpace": "Add to a Space",
+  "botAddToSpace": "Add {name} to a Space",
+  "@botAddToSpace": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "botAddedTo": "Added to {space}",
+  "@botAddedTo": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "botBoundMustBe": "{what, select, least{The least} other{The most}} must be {kind, select, number{a number} other{a whole number}}",
+  "@botBoundMustBe": {
+    "placeholders": {
+      "what": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "botButton": "Button",
+  "botCategories": "Categories",
+  "botChoice": "Choice",
+  "botChoices": "Choices",
+  "botChoicesNote": "With choices, only those can be picked.",
+  "botChoose": "Choose",
+  "botCommandDeleteFailed": "Couldn’t delete the command",
+  "botCommandNeedsNameDesc": "A command needs a name and a description",
+  "botCommandSaveFailed": "Couldn’t save the command",
+  "botCommandsEmpty": "No commands yet. Members of a Space with the bot use them by typing /.",
+  "botCommandsLoadFailed": "Couldn’t load the commands",
+  "botCommandsLoading": "Loading commands",
+  "botDeleteCommand": "Delete command",
+  "botDeleteCommandBody": "No one can use it any more, in any Space.",
+  "botDeleteCommandTitle": "Delete /{name}?",
+  "@botDeleteCommandTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "botFromTo": "From {min} to {max}",
+  "@botFromTo": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "botGroupNeedsSubcommand": "A group needs a subcommand",
+  "botInviteFor": "Invite for the bot {name}",
+  "@botInviteFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "botKindBoolean": "Yes or no",
+  "botKindGroup": "Group of subcommands",
+  "botKindInteger": "Whole number",
+  "botKindMentionable": "User or role",
+  "botKindNumber": "Number",
+  "botKindOption": "Option",
+  "botKindRole": "Role",
+  "botKindRoom": "Room",
+  "botKindSubcommand": "Subcommand",
+  "botKindText": "Text",
+  "botKindUser": "User",
+  "botLeast": "Least",
+  "botLength": "Length",
+  "botMaxChars": "Takes {count} characters at most",
+  "@botMaxChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "botMinChars": "Takes {count} characters at least",
+  "@botMinChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "botModalFrom": "From {bot} · a bot in {place}",
+  "@botModalFrom": {
+    "placeholders": {
+      "bot": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "botMost": "Most",
+  "botNameHelper": "Lowercase letters, digits, - and _",
+  "botNeedsName": "It needs a name",
+  "botNeedsValue": "It needs a value",
+  "botNewCommand": "New command",
+  "botNewOption": "New option",
+  "botNotABot": "This user is not a bot.",
+  "botNothingToChoose": "Nothing to choose",
+  "botOptionNeedsNameDesc": "An option needs a name and a description",
+  "botOptionalMark": "· optional",
+  "botRange": "Range",
+  "botRemoveChoice": "Remove choice",
+  "botRemoveOptionBody": "It goes once the command is saved.",
+  "botRemoveOptionTitle": "Remove {name}?",
+  "@botRemoveOptionTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "botRemoveThing": "Remove {thing}",
+  "@botRemoveThing": {
+    "placeholders": {
+      "thing": {
+        "type": "String"
+      }
+    }
+  },
+  "botRequired": "This one is required",
+  "botRequiredSwitch": "Required",
+  "botRoomsNote": "With none on, it offers every room.",
+  "botRoomsOffered": "Rooms it offers",
+  "botSendCommand": "Send /{command}",
+  "@botSendCommand": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "botSubcommands": "Subcommands",
+  "botTextRooms": "Text rooms",
+  "botType": "Type",
+  "botUpTo": "Up to {count}",
+  "@botUpTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "botValue": "Value",
+  "botValueMustBe": "The value must be {kind, select, number{a number} other{a whole number}}",
+  "@botValueMustBe": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "botVoiceRooms": "Voice rooms",
+  "botWhatBotGets": "What the bot gets",
+  "botWhatPeopleSee": "What people see",
+  "botWholeNumber": "A whole number",
+  "bucketActivateHint": "The Space’s uploads go to it",
+  "bucketAdd": "Add a bucket",
+  "bucketAddBody": "Only use keys you own and control. Whoever owns the bucket can read, change or delete every file kept in it, and cut off access at any time.",
+  "bucketAddTitle": "Add this bucket?",
+  "bucketChangeFailed": "Couldn’t change the bucket",
+  "bucketDeactivateHint": "Uploads go back to Duvet’s storage",
+  "bucketDelete": "Delete bucket",
+  "bucketDeleteBody": "Duvet forgets its keys. The bucket and what’s in it stay with its owner.",
+  "bucketDeleteFailed": "Couldn’t delete the bucket",
+  "bucketKeepSecret": "Leave it empty to keep the current one",
+  "bucketKeys": "Keys",
+  "bucketLimits": "Limits",
+  "bucketLimitsNote": "Leave them empty for no limit. With a total limit, the oldest files make room when it’s full.",
+  "bucketNameHint": "My R2",
+  "bucketNumberAbove0": "A number above 0",
+  "bucketOptionsFor": "Options for {name}",
+  "@bucketOptionsFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bucketPathStyle": "Path-style addressing",
+  "bucketPathStyleDetail": "Needed for MinIO, RustFS and the like",
+  "bucketPerFileMb": "Per file (MB)",
+  "bucketSaveFailed": "Couldn’t save the bucket",
+  "bucketSection": "Bucket",
+  "bucketStillHoldsFiles": "{count, plural, one{This bucket still holds 1 file. Delete them first.} other{This bucket still holds {count} files. Delete them first.}}",
+  "@bucketStillHoldsFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bucketTotalMb": "Total (MB)",
+  "callAccept": "Accept",
+  "callAcceptLabel": "Accept the call",
+  "callActivitySpotifyListening": "Listening to Spotify",
+  "callAllowCamera": "Allow Duvet to use the camera to turn it on",
+  "callAlreadyInCall": "You’re in a call already",
+  "callAnswer": "Answer",
+  "callBarCallLabel": "Call with {title}, {status}. Open",
+  "@callBarCallLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "callBarVoiceLabel": "Voice in {title}, {status}. Open",
+  "@callBarVoiceLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "callCall": "Call",
+  "callCalling": "Calling…",
+  "callCallingGroup": "Calling {group}",
+  "@callCallingGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "callCamera": "Camera",
+  "callCameraBack": "Back",
+  "callCameraBitrate": "Your camera was turned off: it was sending more video than this {place, select, room{room} other{call}} allows",
+  "@callCameraBitrate": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "callCameraExternal": "External",
+  "callCameraFront": "Front",
+  "callCameraOffBackground": "Camera turned off in the background",
+  "callCameraOn": "camera on",
+  "callCameraOnFailed": "Couldn’t turn on the camera",
+  "callCameraTurnedOff": "Your camera was turned off",
+  "callCamerasFull": "This {place, select, room{room} other{call}} already has as many cameras on as it can",
+  "@callCamerasFull": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "callCamerasMany": "This {place, select, room{room} other{call}} already has {count} cameras on",
+  "@callCamerasMany": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "callCamerasOff": "Cameras are turned off in this {place, select, room{room} other{call}}",
+  "@callCamerasOff": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "callCamerasOne": "This {place, select, room{room} other{call}} already has 1 camera on",
+  "@callCamerasOne": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "callCancelLabel": "Cancel the call",
+  "callCancelled": "Cancelled",
+  "callCannotJoinRoom": "You can’t join this voice room",
+  "callCannotSpeak": "You can’t speak in this room",
+  "callCannotSpeakNow": "You can’t speak in this room now",
+  "callCantShareScreen": "Duvet can’t share the screen",
+  "callConnectFailed": "Couldn’t connect to voice",
+  "callConnectionLost": "Lost the connection to voice",
+  "callDeafen": "Deafen",
+  "callDeafenedByModerator": "{name} deafened by a moderator",
+  "@callDeafenedByModerator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callDecline": "Decline",
+  "callDeclineLabel": "Decline the call",
+  "callDeclined": "Declined",
+  "callDeclinedBy": "{name} declined",
+  "@callDeclinedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callDisconnect": "Disconnect",
+  "callExitFullScreen": "Exit full screen",
+  "callFallbackTitle": "Call",
+  "callFlipCamera": "Flip camera",
+  "callFullScreen": "Full screen",
+  "callHangUp": "Hang up",
+  "callHangUpLabel": "Hang up the call",
+  "callHistoryEmpty": "No calls yet",
+  "callHistoryPhoneOnly": "Calls on this phone. Duvet keeps no call history, so your other devices’ calls aren’t here.",
+  "callInProgress": "Call in progress",
+  "callInProgressWith": "Call in progress · {people}",
+  "@callInProgressWith": {
+    "placeholders": {
+      "people": {
+        "type": "String"
+      }
+    }
+  },
+  "callInVoice": "In voice",
+  "callInVoiceMuted": "In voice · muted",
+  "callInVoiceRoom": "In a voice room",
+  "callIncoming": "Incoming call",
+  "callIncomingFrom": "Incoming call from {name}",
+  "@callIncomingFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callIncomingIn": "Incoming call · {place}",
+  "@callIncomingIn": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "callIncomingShort": "Incoming",
+  "callIncomingVideo": "Incoming video",
+  "callIncomingVideoHint": "See the others’ cameras and screens",
+  "callIsCallingGroup": "{name} is calling {group}",
+  "@callIsCallingGroup": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "callJoinWhenBack": "you’ll join when it’s back",
+  "callJoiningEndsCall": "Joining ends your call",
+  "callLeave": "Leave",
+  "callLeftVoiceSilent": "You left voice: the connection was lost for a while",
+  "callListeningOnlyKeepOpen": "Listening only: keep Duvet open to stay in voice",
+  "callLiveDetail": "Live · {detail}",
+  "@callLiveDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "callLiveLabel": "{title}, live, {detail}",
+  "@callLiveLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "callLiveScreen": "Sharing their screen",
+  "callLoadingScreen": "Loading the screen",
+  "callMicListeningOnly": "Duvet can’t use the microphone: you’re listening only",
+  "callMicNeeded": "Allow Duvet to use the microphone to talk",
+  "callMissed": "Missed call",
+  "callMissedFrom": "Missed a call from {name}",
+  "@callMissedFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModDeafenFailed": "Couldn’t deafen {name}",
+  "@callModDeafenFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModDisconnectFailed": "Couldn’t disconnect {name}",
+  "@callModDisconnectFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModMoveFailed": "Couldn’t move {name}",
+  "@callModMoveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModMoveTo": "Move {name} to…",
+  "@callModMoveTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModMuteFailed": "Couldn’t mute {name}",
+  "@callModMuteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModUndeafenFailed": "Couldn’t undeafen {name}",
+  "@callModUndeafenFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModUnmuteFailed": "Couldn’t unmute {name}",
+  "@callModUnmuteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callModeratorDisconnected": "A moderator disconnected you from voice",
+  "callModeratorMovedOut": "A moderator moved you out of this voice room",
+  "callModeratorMovedTo": "A moderator moved you to {room}",
+  "@callModeratorMovedTo": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "callModeratorMutedYou": "A moderator muted you",
+  "callMoreOptions": "More voice options",
+  "callMute": "Mute",
+  "callMutedByModerator": "{name} muted by a moderator",
+  "@callMutedByModerator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callNameYou": "{name} (you)",
+  "@callNameYou": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callNamed": "Call {name}",
+  "@callNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callNamesAndMore": "{names} and {count} more",
+  "@callNamesAndMore": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "callNoAnswer": "No answer",
+  "callNoCameraOnPhone": "This phone has no camera",
+  "callNoMicSentence": "Duvet can’t use the microphone. ",
+  "callNoOneHere": "No one’s here",
+  "callNoOneHereYet": "No one’s here yet",
+  "callNoVideoHere": "You can’t use video in this {place, select, room{room} other{call}}",
+  "@callNoVideoHere": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "callNoVideoNow": "You can’t use video in this room now",
+  "callNoiseSuppression": "Noise suppression",
+  "callNotConnected": "Not connected",
+  "callOfflineCallAgain": "You’re offline: call again once you’re back",
+  "callOfflineCantAnswer": "You’re offline: the call can’t be answered",
+  "callOfflineJoinAgain": "You’re offline: join again once you’re back",
+  "callOutgoing": "Outgoing",
+  "callPlaceFailed": "Couldn’t reach Duvet to place the call",
+  "callRoomDeleted": "The voice room was deleted",
+  "callRoomGone": "This voice room is gone",
+  "callRouteHeadphones": "Headphones",
+  "callRoutePhone": "Phone",
+  "callRouteSpeaker": "Speaker",
+  "callScreenOf": "{name}’s screen",
+  "@callScreenOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callScreenShareStopped": "Screen sharing stopped",
+  "callServerMuted": "Muted by a moderator",
+  "callShareScreen": "Share screen",
+  "callSharingScreen": "sharing screen",
+  "callShowEveryone": "Show everyone",
+  "callShowLarge": "Show large",
+  "callShowWho": "Show who",
+  "callSoundPlaysOn": "Sound plays on",
+  "callSpaceDeleted": "The space was deleted",
+  "callStatusConnecting": "Connecting…",
+  "callStatusFailed": "Couldn’t connect",
+  "callStatusInCall": "In a call",
+  "callStatusReconnecting": "Reconnecting…",
+  "callStopSharing": "Stop sharing",
+  "callStopWatching": "Stop watching",
+  "callStreamNoViewers": "No one is watching yet",
+  "callStreamOwn": "Your screen",
+  "callTapToReturn": "Tap to return to Duvet",
+  "callTheyDeclined": "They declined",
+  "callTileCameraVideoOff": "camera on, video is off",
+  "callTileDeafened": "deafened",
+  "callTileMuted": "muted",
+  "callTileServerDeafened": "deafened by a moderator",
+  "callTileServerMuted": "muted by a moderator",
+  "callTileSpeaking": "speaking",
+  "callTurnOnVideo": "Turn on video",
+  "callUndeafen": "Undeafen",
+  "callUnmute": "Unmute",
+  "callVideoOff": "Video is off",
+  "callVoiceFallback": "Voice",
+  "callVoiceMoved": "Your voice moved to another device",
+  "callVoiceRoomIn": "{room}, voice room in {space}",
+  "@callVoiceRoomIn": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "callVoiceRoomLost": "You can’t be in this voice room anymore",
+  "callWaitingForDuvet": "Waiting for Duvet…",
+  "callWaitingScreen": "Waiting for {name}’s screen…",
+  "@callWaitingScreen": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "callWatch": "Watch",
+  "callWatching": "Watching",
+  "callWatchingCount": "{count} watching",
+  "@callWatchingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "callWithLabel": "Call with {title}, {status}",
+  "@callWithLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "callYouAreInThisCall": "You’re in this call",
+  "callYouAreInVoiceHere": "you’re in voice here",
+  "callYouAreSharing": "You’re sharing your screen",
+  "chatAMessage": "a message",
+  "chatARoom": "a room",
+  "chatAddMention": "Mention someone",
+  "chatAddMenuLabel": "Add photos, a sticker or a mention",
+  "chatAddPhotosGifs": "Photos & GIFs",
+  "chatAddToMessage": "Add to message",
+  "chatAddVoiceNote": "Voice note",
+  "chatAddedMaxFiles": "Added {added}: a message takes up to {count} files",
+  "@chatAddedMaxFiles": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAttachmentDeleted": "Attachment deleted",
+  "chatAuthorProfile": "{kind, select, webhook{{name}, webhook,’s profile} bot{{name}, bot,’s profile} other{{name}’s profile}}",
+  "@chatAuthorProfile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBotThinking": "{name} is thinking…",
+  "@chatBotThinking": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCallDurationHours": "{count, plural, one{{count} hour} other{{count} hours}}",
+  "@chatCallDurationHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatCallDurationHoursMinutes": "{hours, plural, one{{hours} hour} other{{hours} hours}} {minutes, plural, one{{minutes} minute} other{{minutes} minutes}}",
+  "@chatCallDurationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "chatCallDurationMinutes": "{count, plural, one{{count} minute} other{{count} minutes}}",
+  "@chatCallDurationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatCallDurationSeconds": "a few seconds",
+  "chatCallNoticeMissed": "You missed a call from {name} that lasted {duration}.",
+  "@chatCallNoticeMissed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCallNoticeMissedUnanswered": "You missed a call from {name}.",
+  "@chatCallNoticeMissedUnanswered": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCallNoticeStarted": "{name} started a call that lasted {duration}.",
+  "@chatCallNoticeStarted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCallNoticeYouStarted": "You started a call that lasted {duration}.",
+  "@chatCallNoticeYouStarted": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCallNoticeYouUnanswered": "You started a call. No one answered.",
+  "chatCancelEditing": "Cancel editing",
+  "chatCantRecordInVoice": "You can’t record while in a call or a voice room",
+  "chatCloseMessageOptions": "Close message options",
+  "chatCommandsLabel": "Commands",
+  "chatCopyText": "Copy text",
+  "chatDeleteFailed": "Couldn’t delete the message",
+  "chatDeleteForEveryone": "Delete for everyone",
+  "chatDeleteForEveryoneIn": "It will be removed for everyone in {where}. This can’t be undone.",
+  "@chatDeleteForEveryoneIn": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDeleteMessageTitle": "Delete this message?",
+  "chatDeleteNamedFailed": "Couldn’t delete {name}",
+  "@chatDeleteNamedFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDeleteNoticeConversation": "It goes for everyone in the conversation.",
+  "chatDeleteNoticeFailed": "Couldn’t delete the notice",
+  "chatDeleteNoticeRoom": "The message stays pinned.",
+  "chatDeleteNoticeTitle": "Delete this notice?",
+  "chatDeleteRoomBody": "Its messages go with it, for everyone. This can’t be undone.",
+  "chatDescribeFailed": "Couldn’t change what {name} is for",
+  "@chatDescribeFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDoubleTapInsert": "Double tap to insert",
+  "chatDoubleTapInsertNamed": "Double tap to insert {name}",
+  "@chatDoubleTapInsertNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDoubleTapMention": "Double tap to mention",
+  "chatDoubleTapUse": "Double tap to use",
+  "chatEditDescription": "Edit description",
+  "chatEditFailed": "Couldn’t save your edit",
+  "chatEditFailedReason": "Couldn’t save your edit. {reason}",
+  "@chatEditFailedReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "chatEdited": "edited",
+  "chatEditing": "Editing",
+  "chatEditingMessage": "Editing message",
+  "chatEmojiSuggestions": "Emoji suggestions",
+  "chatEphemeralDismiss": "Dismiss message",
+  "chatEphemeralNote": "Only you can see this",
+  "chatFileAttached": "{name} attached",
+  "@chatFileAttached": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFileCount": "{count, plural, one{1 file} other{{count} files}}",
+  "@chatFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatFileOverLimit": "{name} is over your {limit} upload limit",
+  "@chatFileOverLimit": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFileRemove": "Remove {name}",
+  "@chatFileRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFileSpoilerLabel": "Mark {name} as spoiler",
+  "@chatFileSpoilerLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFilesAttached": "{count} files attached",
+  "@chatFilesAttached": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatFilesOpenFailed": "Couldn’t open your files",
+  "chatFilesOverLimit": "{count} files are over your {limit} upload limit",
+  "@chatFilesOverLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGroupInfo": "Group info",
+  "chatGroupMembers": "{count} members",
+  "@chatGroupMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatInteractionFailed": "This interaction failed",
+  "chatInteractionNoResponse": "The application did not respond",
+  "chatJumpToMessage": "Jump to message",
+  "chatJumpToNamedMessage": "Jump to {name}’s message",
+  "@chatJumpToNamedMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatJumpToNewest": "Jump to the newest messages",
+  "chatJustYouAnd": "Just you and {name}",
+  "@chatJustYouAnd": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLatestLoadFailed": "Couldn’t load the latest messages",
+  "chatLinkARoom": "A room",
+  "chatLinkDirectMessage": "Direct message",
+  "chatLinkRoomFallback": "room",
+  "chatLinkToRoom": "A link to this room",
+  "chatLinkedFrom": "Linked message from {name} in {where}. Jump to message",
+  "@chatLinkedFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLinkedLoading": "Linked message, loading",
+  "chatLinkedMessageUnavailable": "This message is unavailable",
+  "chatLinkedUnavailable": "Linked message, unavailable",
+  "chatLoadingMessages": "Loading messages",
+  "chatMaxFiles": "A message takes up to {count} files",
+  "@chatMaxFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatMemberMenu": "Member",
+  "chatMentionCount": "{count, plural, one{1 mention} other{{count} mentions}}",
+  "@chatMentionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatMentionNamed": "Mention {name}",
+  "@chatMentionNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMentionNoticeLabel": "{name} mentioned you {where}: {text}",
+  "@chatMentionNoticeLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMentionSuggestions": "Mention suggestions",
+  "chatMessageGone": "That message is gone",
+  "chatMessageNoun": "Message",
+  "chatMessageOptions": "Message options",
+  "chatMessagePlaceholder": "Message {place}",
+  "@chatMessagePlaceholder": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMessagesLoadFailed": "Couldn’t load messages",
+  "chatModalChooseExactly": "Choose {count}",
+  "@chatModalChooseExactly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatModalChooseRange": "Choose {min} to {max}",
+  "@chatModalChooseRange": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "chatModalMaxLength": "Must be at most {count} characters",
+  "@chatModalMaxLength": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatModalMinLength": "Must be at least {count} characters",
+  "@chatModalMinLength": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatModalSubmit": "Submit",
+  "chatNewMessageCount": "{count, plural, one{1 new message} other{{count} new messages}}",
+  "@chatNewMessageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatNewMessages": "New messages",
+  "chatNoCamera": "Duvet can’t use the camera",
+  "chatNoMessagesYet": "No messages yet. Say hi!",
+  "chatNoMicrophone": "Duvet can’t use the microphone",
+  "chatNotSent": "Message not sent",
+  "chatNotSentReason": "Message not sent: {reason}",
+  "@chatNotSentReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "chatNotSentShort": "Not sent",
+  "chatNotSentTooLarge": "Message not sent: too large",
+  "chatNoticeOptions": "Notice options",
+  "chatOpenProfile": "Open {name}’s profile",
+  "@chatOpenProfile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatOpenProfileMention": "Open {name}’s profile, mention {number}",
+  "@chatOpenProfileMention": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "chatOpenRoom": "Open #{room}",
+  "@chatOpenRoom": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "chatOpenUrl": "Open {url}",
+  "@chatOpenUrl": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "chatOptions": "Chat options",
+  "chatOriginalMessage": "Original message",
+  "chatPeopleCount": "{count, plural, one{1 person} other{{count} people}}",
+  "@chatPeopleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPersonUnknown": "unknown",
+  "chatPhotosOpenFailed": "Couldn’t open your photos",
+  "chatPickerEmoji": "Emoji",
+  "chatPickerGifs": "GIFs",
+  "chatPickerStickers": "Stickers",
+  "chatPin": "Pin",
+  "chatPinFailed": "Couldn’t pin the message",
+  "chatPinNotice": "{who} pinned {message} to this {where, select, room{room} other{conversation}}. See all {pins}.",
+  "@chatPinNotice": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      },
+      "pins": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPinNoticeLabel": "{who} pinned a message to this {where, select, room{room} other{conversation}}",
+  "@chatPinNoticeLabel": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPinNoticeMessage": "a message",
+  "chatPinNoticePins": "pinned messages",
+  "chatPinnedAnnounce": "Pinned",
+  "chatPinnedCountIn": "{count, plural, one{1 message in {where}} other{{count} messages in {where}}}",
+  "@chatPinnedCountIn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPinsEmpty": "Nothing pinned yet",
+  "chatPinsLoadFailed": "Couldn’t load the pinned messages",
+  "chatPinsLoading": "Loading pinned messages",
+  "chatPinsTitle": "Pinned messages",
+  "chatPreviewCallStarted": "started a call that lasted {duration}",
+  "@chatPreviewCallStarted": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPreviewCallUnanswered": "started a call. No one answered.",
+  "chatPreviewDeleted": "Message deleted",
+  "chatPreviewFiles": "{count, plural, one{Sent a file} other{Sent {count} files}}",
+  "@chatPreviewFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPreviewLink": "Sent a link",
+  "chatPreviewMessage": "Sent a message",
+  "chatPreviewPhotos": "{count, plural, one{Sent a photo} other{Sent {count} photos}}",
+  "@chatPreviewPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPreviewPinned": "pinned a message",
+  "chatPreviewSticker": "Sticker",
+  "chatQuickReactions": "Quick reactions",
+  "chatQuoteDeleted": "Original message was deleted",
+  "chatReactFailed": "Couldn’t react",
+  "chatReactWith": "React {emoji}",
+  "@chatReactWith": {
+    "placeholders": {
+      "emoji": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReactionAdd": "Add reaction",
+  "chatReactionClapping": "clapping",
+  "chatReactionHeart": "heart",
+  "chatReactionLaughing": "laughing",
+  "chatReactionSurprised": "surprised",
+  "chatReactionThumbsUp": "thumbs up",
+  "chatReactions": "Reactions",
+  "chatReactionsMore": "More reactions",
+  "chatRecording": "Recording",
+  "chatRecordingCancel": "Cancel recording",
+  "chatRecordingCancelled": "Recording cancelled",
+  "chatRecordingOne": "{name} is recording a voice message",
+  "@chatRecordingOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatRecordingSeconds": "Recording voice note, {count} seconds",
+  "@chatRecordingSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatRecordingSecondsHint": "Recording voice note, {count} seconds. Release to send, slide left to cancel, slide up to lock",
+  "@chatRecordingSecondsHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatRecordingSend": "Send voice note",
+  "chatRecordingSeveral": "Several people are recording voice messages",
+  "chatRecordingSlideHint": "Slide to cancel · release to send · up to lock",
+  "chatRecordingTwo": "{a} and {b} are recording voice messages",
+  "@chatRecordingTwo": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "chatRenameFailed": "Couldn’t rename {name}",
+  "@chatRenameFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatRenameRoom": "Rename room",
+  "chatReply": "Reply",
+  "chatReplyCancel": "Cancel reply",
+  "chatReplyCount": "{count, plural, one{1 reply} other{{count} replies}}",
+  "@chatReplyCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReplyingTo": "Replying to {name}",
+  "@chatReplyingTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReplyingToLabel": "Replying to {name}: {text}. Jump to message",
+  "@chatReplyingToLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatRevealSpoiler": "Reveal spoiler",
+  "chatRoomSuggestions": "Room suggestions",
+  "chatRoomTitleLabel": "Channel {room}",
+  "@chatRoomTitleLabel": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "chatRoomUnavailable": "That room isn’t available",
+  "chatRoomUnknown": "unknown",
+  "chatSaveEdit": "Save edit",
+  "chatSearchCountIn": "{count} in {where}",
+  "@chatSearchCountIn": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchDateAfter": "Messages after",
+  "chatSearchDateBefore": "Messages before",
+  "chatSearchDateOn": "Messages on",
+  "chatSearchDateTakes": "{filter}: takes a date like {example}",
+  "@chatSearchDateTakes": {
+    "placeholders": {
+      "filter": {
+        "type": "String"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchFailed": "The search failed",
+  "chatSearchFilterAfter": "Messages after a date",
+  "chatSearchFilterBefore": "Messages before a date, like {date}",
+  "@chatSearchFilterBefore": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchFilterDuring": "Messages on a date",
+  "chatSearchFilterFrom": "Messages by a member",
+  "chatSearchFilterIn": "Messages in a room",
+  "chatSearchFilterMentions": "Messages that mention a member",
+  "chatSearchHasTakes": "has: takes {values}",
+  "@chatSearchHasTakes": {
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchIn": "Search {where}",
+  "@chatSearchIn": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchManyResults": "1,000+ results",
+  "chatSearchMore": "More results",
+  "chatSearchNoMember": "No member is called {name}",
+  "@chatSearchNoMember": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchNoRoom": "No room is called {name}",
+  "@chatSearchNoRoom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchNothingIn": "Nothing found in {where}",
+  "@chatSearchNothingIn": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchPinnedTakes": "pinned: takes true or false",
+  "chatSearchResultCount": "{count, plural, one{1 result} other{{count} results}}",
+  "@chatSearchResultCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatSearchResultLabel": "{author}, {time}: {text}",
+  "@chatSearchResultLabel": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchResultLabelIn": "{author} in {where}, {time}: {text}",
+  "@chatSearchResultLabelIn": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "where": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchResultsLabel": "Search results",
+  "chatSearchSearching": "Searching…",
+  "chatSearchingShort": "Searching",
+  "chatSeeAllPinned": "See all pinned messages",
+  "chatSeeWhoReacted": "See who reacted",
+  "chatSend": "Send",
+  "chatSendAgain": "Send again",
+  "chatSendWhenBack": "messages will send when you’re back",
+  "chatShowTheMessage": "Show the message",
+  "chatStartHi": "Hi!",
+  "chatStartHowsItGoing": "How’s it going?",
+  "chatSwitchRoom": "switch channel",
+  "chatTapToRetry": "· tap to try again",
+  "chatThisConversation": "this conversation",
+  "chatThisSpace": "this Space",
+  "chatThread": "Thread",
+  "chatThreadPlaceholder": "Reply in thread",
+  "chatThreadView": "View thread",
+  "chatTodayAt": "Today at {time}",
+  "@chatTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTooLargeToSend": "Too large to send",
+  "chatTooShort": "Too short to send",
+  "chatTypingOne": "{name} is typing…",
+  "@chatTypingOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTypingSeveral": "Several people are typing…",
+  "chatTypingTwo": "{a} and {b} are typing…",
+  "@chatTypingTwo": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUnpinFailed": "Couldn’t unpin the message",
+  "chatUnpinNamedMessage": "Unpin {name}’s message",
+  "@chatUnpinNamedMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUnpinnedAnnounce": "Unpinned",
+  "chatUploadCancel": "Cancel upload",
+  "chatUploadCancelled": "Upload cancelled",
+  "chatUploading": "Uploading · {percent}%",
+  "@chatUploading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "chatUploadingOf": "Uploading {current} of {count} · {percent}%",
+  "@chatUploadingOf": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "chatUsed": "{name} used {what}",
+  "@chatUsed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "what": {
+        "type": "String"
+      }
+    }
+  },
+  "chatVoiceNoteDeleted": "Voice note deleted",
+  "chatVoiceNoteHold": "Voice note, touch and hold to record",
+  "chatVoiceNoteSending": "Sending…",
+  "chatVoiceRoom": "Voice room",
+  "chatWaitingForConnection": "Waiting for connection",
+  "chatWebhook": "Webhook",
+  "chatWhatRoomIsFor": "What {name} is for",
+  "@chatWhatRoomIsFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWhereDm": "in a direct message",
+  "chatWhereGroup": "in {name}",
+  "@chatWhereGroup": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWhereRoom": "in #{room} · {space}",
+  "@chatWhereRoom": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "chatYouPrefix": "You: {text}",
+  "@chatYouPrefix": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatYouReactedSuffix": ", you reacted",
+  "commonAdd": "Add",
+  "commonApply": "Apply",
+  "commonBack": "Back",
+  "commonCancel": "Cancel",
+  "commonCantBeUndone": "This can’t be undone.",
+  "commonCharsOf": "{count} of {max} characters",
+  "@commonCharsOf": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "commonClear": "Clear",
+  "commonClose": "Close",
+  "commonCloseNamed": "Close {name}",
+  "@commonCloseNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "commonCollapse": "Collapse",
+  "commonCopied": "Copied",
+  "commonCopy": "Copy",
+  "commonCopyLink": "Copy link",
+  "commonCreate": "Create",
+  "commonDelete": "Delete",
+  "commonDeleteItFailed": "Couldn’t delete it",
+  "commonDescription": "Description",
+  "commonDiscard": "Discard",
+  "commonDismiss": "Dismiss",
+  "commonDone": "Done",
+  "commonDoubleTapCopy": "Double tap to copy",
+  "commonEdit": "Edit",
+  "commonExpand": "Expand",
+  "commonIndexOf": "{index} of {count}",
+  "@commonIndexOf": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonInvite": "Invite",
+  "commonJoin": "Join",
+  "commonKeepEditing": "Keep editing",
+  "commonLeaveWithoutSaving": "Leave without saving? Your changes will be lost.",
+  "commonLinkCopied": "Link copied",
+  "commonListAnd": "{rest} and {last}",
+  "@commonListAnd": {
+    "placeholders": {
+      "rest": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "commonListOr": "{rest} or {last}",
+  "@commonListOr": {
+    "placeholders": {
+      "rest": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "commonLoading": "Loading…",
+  "commonLoadingShort": "Loading",
+  "commonMore": "More",
+  "commonName": "Name",
+  "commonNo": "No",
+  "commonNone": "None",
+  "commonOpen": "Open",
+  "commonOptional": "Optional",
+  "commonOptions": "Options",
+  "commonOwner": "Owner",
+  "commonPaste": "Paste",
+  "commonRemove": "Remove",
+  "commonRename": "Rename",
+  "commonRenameItFailed": "Couldn’t rename it",
+  "commonRenameNamed": "Rename {name}",
+  "@commonRenameNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "commonRetry": "Retry",
+  "commonSave": "Save",
+  "commonSearch": "Search",
+  "commonSelected": "Selected",
+  "commonSending": "Sending…",
+  "commonShare": "Share",
+  "commonSomeone": "Someone",
+  "commonSomeoneLower": "someone",
+  "commonTooLong": "Too long: {count} of {max} characters",
+  "@commonTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "commonTryAgain": "Try again",
+  "commonUnknown": "Unknown",
+  "commonUnsavedChanges": "Unsaved changes",
+  "commonUpToChars": "Up to {count} characters",
+  "@commonUpToChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonYes": "Yes",
+  "commonYou": "You",
+  "dateFull": "{day} {month} {year}",
+  "@dateFull": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "dateToday": "Today",
+  "dateWeekdayDayMonth": "{weekday}, {day} {month}",
+  "@dateWeekdayDayMonth": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      },
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "dateYesterday": "Yesterday",
+  "devAppChangeFailed": "Couldn’t change the application",
+  "devAppCreateFailed": "Couldn’t create the application",
+  "devAppDeleteFailed": "Couldn’t delete the application",
+  "devApplication": "Application",
+  "devBot": "Bot",
+  "devBotCreateFailed": "Couldn’t create the bot",
+  "devBotDeleteFailed": "Couldn’t delete the bot",
+  "devBotLoadFailed": "Couldn’t load the bot",
+  "devBotShownWhere": "Shown wherever the bot is added to a Space.",
+  "devBotToken": "Bot token",
+  "devBotTokenBody": "Copy it now: it won’t be shown again. Anyone with it can act as the bot.",
+  "devChangeBannerFailed": "Couldn’t change its banner",
+  "devChangeDisplayNameFailed": "Couldn’t change its display name",
+  "devChangePictureFailed": "Couldn’t change its picture",
+  "devChangeUsernameFailed": "Couldn’t change its username",
+  "devCommandsDetail": "What people type / to use",
+  "devCopyBotInviteHint": "Double tap to copy its bot’s invite link",
+  "devCopyInviteLink": "Copy invite link",
+  "devCopyInviteLinkDetail": "Adds the bot to a Space",
+  "devCopyToken": "Copy token",
+  "devDeleteAppBody": "Its bot is deleted with it, and removed from every Space.",
+  "devDeleteApplication": "Delete application",
+  "devDeleteBotBody": "It will be removed from every Space it is in.",
+  "devDeleteBotTitle": "Delete the bot?",
+  "devDeleteTeam": "Delete team",
+  "devDeleteTeamBody": "All its applications will be deleted, and their bots with them.",
+  "devInviteByEmail": "Invite by email",
+  "devInviteCount": "{count, plural, one{1 invite} other{{count} invites}}",
+  "@devInviteCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "devInviteDeclineFailed": "Couldn’t decline the invite",
+  "devInviteFailed": "Couldn’t invite them",
+  "devInviteLinkCopied": "Invite link copied",
+  "devInviteToTeam": "Invite to {team}",
+  "@devInviteToTeam": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "devNewApplication": "New application",
+  "devNewTeam": "New team",
+  "devPicture": "Picture",
+  "devPublic": "Public",
+  "devPublicOff": "Only the team’s members can add its bot",
+  "devPublicOn": "Anyone can add its bot",
+  "devRemoveBanner": "Remove banner",
+  "devRemoveBannerFailed": "Couldn’t remove its banner",
+  "devRemoveDisplayName": "Remove display name",
+  "devRemoveDisplayNameFailed": "Couldn’t remove its display name",
+  "devRemoveFromTeam": "Remove from team",
+  "devRemoveMemberBody": "They lose access to {team} and its applications.",
+  "@devRemoveMemberBody": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "devRemoveMemberFailed": "Couldn’t remove them",
+  "devRemovePicture": "Remove picture",
+  "devRemovePictureFailed": "Couldn’t remove its picture",
+  "devResetTokenBody": "The old token stops working at once.",
+  "devResetTokenDetail": "The old one stops working",
+  "devResetTokenFailed": "Couldn’t reset the token",
+  "devResetTokenTitle": "Reset the token?",
+  "devTeamCreateFailed": "Couldn’t create the team",
+  "devTeamDeleteFailed": "Couldn’t delete the team",
+  "devTeamInvites": "Team invites",
+  "devTeamJoinFailed": "Couldn’t join {team}",
+  "@devTeamJoinFailed": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "devTeamJoined": "You joined {team}",
+  "@devTeamJoined": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "devTeamLoadFailed": "Couldn’t load the team",
+  "devTeamLoading": "Loading the team",
+  "devTeamOptions": "Team options",
+  "devTeamRenameFailed": "Couldn’t rename the team",
+  "devTeamsLoadFailed": "Couldn’t load your teams",
+  "devTeamsLoading": "Loading teams",
+  "devTeamsNone": "No teams yet. Make one to build applications and bots.",
+  "devTransfer": "Transfer",
+  "devTransferBody": "They become its owner: they manage it and its applications, and only they can delete it or hand it on. You stay in the team.",
+  "devTransferFailed": "Couldn’t transfer the team",
+  "devTransferTitle": "Transfer {team} to {name}?",
+  "@devTransferTitle": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogFieldRequired": "This field is required",
+  "e2eAlreadyInGroup": "They’re in this group already.",
+  "e2eApprovalAnotherWaits": "A device you approved is still setting up: approve another once it's done.",
+  "e2eApprovalAsks": "A new device asks to read your encrypted conversations.",
+  "e2eApprovalClose": "Close",
+  "e2eApprovalCode": "Type this code into your new device:",
+  "e2eApprovalConfirm": "Confirm",
+  "e2eApprovalFailed": "Couldn't approve the device. Check your connection, then try again.",
+  "e2eApprovalFingerprintLine": "Approve it only if it's the device you're setting up now, and it shows the same 16 characters. The Duvet app on a computer shows them in a box of its own, outside its window: don't approve it if they're only in its window. Duvet in a browser shows them on its page.",
+  "e2eApprovalListed": "This device is set up for your account already.",
+  "e2eApprovalName": "The device calls itself “{name}”.",
+  "@e2eApprovalName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eApprovalNo": "No",
+  "e2eApprovalOver": "This attempt ended: begin again.",
+  "e2eApprovalOverHere": "This approval can't go on any more: start it again on the new device.",
+  "e2eApprovalTitle": "Approve your new device",
+  "e2eApprovalUnfinished": "It was approved here before, but didn't finish setting up: it's taken off your device list first, then approved again.",
+  "e2eApprovalWaiting": "Waiting for your new device…",
+  "e2eApprovalWaits": "A device you approved is still setting up: you can change your devices once it's done.",
+  "e2eApprovalYes": "It's mine",
+  "e2eChangeKeys": "Change security keys",
+  "e2eChangeKeysAction": "Change keys",
+  "e2eChangeKeysConfirm": "Make new security keys and a new recovery key for your account? Your contacts will see that your keys changed.",
+  "e2eChangeKeysTitle": "Change security keys?",
+  "e2eCloseNotice": "Close this notice",
+  "e2eCodeAccept": "Accept",
+  "e2eCodeFingerprint": "Fingerprint: {fingerprint}",
+  "@e2eCodeFingerprint": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eCodeFingerprintLine": "Your other device shows the same 16 characters.",
+  "e2eCodeLabel": "Code",
+  "e2eCodeWaiting": "Open Duvet on another of your devices: it asks whether this device is yours.",
+  "e2eDeleteDataFailed": "Couldn't delete this device's data. Try again.",
+  "e2eDeleteDeviceConfirm": "Delete this device's encrypted conversations and their keys, and sign out?",
+  "e2eDeleteListedDeviceConfirm": "Delete this device's encrypted conversations and their keys, and sign out? Without your recovery key, their history is lost unless another of your devices still holds it. This device stays on your device list until you remove it on another device.",
+  "e2eDeleteOnlyDeviceConfirm": "This is your only device with your encrypted conversations: without your recovery key, their history is lost. Delete them and their keys, and sign out?",
+  "e2eDeviceActionFailed": "Couldn't change your devices. Check your connection, then try again.",
+  "e2eDeviceAddedOn": "added {date}",
+  "@e2eDeviceAddedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceById": "the device whose ID starts with {id}",
+  "@e2eDeviceById": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceNotSetUp": "Not set up",
+  "e2eDeviceRemoveAlong": "This also removes {names}, whose earlier removal didn't finish.",
+  "@e2eDeviceRemoveAlong": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceRemoveAway": "{count, plural, one{Duvet no longer lists {devices}. If you didn't remove it or change your password, cancel.} other{Duvet no longer lists {devices}. If you didn't remove them or change your password, cancel.}}",
+  "@e2eDeviceRemoveAway": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceRemoveListedText": "It's signed out, and reads none of your encrypted conversations from now on. If it was lost or stolen, change your security keys too: with new keys, whoever has it can't add devices to your account or read what's sent from now on. You'll save a new recovery key, and your contacts see that your keys changed.",
+  "e2eDeviceRemoveNamed": "Remove {name}",
+  "@e2eDeviceRemoveNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceRemoveText": "It's signed out, and reads none of your encrypted conversations from now on.",
+  "e2eDeviceRemoveTitle": "Remove {name}?",
+  "@e2eDeviceRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceRenamed": "{first} (listed later as {last})",
+  "@e2eDeviceRenamed": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eDeviceUnfinished": "A device you approved didn't finish setting up: approve it again from that device, or remove it here.",
+  "e2eDeviceUnnamed": "a device",
+  "e2eDevices": "Devices",
+  "e2eDevicesChangedMeanwhile": "Your devices changed meanwhile. Try again.",
+  "e2eDevicesFailed": "Couldn't load your devices.",
+  "e2eDevicesLead": "Each place you're signed in to Duvet. Those on your device list read your encrypted conversations.",
+  "e2eDevicesLoading": "Loading your devices…",
+  "e2eDmMembersFixed": "A direct message’s members don’t change.",
+  "e2eDownload": "Download",
+  "e2eFailed": "Encrypted conversations couldn't open on this device.",
+  "e2eFinish": "Finish",
+  "e2eFinishKeys": "Finish changing your security keys",
+  "e2eFinishWithout": "Finish without them",
+  "e2eFirstDevice": "Set up end-to-end encryption for your direct messages.",
+  "e2eFirstDeviceFinish": "Finish setting up end-to-end encryption for your direct messages.",
+  "e2eFirstListLeavesOut": "Your password change took {devices} off your account: Finish takes them off your device list too.",
+  "@e2eFirstListLeavesOut": {
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eKeysAgain": "A device that left your account may still hold your security keys: change them once more, so it can't read what's sent from now on.",
+  "e2eLastSeenOn": "Last seen {day}",
+  "@e2eLastSeenOn": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eLastSeenToday": "Last seen today",
+  "e2eLastSeenYesterday": "Last seen yesterday",
+  "e2eLostKey": "Your encrypted conversations can't be opened on this device: its key is gone.",
+  "e2eNewDevice": "Set up this device to read your encrypted conversations.",
+  "e2eNewDeviceFinish": "Finish setting up this device.",
+  "e2eNoApprover": "None of your other devices can approve this one: use your recovery key, or start over.",
+  "e2eNotInConversation": "You aren’t in this conversation any more.",
+  "e2eNotInGroupAnyMore": "They aren’t in this group any more.",
+  "e2eNotInGroupYet": "This device isn't in this conversation's group yet. Leave it from another of your devices.",
+  "e2eOnlyOwnerChanges": "Only the group’s owner changes its members.",
+  "e2eQrLabel": "A code for setting up this device",
+  "e2eRecoveryContinue": "Continue",
+  "e2eRecoveryCopied": "Copied",
+  "e2eRecoveryCopy": "Copy",
+  "e2eRecoveryFailed": "Your keys couldn't be saved. Check your connection, then try again.",
+  "e2eRecoveryFileText": "Duvet recovery key\n\n{key}\n",
+  "@e2eRecoveryFileText": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eRecoveryKey": "Recovery key",
+  "e2eRecoveryKeyMistyped": "That isn't your recovery key: check what you typed, then try again.",
+  "e2eRecoveryKeyUse": "Use recovery key",
+  "e2eRecoveryKeyWrong": "This recovery key doesn't open your encrypted conversations: check it's your latest one.",
+  "e2eRecoveryLater": "Later",
+  "e2eRecoverySaveFile": "Save file",
+  "e2eRecoveryWhy": "It's the only way to read your encrypted conversations on a new device if you don't have this one. Keep it somewhere safe: Duvet can't show it again.",
+  "e2eRemove": "Remove",
+  "e2eRemoveAndChangeKeys": "Remove and change keys",
+  "e2eResetFinish": "Finish starting over with new security keys.",
+  "e2eRotationFinish": "Finish changing your security keys.",
+  "e2eRotationGone": "This change of your security keys can't finish with {devices}, which another of your devices took off your account meanwhile. Finish it without them: the recovery key it showed still works.",
+  "@e2eRotationGone": {
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eRotationRelisted": "Another of your devices changed your security keys and kept a device you removed here, so this device can't take them. To use encrypted conversations here again, delete this device's data and set it up again.",
+  "e2eRotationStuck": "This change of your security keys can't finish: another of your devices changed your devices or keys meanwhile, and the recovery key it showed won't work. Change your security keys on another of your devices, or delete this device's data and set it up again.",
+  "e2eRotationWhy": "Your security keys changed, and with them your recovery key. Keep this one somewhere safe: Duvet can't show it again.",
+  "e2eSafetyCameraUnavailable": "Duvet can't use the camera here. Compare the numbers instead.",
+  "e2eSafetyChanged": "{name}'s security number changed: compare the new one before you mark them verified.",
+  "@e2eSafetyChanged": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyCodesDontMatch": "These codes don't match: this isn't your security number with {name}. Compare the numbers, or scan again.",
+  "@e2eSafetyCodesDontMatch": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyCompareScan": "Compare these numbers with the ones on {name}'s device, in person or on a call, or scan the code their phone shows.",
+  "@e2eSafetyCompareScan": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyDigits": "Security number with {name}",
+  "@e2eSafetyDigits": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyFailed": "Couldn't load the security number. Check your connection, then try again.",
+  "e2eSafetyLoading": "Loading the security number…",
+  "e2eSafetyNone": "{name} hasn't set up encrypted conversations yet, so there's no security number to compare.",
+  "@e2eSafetyNone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyNotACode": "That isn't a security number's code.",
+  "e2eSafetyQrLabel": "A code of your security number with {name}",
+  "@e2eSafetyQrLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyScanFailed": "Couldn't check that code. Check your connection, then try again.",
+  "e2eSafetyScanLine": "Point the camera at the code on {name}'s phone.",
+  "@e2eSafetyScanLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eSafetyScanTheirCode": "Scan their code",
+  "e2eScanAgain": "Scan again",
+  "e2eScanCameraUnavailable": "Duvet can't use the camera here. On your new device, tap «{action}»: this device asks you then.",
+  "@e2eScanCameraUnavailable": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "e2eScanCheckFailed": "Couldn't check this code. Try again.",
+  "e2eScanLine": "Point the camera at the code your new device shows.",
+  "e2eScanNotACode": "This isn't a code for setting up a device.",
+  "e2eScanNotYours": "This code is for a device that isn't signed in to your account.",
+  "e2eScanOver": "This approval can't go on any more: scan your new device's code again.",
+  "e2eScanSent": "Your new device finishes setting up now.",
+  "e2eScanTitle": "Set up a new device",
+  "e2eScanUnsent": "Couldn't reach your new device. Try again.",
+  "e2eSetUp": "Set up",
+  "e2eSetUpAgain": "Set up again",
+  "e2eSetupAgain": "Your devices changed while this one was being set up: set it up again.",
+  "e2eSetupApproveBegin": "Approve from another device",
+  "e2eSetupApproveHeading": "With another of your devices",
+  "e2eSetupFailed": "Couldn't set up this device. Check your connection, then try again.",
+  "e2eSetupKeyHeading": "With your recovery key",
+  "e2eSetupQrLineMobile": "Scan this code with Duvet on another of your phones.",
+  "e2eSetupStartOverHeading": "Without your key or another device",
+  "e2eSetupTitle": "Set up this device",
+  "e2eShareLimitWhen": "{count, plural, one{in 1 minute} other{in {count} minutes}}",
+  "@e2eShareLimitWhen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "e2eStartOver": "Start over",
+  "e2eStartOverConfirm": "Delete this device's encrypted conversations and their keys, and set it up again as a new device? Your other devices keep theirs.",
+  "e2eStartOverLine": "New security keys for your account, and nothing from before on this device.",
+  "e2eThisDevice": "This device",
+  "e2eYouShared": "You shared {range} with {b}",
+  "@e2eYouShared": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "errorCantReachDuvet": "Couldn’t reach Duvet. Check your connection.",
+  "errorCantReachDuvetShort": "Couldn’t reach Duvet",
+  "errorNoAnswer": "Duvet didn’t answer. Check your connection and try again.",
+  "errorNoConnection": "No connection. Check it and try again.",
+  "errorSpaceDeleteOwnerOnly": "Only the Space’s owner can delete it",
+  "licensesAndroidLibraries": "Android libraries",
+  "licensesCoreNoticesMissing": "This build doesn't have the encryption core's third-party notices.",
+  "licensesGradleNoticesMissing": "This build doesn't have the notices of the Android libraries it ships.",
+  "licensesTextMissing": "This build doesn't have this library's licence.",
+  "mascotEmpty": "The Duvet ghost looking at an empty message",
+  "mascotHello": "The Duvet ghost waving hello",
+  "mascotOffline": "The Duvet ghost asleep",
+  "mascotOops": "The Duvet ghost looking surprised",
+  "mascotTyping": "The Duvet ghost typing",
+  "mascotUnderDuvet": "The Duvet ghost tucked in bed under a duvet",
+  "mediaAudio": "Audio",
+  "mediaAudioFile": "Audio file",
+  "mediaAudioFileNamed": "Audio file {name}",
+  "@mediaAudioFileNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaCantSaveToPhotos": "Duvet can’t save to your photos",
+  "mediaChoosePhoto": "Choose photo",
+  "mediaCropLabel": "Picture to crop. Pinch to zoom, drag to move",
+  "mediaCropUse": "Use",
+  "mediaDoubleTapOpen": "Double tap to open",
+  "mediaDoubleTapPlay": "Double tap to play",
+  "mediaDoubleTapReveal": "Double tap to reveal",
+  "mediaDoubleTapToSend": "Double tap to send",
+  "mediaEmojiNoMatch": "No emoji match “{query}”",
+  "@mediaEmojiNoMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaEmojiRecent": "Recently used",
+  "mediaEmojiRemoveRecent": "Remove from recently used",
+  "mediaEmojiResults": "Results",
+  "mediaEmojiSearch": "Search emoji",
+  "mediaFileOpenFailed": "Couldn’t open the file",
+  "mediaFileOptions": "File options",
+  "mediaGifAttribution": "GIFs from KLIPY",
+  "mediaGifCelebrate": "Celebrate",
+  "mediaGifEmpty": "No GIFs found",
+  "mediaGifLoadFailed": "Couldn’t load GIFs. Check your connection and try again.",
+  "mediaGifNamed": "GIF, {name}",
+  "@mediaGifNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaGifSearch": "Search GIFs",
+  "mediaGifThanks": "Thanks",
+  "mediaGifTired": "Tired",
+  "mediaGifTrending": "Trending",
+  "mediaGifYes": "Yes",
+  "mediaImage": "Image",
+  "mediaImagePreview": "Image preview",
+  "mediaJumpToSection": "Jump to {section}",
+  "@mediaJumpToSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaKindFile": "File",
+  "mediaKindGif": "GIF",
+  "mediaKindPhoto": "Photo",
+  "mediaKindVideo": "Video",
+  "mediaPause": "Pause",
+  "mediaPauseNamed": "Pause {name}",
+  "@mediaPauseNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaPhotoLabel": "Photo, {name}",
+  "@mediaPhotoLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaPhotoLabelAction": "Photo, {name}. {action}",
+  "@mediaPhotoLabelAction": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaPhotoOf": "Photo {index} of {count}",
+  "@mediaPhotoOf": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaPhotoSaveFailed": "Couldn’t save the photo",
+  "mediaPhotoShareFailed": "Couldn’t share the photo",
+  "mediaPickerLabel": "Emoji and stickers",
+  "mediaPickerLabelGifs": "Emoji, stickers and GIFs",
+  "mediaPictureChangeOrRemove": "Change or remove",
+  "mediaPictureLoadFailed": "Couldn’t load the picture. Try again",
+  "mediaPictureNotSet": "Not set",
+  "mediaPictureReadFailed": "Couldn’t read this picture",
+  "mediaPlay": "Play",
+  "mediaPlayNamed": "Play {name}",
+  "@mediaPlayNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaPlayVoiceNote": "Play voice note",
+  "mediaPlayingAt": "playing, {time} in",
+  "@mediaPlayingAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaRotate": "Rotate",
+  "mediaSaveFailed": "Couldn’t save the file",
+  "mediaSavedNamed": "Saved {name}",
+  "@mediaSavedNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaSavedToPhotos": "Saved to your photos",
+  "mediaSearchClear": "Clear search",
+  "mediaShareFailed": "Couldn’t share the file",
+  "mediaShareNamed": "Share {name}",
+  "@mediaShareNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaSpeed": "Speed, {speed}",
+  "@mediaSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaSpoiler": "Spoiler",
+  "mediaSpoilerPhotoLabel": "Spoiler, Photo, {name}",
+  "@mediaSpoilerPhotoLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaStickerNamed": "Sticker, {name}",
+  "@mediaStickerNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaStickerSearch": "Search stickers",
+  "mediaStickerUnavailable": "Sticker unavailable",
+  "mediaStickersNoMatch": "No stickers match “{query}”",
+  "@mediaStickersNoMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaStickersNone": "Your Spaces have no stickers yet",
+  "mediaStopAndClose": "Stop and close",
+  "mediaTakePhoto": "Take photo",
+  "mediaTapToRetry": "Tap to try again",
+  "mediaTimeOf": "{elapsed} of {length}",
+  "@mediaTimeOf": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaUnknownSize": "unknown size",
+  "mediaVideoFailed": "Couldn’t play this video",
+  "mediaVideoLabel": "Video, {name}",
+  "@mediaVideoLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaVideoLabelAction": "Video, {name}. {action}",
+  "@mediaVideoLabelAction": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaVideoPlayLabel": "Video, {name}. Play",
+  "@mediaVideoPlayLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaVideoPreviewPlay": "Video preview. Play",
+  "mediaVoiceMessage": "Voice message",
+  "mediaVoiceNoteFrom": "Voice note from {name}",
+  "@mediaVoiceNoteFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaYourVoiceNote": "Your voice note",
+  "mediaYoutubeVideo": "YouTube video",
+  "modBanBody": "They leave the Space, lose their roles and can’t join again while banned.",
+  "modBanConfirm": "Ban",
+  "modBanFailed": "Couldn’t ban {name}",
+  "@modBanFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "modBanFromSpace": "Ban from Space",
+  "modBanTitle": "Ban {name} from {space}?",
+  "@modBanTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "modBanned": "Banned",
+  "modBannedFrom": "Banned {name} from {space}",
+  "@modBannedFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "modKickBody": "They leave the Space and lose their roles. They can join again with an invite.",
+  "modKickConfirmButton": "Kick",
+  "modKickFailed": "Couldn’t kick {name}",
+  "@modKickFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "modKickFromSpace": "Kick from Space",
+  "modKickTitle": "Kick {name} from {space}?",
+  "@modKickTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "modKicked": "Kicked {name} from {space}",
+  "@modKicked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "modReason": "Reason",
+  "peopleActivities": "Activities",
+  "peopleActivity": "Activity",
+  "peopleAddFailed": "Couldn’t add {name}",
+  "@peopleAddFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleAddFriendHint": "Add a friend by user ID or username",
+  "peopleAddSpaceNameLabel": "Space name",
+  "peopleAddYouHint": "Friends add you by your code or your user ID.",
+  "peopleAskedNamed": "Asked {name}",
+  "@peopleAskedNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleBadgeSillyDetail": "A badge on their profile",
+  "peopleBotInviteLoading": "Loading the bot",
+  "peopleByArtist": "by {artist}",
+  "@peopleByArtist": {
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleCancelRequest": "Cancel request",
+  "peopleCancelRequestFailed": "Couldn’t cancel the request",
+  "peopleCantInvite": "You can’t invite people",
+  "peopleCantInviteTo": "You can’t invite people to {space}. Ask someone who runs it for a link.",
+  "@peopleCantInviteTo": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleCantInviteToRoom": "You can’t invite people to #{room}",
+  "@peopleCantInviteToRoom": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleCodeCameraUnavailable": "Duvet can’t use the camera here. Add your friend by their user ID instead.",
+  "peopleCodeImage": "A QR code of your user ID",
+  "peopleCodeLine": "Friends scan it with Duvet on their phone to add you.",
+  "peopleCodeLookupFailed": "Couldn’t find who this code belongs to.",
+  "peopleCodeLookupOffline": "Couldn’t reach Duvet. Check your connection and scan again.",
+  "peopleCodeTitle": "Your Duvet code",
+  "peopleConversationCallMenu": "Start a call",
+  "peopleConversationCallingElsewhere": "Calling from another device",
+  "peopleConversationGroupFallback": "Group",
+  "peopleConversationVideoCall": "Video call",
+  "peopleConversationVoiceCall": "Voice call",
+  "peopleCopyYourId": "Copy your ID",
+  "peopleDeclineNamed": "Decline {name}",
+  "@peopleDeclineNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleDoubleTapOptions": "Double tap for options",
+  "peopleElapsed": "{time} elapsed",
+  "@peopleElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleExpiry12Hours": "12 hours",
+  "peopleExpiry1Day": "1 day",
+  "peopleExpiry1Hour": "1 hour",
+  "peopleExpiry30Minutes": "30 minutes",
+  "peopleExpiry6Hours": "6 hours",
+  "peopleExpiry7Days": "7 days",
+  "peopleFindOnSpotify": "Find {song} on Spotify",
+  "@peopleFindOnSpotify": {
+    "placeholders": {
+      "song": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleFlagStaffDetail": "Sets anyone’s flags and badges",
+  "peopleFlags": "Flags",
+  "peopleFlagsBadges": "Badges",
+  "peopleFlagsLoadFailed": "Couldn’t load their flags and badges",
+  "peopleFlagsLoading": "Loading their flags and badges",
+  "peopleFlagsSaveFailed": "Couldn’t save {name}’s flags and badges",
+  "@peopleFlagsSaveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleFlagsSaved": "Saved {name}’s flags and badges",
+  "@peopleFlagsSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleFlagsTitle": "Edit flags and badges",
+  "peopleFriendRequestSent": "Friend request sent",
+  "peopleFriends": "Friends",
+  "peopleFriendsAdd": "Add friend",
+  "peopleFriendsLoading": "Loading friends",
+  "peopleFriendsOnly": "You can only message friends. Send them a friend request first.",
+  "peopleFriendsOnlyNamed": "You can only message friends. Send {name} a friend request first.",
+  "@peopleFriendsOnlyNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleFriendsRemove": "Remove friend",
+  "peopleFriendsUserId": "User ID",
+  "peopleFriendsWithRequests": "{count, plural, one{Friends, 1 friend request} other{Friends, {count} friend requests}}",
+  "@peopleFriendsWithRequests": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleGroupAddPeople": "Add people",
+  "peopleGroupLeaveAction": "Leave group",
+  "peopleGroupLeaveConfirm": "Leave the group?",
+  "peopleGroupNameOptional": "Group name · optional",
+  "peopleGroupPeopleCount": "Group · {count} people",
+  "@peopleGroupPeopleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleGroupRenameFailed": "Couldn’t rename the group",
+  "peopleGroupRenameMenu": "Rename group",
+  "peopleIdCopied": "ID copied",
+  "peopleInviteExpired": "This invite has expired",
+  "peopleInviteExpiresAfter": "Expires after",
+  "peopleInviteExpiresIn": "This link expires in {time}.",
+  "@peopleInviteExpiresIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleInviteLandIn": "They’ll land in #{room}.",
+  "@peopleInviteLandIn": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleInviteLink": "Invite link",
+  "peopleInviteLinkOrCode": "Invite link or code",
+  "peopleInviteLoading": "Loading the invite",
+  "peopleInviteMakeFailed": "Couldn’t make a link",
+  "peopleInviteMakeFailedStatus": "The server couldn’t make a link ({status})",
+  "@peopleInviteMakeFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleInviteMaking": "Making a link…",
+  "peopleInviteNever": "Never",
+  "peopleInviteNeverExpires": "This link never expires.",
+  "peopleInvitePeopleTo": "Invite people to {space}",
+  "@peopleInvitePeopleTo": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleInviteRefused": "The server refused the link",
+  "peopleInviteSpaceLabel": "{space}, {count} members",
+  "@peopleInviteSpaceLabel": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleInviteTitle": "Invite people",
+  "peopleInviteTo": "Invite to {space}",
+  "@peopleInviteTo": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleInvitedToSpace": "YOU’RE INVITED TO A SPACE",
+  "peopleJoinFailed": "Couldn’t join",
+  "peopleJoinSpace": "Join {space}",
+  "@peopleJoinSpace": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleJoinSpaceFailed": "Couldn’t join the Space",
+  "peopleJoinTitle": "Join a Space",
+  "peopleJoinedSpace": "You joined {space}",
+  "@peopleJoinedSpace": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleMatching": "Matching “{query}”",
+  "@peopleMatching": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleMemberCount": "{count, plural, one{1 member} other{{count} members}}",
+  "@peopleMemberCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleMemberCountShort": "{count, plural, one{{count} member} other{{count} members}}",
+  "@peopleMemberCountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleMemberNotFound": "Member not found",
+  "peopleMembersHide": "Hide members",
+  "peopleMembersLoadFailed": "Couldn’t load members",
+  "peopleMembersLoading": "Loading members",
+  "peopleMembersShow": "Show members",
+  "peopleMembersTitle": "Members",
+  "peopleMenuVoiceMove": "Move to…",
+  "peopleMessage": "Message",
+  "peopleMutualSpaces": "Mutual Spaces",
+  "peopleNameOrUsername": "Name or username",
+  "peopleNewChatFailed": "Couldn’t open the chat",
+  "peopleNewConversation": "New conversation",
+  "peopleNewConversationTo": "To",
+  "peopleNoFriendsAdded": "No friends added yet",
+  "peopleNoFriendsToAdd": "No friends available to add",
+  "peopleNoFriendsYet": "No friends yet",
+  "peopleNoMembersMatch": "No members match “{query}”",
+  "@peopleNoMembersMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleNoOneCalled": "No one called @{name} shares a Space or a chat with you",
+  "@peopleNoOneCalled": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleNoOneFound": "No one found",
+  "peopleNoOneHereYet": "No one here yet",
+  "peopleNotADuvetCode": "That isn’t a Duvet code.",
+  "peopleNotAllowedHere": "Not allowed in this Space",
+  "peopleNotAnInviteLink": "That isn’t an invite link",
+  "peopleNotInSpace": "Not in this Space",
+  "peopleNothingHereYet": "Nothing here yet.",
+  "peopleOfflineCount": "Offline — {count}",
+  "@peopleOfflineCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleOnAlbum": "on {album}",
+  "@peopleOnAlbum": {
+    "placeholders": {
+      "album": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleOnlineCount": "Online — {count}",
+  "@peopleOnlineCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleOnlineOfAll": "{online} online · {count}",
+  "@peopleOnlineOfAll": {
+    "placeholders": {
+      "online": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleOpenConversationFailed": "Couldn’t open a conversation with {name}",
+  "@peopleOpenConversationFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleOpenConversationFailedShort": "Couldn’t open a conversation",
+  "peopleOpenSpace": "Open {space}",
+  "@peopleOpenSpace": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peoplePresenceDnd": "Do not disturb",
+  "peoplePresenceOffline": "Offline",
+  "peoplePresenceOnline": "Online",
+  "peopleProfileAbout": "About",
+  "peopleProfileAccept": "Accept request",
+  "peopleProfileChangeBanner": "Change banner",
+  "peopleProfileNoPermissions": "No permissions",
+  "peopleProfileOf": "{name}’s profile",
+  "@peopleProfileOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleProfilePermissions": "Permissions",
+  "peopleRemoveBotBody": "It leaves the Space and loses its roles. It can be added again later.",
+  "peopleRemoveBotTitle": "Remove {name} from {space}?",
+  "@peopleRemoveBotTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleRemoveFailed": "Couldn’t remove {name}",
+  "@peopleRemoveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleRemoveFromSpace": "Remove from Space",
+  "peopleRenameGroupLabel": "Rename group, {name}",
+  "@peopleRenameGroupLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleRequestAskedAt": "Asked {time}",
+  "@peopleRequestAskedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleRequestSendFailed": "Couldn’t send the request",
+  "peopleRequestSentAt": "Sent {time}",
+  "@peopleRequestSentAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleRolesChangeFailed": "Couldn’t change {name}’s roles",
+  "@peopleRolesChangeFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleRolesIn": "Roles in {space}",
+  "@peopleRolesIn": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleScanACode": "Scan a code",
+  "peopleScanAgain": "Scan again",
+  "peopleScanCodeLine": "Point the camera at a friend’s Duvet code.",
+  "peopleScanCodeTitle": "Scan a Duvet code",
+  "peopleScanFriendCode": "Scan a friend’s code",
+  "peopleShareLink": "Share link",
+  "peopleShowYourCode": "Show your code",
+  "peopleStartConversation": "Start conversation",
+  "peopleStartConversationFailed": "Couldn’t start the conversation",
+  "peopleStartGroupWith": "Start group with {count} people",
+  "@peopleStartGroupWith": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleTabAll": "All {count}",
+  "@peopleTabAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleTabPending": "Pending {count}",
+  "@peopleTabPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleTabSent": "Sent {count}",
+  "@peopleTabSent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleTransferSpaceBody": "They become its owner. You stay a member with your roles, and only they can delete the Space or hand it on.",
+  "peopleTransferSpaceFailed": "Couldn’t transfer {space}",
+  "@peopleTransferSpaceFailed": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleTransferSpaceTitle": "Transfer {space} to {name}?",
+  "@peopleTransferSpaceTitle": {
+    "placeholders": {
+      "space": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleWaitingCount": "{count} waiting",
+  "@peopleWaitingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleYouAsked": "You asked",
+  "peopleYourCode": "Your code",
+  "peopleYourOwnCode": "That’s your own code.",
+  "permAdministrator": "Administrator",
+  "permAdministratorDetail": "Every permission, in every room",
+  "permBanMembers": "Ban members",
+  "permBanMembersDetail": "Keep those below their highest role out",
+  "permCameraScreen": "Camera and screen",
+  "permCameraScreenDetail": "Turn on a camera, share the screen",
+  "permChangeNickname": "Change nickname",
+  "permChangeNicknameDetail": "Their own name in this Space",
+  "permDeleteOthersMessages": "Delete others’ messages",
+  "permDeleteOthersMessagesDetail": "In every room they can see",
+  "permGroupMembers": "Members",
+  "permGroupMessages": "Messages",
+  "permGroupSpace": "Space",
+  "permGroupVoice": "Voice",
+  "permInvitePeople": "Invite people",
+  "permInvitePeopleDetail": "Make invite links",
+  "permJoinVoice": "Join voice",
+  "permJoinVoiceDetail": "Come into voice rooms",
+  "permKickMembers": "Kick members",
+  "permKickMembersDetail": "Remove those below their highest role; they can come back",
+  "permManageBots": "Manage bots",
+  "permManageBotsDetail": "Add and remove bots",
+  "permManageEmojis": "Manage emojis",
+  "permManageFiles": "Manage files",
+  "permManageFilesDetail": "Delete anyone’s uploads",
+  "permManageInvites": "Manage invites",
+  "permManageInvitesDetail": "See and revoke every link",
+  "permManageRoles": "Manage roles",
+  "permManageRolesDetail": "Make roles and give them out",
+  "permManageRooms": "Manage rooms",
+  "permManageRoomsDetail": "Create, rename, move, delete",
+  "permManageStickers": "Manage stickers",
+  "permManageStorage": "Manage storage",
+  "permManageStorageDetail": "Where the Space’s files are kept",
+  "permManageWebhooks": "Manage webhooks",
+  "permManageWebhooksDetail": "Let other apps post",
+  "permMoveMembers": "Move members",
+  "permMoveMembersDetail": "Move those below their highest role to another voice room, or out",
+  "permMuteMembers": "Mute members",
+  "permMuteMembersDetail": "Mute and deafen those below their highest role",
+  "permPinMessages": "Pin messages",
+  "permPinMessagesDetail": "Keep things findable",
+  "permSeeRooms": "See rooms",
+  "permSeeRoomsDetail": "Read the rooms they’re let into",
+  "permSendMessages": "Send messages",
+  "permSendMessagesDetail": "Write in text rooms",
+  "permSpeak": "Speak",
+  "permSpeakDetail": "Be heard in voice rooms",
+  "permUploadRenameDelete": "Upload, rename, delete",
+  "permVideo": "Video",
+  "pushChannelCalls": "Calls",
+  "pushChannelMessages": "Messages",
+  "pushChannelVoiceMessages": "Voice messages",
+  "pushSignInAgain": "Sign in again to get notifications",
+  "roleAboveYours": "It’s at or above your highest role, so only those above it change it.",
+  "roleAdminsFirst": "Admins first",
+  "roleAdminsFirstBody": "Roles with Administrator go to the top, then those that manage part of the Space. The rest keep their order below them. Everyone sees the new order.",
+  "roleAdminsFirstTitle": "Put admin roles first?",
+  "roleColorDefault": "default",
+  "roleColorDefaultOption": "Default",
+  "roleColorGradient": "gradient, {stops}",
+  "@roleColorGradient": {
+    "placeholders": {
+      "stops": {
+        "type": "String"
+      }
+    }
+  },
+  "roleColorGradientOption": "Gradient",
+  "roleColorSolid": "Solid",
+  "roleColorTo": "to",
+  "roleCreateFailed": "Couldn’t create the role",
+  "roleDelete": "Delete role",
+  "roleDeleteBody": "Everyone who has it loses it. This can’t be undone.",
+  "roleDeleteFailed": "Couldn’t delete the role",
+  "roleDoubleTapOrMove": "Double tap to edit, or use actions to move it",
+  "roleEdit": "Edit role",
+  "roleEveryoneInSpace": "Everyone in the Space",
+  "roleManage": "Manage",
+  "roleNameColor": "Name color",
+  "roleNameColorCaption": "Names only, never fills",
+  "roleNameColorLabel": "Name color: {colors}",
+  "@roleNameColorLabel": {
+    "placeholders": {
+      "colors": {
+        "type": "String"
+      }
+    }
+  },
+  "roleNew": "New role",
+  "roleNoMiddle": "No middle",
+  "roleOnlyBelowYours": "Roles can only go below your highest role",
+  "roleOrderHint": "Higher roles outrank those below them. Drag a role by its edge to move it.",
+  "rolePreviewLabel": "Preview: {name}, {colors}",
+  "@rolePreviewLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "colors": {
+        "type": "String"
+      }
+    }
+  },
+  "roleReorder": "Reorder",
+  "roleReordering": "Reordering…",
+  "roleSaveFailed": "Couldn’t save {name}",
+  "@roleSaveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "roleShowSeparately": "Show members separately",
+  "roleShowSeparatelyDetail": "In the member list, those online show under this role’s name",
+  "roleShownSeparately": "shown separately",
+  "roleStopEnd": "End",
+  "roleStopMiddle": "Middle",
+  "roleStopStart": "Start",
+  "roleWhichStop": "Which stop",
+  "roleWhoHas": "Who has {role}",
+  "@roleWhoHas": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "roomPermAddMember": "Add a member",
+  "roomPermAddMemberCaption": "Their own permissions here, over their roles",
+  "roomPermAddMemberShort": "Add member",
+  "roomPermChangeFailed": "Couldn’t change the permission",
+  "roomPermEveryoneHasTheirs": "Everyone has theirs already",
+  "roomPermFor": "For",
+  "roomPermGeneral": "General",
+  "roomPermHere": "Here",
+  "roomPermIfVoice": "If it’s a voice room",
+  "roomPermInThisRoom": "In this room",
+  "roomPermInviteDetail": "Links to this room",
+  "roomPermManage": "Manage the room",
+  "roomPermManageDetail": "Its name, what it’s for, and these",
+  "roomPermMembersLoadFailed": "Couldn’t load the members. Close this and try again.",
+  "roomPermNoOneByName": "No one by that name",
+  "roomPermRemoveFailed": "Couldn’t remove {name}’s permissions",
+  "@roomPermRemoveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "roomPermRemoveOwn": "Remove {name}’s own permissions",
+  "@roomPermRemoveOwn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "roomPermRoleDefault": "Role default",
+  "roomPermSee": "See the room",
+  "roomPermSeeDetail": "And read its messages",
+  "roomPermTheirRoles": "Their roles",
+  "roomPermTheirsAlone": "Theirs alone, over what their roles say",
+  "roomPermVideoDetail": "Camera and screen, if it’s a voice room",
+  "roomPermWriteHere": "Write here",
+  "roomPermissionAllow": "Allow",
+  "roomPermissionDeny": "Deny",
+  "roomSectionWebhooks": "Webhooks",
+  "roomWebhookCopyGithubUrl": "Copy GitHub URL",
+  "roomWebhookCopyUrl": "Copy URL",
+  "roomWebhookResetToken": "Reset token",
+  "searchAll": "All",
+  "searchEverythingHint": "Search messages, people and Spaces",
+  "searchMessages": "Messages",
+  "searchNothingFor": "Nothing found for “{query}”",
+  "@searchNothingFor": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "searchPeople": "People",
+  "settingsAppIcon": "App icon",
+  "settingsAppIconNote": "Your home screen shows it once you close Duvet. Some launchers need a restart first.",
+  "settingsAppsNone": "No applications yet.",
+  "settingsAppsTitle": "Applications",
+  "settingsBannerChangeFailed": "Couldn’t change the banner",
+  "settingsBannerRemoveFailed": "Couldn’t remove the banner",
+  "settingsBioLabel": "About me",
+  "settingsBioPlaceholder": "A few words about you",
+  "settingsBioUnsupported": "This server can’t save a bio yet: it needs the latest API",
+  "settingsBotCreate": "Create bot",
+  "settingsBotDelete": "Delete bot",
+  "settingsBucketAccessKey": "Access key ID",
+  "settingsBucketActivate": "Activate",
+  "settingsBucketActive": "Active",
+  "settingsBucketAddConfirmButton": "Yes, add bucket",
+  "settingsBucketBucketName": "Bucket name",
+  "settingsBucketDeactivate": "Deactivate",
+  "settingsBucketEditTitle": "Edit bucket",
+  "settingsBucketEndpoint": "Endpoint",
+  "settingsBucketNoLimit": "No limit",
+  "settingsBucketRegion": "Region",
+  "settingsBucketSecretKey": "Secret access key",
+  "settingsChangeProfilePhoto": "Change profile photo",
+  "settingsCodeTheme": "Code theme",
+  "settingsCodeThemeCustom": "Custom",
+  "settingsCodeThemeGithub": "GitHub’s colors, as on the desktop",
+  "settingsCodeThemeLead": "A VS Code color theme’s JSON, by its link.",
+  "settingsCodeThemeLink": "Theme link",
+  "settingsCodeThemeOnBubbles": "and on your bubbles",
+  "settingsCodeThemePreview": "Preview. {where}",
+  "@settingsCodeThemePreview": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsCodeThemeReadFailed": "Couldn’t read a VS Code theme there",
+  "settingsCodeThemeUsedIn": "Used in {mode, select, dark{dark} other{light}} mode",
+  "@settingsCodeThemeUsedIn": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsCodeTitle": "Code blocks",
+  "settingsColorHexFormat": "Use #RRGGBB, as #30A46C",
+  "settingsCustomColor": "Custom color",
+  "settingsCustomColorNamed": "Custom color, {hex}",
+  "@settingsCustomColorNamed": {
+    "placeholders": {
+      "hex": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDeleteAccount": "Delete account",
+  "settingsDeleteAccountBody": "It goes at once and for good: this can’t be undone. Your messages stay, from “Deleted user”, and you leave your groups. Spaces and teams you own must be handed on or deleted first.",
+  "settingsDeleteAccountFailed": "Couldn’t delete your account. Try again.",
+  "settingsDeleteAccountGroupsChanged": "Your groups changed while your account was being deleted. Try again.",
+  "settingsDeleteAccountQuestion": "Delete your account?",
+  "settingsDeleteAccountUnanswered": "Duvet didn’t answer, and your account may be deleted already. Check your connection and try again.",
+  "settingsDisplayName": "Display name",
+  "settingsDoubleTap": "Double tap",
+  "settingsEmailUnverified": "Email not verified",
+  "settingsGroupDeveloper": "Developer",
+  "settingsHandOnFirst": "Hand these on or delete them first",
+  "settingsHexCode": "Hex code",
+  "settingsIconBlack": "Black",
+  "settingsIconViolet": "Violet",
+  "settingsMessageLayout": "Message layout",
+  "settingsMessagesBubbles": "Bubbles",
+  "settingsMessagesFlat": "Flat rows",
+  "settingsMessagesNote": "Flat rows fit more on screen; bubbles are easier to follow.",
+  "settingsNoiseSuppressionDetail": "Filters background noise from your microphone",
+  "settingsPhotoBannerNote": "Your photo and banner show on your profile.",
+  "settingsPhotoChangeFailed": "Couldn’t change the photo",
+  "settingsPhotoRemoveFailed": "Couldn’t remove the photo",
+  "settingsProfile": "Profile",
+  "settingsProfilePhoto": "Profile photo",
+  "settingsProfileSaveFailed": "Couldn’t save your profile",
+  "settingsRemoveProfilePhoto": "Remove profile photo",
+  "settingsReplyGesture": "Reply to a message",
+  "settingsSectionAccount": "My account",
+  "settingsSectionAppearance": "Appearance",
+  "settingsSectionAttachments": "Attachments",
+  "settingsSectionAudio": "Audio",
+  "settingsSectionSecurity": "Security",
+  "settingsSignInTitle": "Sign-in",
+  "settingsSignOut": "Sign out",
+  "settingsSignOutText": "Your encrypted conversations stay on this device for when you sign in again.",
+  "settingsSignOutTitle": "Sign out?",
+  "settingsSoundJoinVoice": "Join voice",
+  "settingsSoundLeaveVoice": "Leave voice",
+  "settingsSoundMaster": "Master volume",
+  "settingsSoundNotifications": "Notifications",
+  "settingsSoundScreenShareOff": "Screen share off",
+  "settingsSoundScreenShareOn": "Screen share on",
+  "settingsSoundVolumeOf": "{sound} volume",
+  "@settingsSoundVolumeOf": {
+    "placeholders": {
+      "sound": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSoundsAll": "All sounds",
+  "settingsSoundsEach": "Each sound",
+  "settingsStorageDefault": "Default storage",
+  "settingsSwipeLeft": "Swipe left",
+  "settingsSwipeRight": "Swipe right",
+  "settingsTeam": "Team",
+  "settingsTeamAdmin": "Admin",
+  "settingsTeamInviteSent": "Invite sent",
+  "settingsTeamInvitedBy": "Invited by {name}",
+  "@settingsTeamInvitedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTeamTransfer": "Transfer ownership",
+  "settingsTeamTransferDone": "{name} owns {team} now",
+  "@settingsTeamTransferDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTeamsTitle": "Teams",
+  "settingsThemeDark": "Dark",
+  "settingsThemeLight": "Light",
+  "settingsThemeSystem": "System",
+  "settingsThemeTitle": "Theme",
+  "settingsUseDefault": "Use the default",
+  "settingsVoiceFaces": "Faces in voice",
+  "settingsVoiceFacesDetail": "Voice tiles show everyone’s animated face instead of their picture",
+  "settingsVoiceTitle": "Voice",
+  "settingsVolumeOff": "Off",
+  "shellAddSpaceIcon": "Add a Space icon",
+  "shellAudioOutput": "Audio output",
+  "shellBadgeSilly": "Silly",
+  "shellCalls": "Calls",
+  "shellChangeSpaceIcon": "Change the Space icon",
+  "shellChats": "Chats",
+  "shellConnecting": "Connecting",
+  "shellCreateSpace": "Create a Space",
+  "shellCreateSpaceButton": "Create Space",
+  "shellCreateSpaceFailed": "Couldn’t create the Space",
+  "shellCreateSpaceNext": "Rooms, roles and invites come next.",
+  "shellCreateSpaceUnanswered": "Duvet didn’t answer. Check Spaces before trying again: it may have been made.",
+  "shellFlagStaff": "Staff",
+  "shellJoinOrCreate": "Join or create",
+  "shellJoinOrCreateSpace": "Join or create a Space",
+  "shellJoinWithInvite": "Join with an invite",
+  "shellKeptOnDevice": "Kept on this device.",
+  "shellLeaveFailed": "Couldn’t leave",
+  "shellLeaveSpaceBody": "You’ll need a new invite to come back.",
+  "shellLeaveSpaceNamed": "Leave {name}?",
+  "@shellLeaveSpaceNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shellLoadingChats": "Loading chats",
+  "shellLoadingSpaces": "Loading spaces",
+  "shellMarkAllRead": "Mark all as read",
+  "shellMenu": "Menu",
+  "shellNewSpace": "New Space",
+  "shellNoConversations": "No conversations yet",
+  "shellNoRooms": "No rooms here yet",
+  "shellNoSpaces": "You’re not in any spaces",
+  "shellNotificationsMenu": "Notifications",
+  "shellNotifyAll": "All messages",
+  "shellNotifyChangeFailed": "Couldn’t change the notifications",
+  "shellNotifyDefaultLevel": "Default ({level})",
+  "@shellNotifyDefaultLevel": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "shellNotifyMentions": "Only mentions",
+  "shellNotifyNothing": "Nothing",
+  "shellNowAcceptRequestFailed": "Couldn’t accept the request",
+  "shellNowDeclineRequestFailed": "Couldn’t decline the request",
+  "shellNowFewerRooms": "Show fewer rooms",
+  "shellNowInVoice": "In voice now",
+  "shellNowMessageFriend": "Message {name}",
+  "@shellNowMessageFriend": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shellNowMoreFriends": "{count} more friends online, open Friends",
+  "@shellNowMoreFriends": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shellNowMoreRooms": "{count} more rooms",
+  "@shellNowMoreRooms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shellNowOnlineFriends": "Online friends",
+  "shellNowWantsFriends": "Wants to be friends",
+  "shellOffline": "Offline",
+  "shellOnlineCount": "{count} online",
+  "@shellOnlineCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shellOrder": "Order",
+  "shellPasteDuvetLink": "Paste a duvet.chat link",
+  "shellPickChatHere": "Pick a chat to open it here",
+  "shellPinToTop": "Pin to top",
+  "shellPinned": "Pinned",
+  "shellReconnecting": "Reconnecting",
+  "shellRoomCategory": "Category",
+  "shellRoomCreate": "Create room",
+  "shellRoomDelete": "Delete room",
+  "shellRoomTypeText": "Text room",
+  "shellRooms": "Rooms",
+  "shellSettings": "Settings",
+  "shellShowingSaved": "· showing saved messages",
+  "shellShownOnInvites": "Shown on invites",
+  "shellSortGateway": "As Duvet lists them",
+  "shellSortName": "By name",
+  "shellSpaceAboutLabel": "What’s it about? · optional",
+  "shellSpaceFallback": "Space",
+  "shellSpaceGone": "This space is gone",
+  "shellSpaceLeaveItem": "Leave Space",
+  "shellSpaceMenuLabel": "{name}, Space menu",
+  "@shellSpaceMenuLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shellSpaceUnreadRooms": "{name}, unread rooms",
+  "@shellSpaceUnreadRooms": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shellSpaces": "Spaces",
+  "shellStartCommunity": "Start your own community",
+  "shellTabOf": "Tab {index} of {count}",
+  "@shellTabOf": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shellTapSquareIcon": "Tap the square to add an icon",
+  "shellUnpin": "Unpin",
+  "shellUnreadLabel": "{label}, unread",
+  "@shellUnreadLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "shellUnreadWord": "unread",
+  "shellView": "View",
+  "shellViewCards": "Cards",
+  "shellViewGrid": "Grid",
+  "shellViewList": "List",
+  "shellViewSort": "View and sort",
+  "shellViewSortSpaces": "View and sort Spaces",
+  "shellYou": "You",
+  "shellYourSpace": "Your Space",
+  "spaceAlreadyGone": "This Space is already gone",
+  "spaceAssetAdd": "Add {kind, select, emoji{emoji} other{sticker}}",
+  "@spaceAssetAdd": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceAssetAddFailed": "Couldn’t add the {kind, select, emoji{emoji} other{sticker}}",
+  "@spaceAssetAddFailed": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceAssetDelete": "Delete {kind, select, emoji{emoji} other{sticker}}",
+  "@spaceAssetDelete": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceAssetDeleteBody": "Messages that used it show its name instead.",
+  "spaceAssetNameTitle": "Name the {kind, select, emoji{emoji} other{sticker}}",
+  "@spaceAssetNameTitle": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceAssetsLoadFailed": "Couldn’t load them",
+  "spaceAssetsLoading": "Loading {kind, select, emoji{emojis} other{stickers}}",
+  "@spaceAssetsLoading": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceAssetsNone": "No {kind, select, emoji{emojis} other{stickers}} yet",
+  "@spaceAssetsNone": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceAssetsNote": "Anyone here may use them. Those who manage {kind, select, emoji{emojis} other{stickers}} add and change them.",
+  "@spaceAssetsNote": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceBackTo": "Back to {name}",
+  "@spaceBackTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceBackToMembers": "Back to Members",
+  "spaceBanOf": "{name}’s ban",
+  "@spaceBanOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceBannedBy": "banned by {name}",
+  "@spaceBannedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceBannedCount": "{count} banned",
+  "@spaceBannedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spaceBansDoubleTapUnban": "Double tap to unban",
+  "spaceBansLoadFailed": "Couldn’t load the bans",
+  "spaceBansLoading": "Loading bans",
+  "spaceBansNoReasonGiven": "No reason given",
+  "spaceBansNone": "No one is banned",
+  "spaceBansSearch": "Search by name, ID or reason",
+  "spaceBansUnban": "Unban",
+  "spaceCantMove": "You can’t move {name}",
+  "@spaceCantMove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceCategoryEmpty": "No rooms. Move one here from its options.",
+  "spaceCategoryHint": "A heading to group rooms under",
+  "spaceCategoryNamed": "Category {name}",
+  "@spaceCategoryNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceCharsLeft": "{count, plural, one{1 character left} other{{count} characters left}}",
+  "@spaceCharsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spaceCreateRoomFailed": "Couldn’t create {name}",
+  "@spaceCreateRoomFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceDeleteBody": "It goes for everyone in it, with its rooms and messages. Type its name to delete it.",
+  "spaceDeleteButton": "Delete Space",
+  "spaceDeleteCategoryBody": "Its rooms stay, without a category.",
+  "spaceDeleteFailed": "Couldn’t delete the Space",
+  "spaceDeleteFailedStatus": "Couldn’t delete the Space ({status})",
+  "@spaceDeleteFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "spaceDeleteNamed": "Delete {name}?",
+  "@spaceDeleteNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceDeleteUnsupported": "This server can’t delete Spaces yet: it needs the latest API",
+  "spaceDetails": "Details",
+  "spaceDoubleTapOrMove": "Double tap for options, or use actions to move it",
+  "spaceDoubleTapOrMoveCategory": "Double tap for options, or use actions to move it with its rooms",
+  "spaceEmojisAndStickers": "Emojis and stickers",
+  "spaceEveryoneSeesChange": "Everyone in the Space sees the change.",
+  "spaceGifCropped": "This GIF is over {kib} KiB or {side} px, so it goes up cropped and resized",
+  "@spaceGifCropped": {
+    "placeholders": {
+      "kib": {
+        "type": "int"
+      },
+      "side": {
+        "type": "int"
+      }
+    }
+  },
+  "spaceGifReadFailed": "Couldn’t read this GIF",
+  "spaceGone": "This Space is gone",
+  "spaceIcon": "Icon",
+  "spaceIntegrations": "Integrations",
+  "spaceInviteDoubleTapRevoke": "Double tap to revoke",
+  "spaceInviteExpires": "Expires {date}, {time}",
+  "@spaceInviteExpires": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceInviteNeverExpires": "Never expires",
+  "spaceInviteNew": "New invite",
+  "spaceInviteRevokeBody": "The link stops working. People who joined with it stay.",
+  "spaceInviteRevokeFailed": "Couldn’t revoke the link",
+  "spaceInviteRevokeLink": "Revoke link",
+  "spaceInviteRevokeTitle": "Revoke {code}?",
+  "@spaceInviteRevokeTitle": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceInvitesActive": "{count} active",
+  "@spaceInvitesActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spaceInvitesLoadFailed": "Couldn’t load the invites",
+  "spaceInvitesLoading": "Loading invites",
+  "spaceInvitesNone": "No invite links",
+  "spaceLeaveEmptyToClear": "Leave it empty to clear it.",
+  "spaceLinkTo": "A link to {name}",
+  "@spaceLinkTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceMemberNoRoles": "This Space has no roles yet",
+  "spaceMembersLoadFailed": "Couldn’t load the members",
+  "spaceMembersNoMatch": "No one matches",
+  "spaceMembersRoleNone": "No roles",
+  "spaceMembersSearch": "Search members",
+  "spaceMembersSearchPlaceholder": "Search by name or ID",
+  "spaceMembersStanding": "{count, plural, one{{count} member · {standing}} other{{count} members · {standing}}}",
+  "@spaceMembersStanding": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "standing": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceMoveFailed": "Couldn’t move {name}",
+  "@spaceMoveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceMoveRoomTo": "Move #{room} to",
+  "@spaceMoveRoomTo": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceNewCategory": "New category",
+  "spaceNewTextRoom": "New text room",
+  "spaceNewVoiceRoom": "New voice room",
+  "spaceNoCategory": "No category",
+  "spaceNoMembers": "No members",
+  "spaceNoRoomsYet": "No rooms yet",
+  "spaceOverviewBanner": "Banner",
+  "spaceOverviewDetail": "Name, icon, banner",
+  "spaceOverviewLocale": "Locale",
+  "spaceOverviewNotifications": "Default notifications",
+  "spaceOverviewNotificationsLine": "Members are notified of this until they choose for themselves.",
+  "spaceRemoveIcon": "Remove icon",
+  "spaceRoleColor": "Color",
+  "spaceRoleName": "Role name",
+  "spaceRoles": "Roles",
+  "spaceRoomDescriptionHint": "What this room is for",
+  "spaceSaveFailed": "Couldn’t save the Space",
+  "spaceSectionBans": "Bans",
+  "spaceSectionEmojis": "Emojis",
+  "spaceSectionInvites": "Invites",
+  "spaceSectionOverview": "Overview",
+  "spaceSectionStorage": "Storage",
+  "spaceSettings": "Space settings",
+  "spaceStandingAdmin": "you are an admin",
+  "spaceStandingHelper": "you help run it",
+  "spaceStandingOwner": "you own it",
+  "spaceStickersLoadFailed": "Couldn’t load stickers",
+  "spaceTextRoomHint": "Messages, pictures and files",
+  "spaceTransferDone": "{name} owns {space} now",
+  "@spaceTransferDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceUnbanBody": "Unbanned, they can join again with an invite.",
+  "spaceUnbanFailed": "Couldn’t unban {name}",
+  "@spaceUnbanFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceUnbanned": "{name} can join again",
+  "@spaceUnbanned": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceUnknownUser": "Unknown user",
+  "spaceVoiceRoomHint": "Talk, and share a screen",
+  "spaceWhatItsAbout": "What it’s about",
+  "statusChangeEmoji": "Change the emoji",
+  "statusChangeFailed": "Couldn’t change your status",
+  "statusChangeFailedStatus": "Couldn’t change your status ({status})",
+  "@statusChangeFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "statusCustomEmojiPick": "Choose an emoji",
+  "statusCustomTextLabel": "Status",
+  "statusCustomTitle": "Set a custom status",
+  "statusHint": "What’s happening?",
+  "statusSetFailed": "Couldn’t set your status",
+  "statusUnsupported": "This server can’t set a status yet: it needs the latest API",
+  "storageBucketOff": "Off",
+  "storageBuckets": "Buckets",
+  "storageBucketsNote": "Connect an S3-compatible bucket. While one is active, the Space’s uploads go to it.",
+  "storageDeleteAll": "Delete all files",
+  "storageDeleteAllBody": "{count, plural, one{Delete all 1 file in this Space, including ones posted in messages? This can’t be undone.} other{Delete all {count} files in this Space, including ones posted in messages? This can’t be undone.}}",
+  "@storageDeleteAllBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageDeleteAllTitle": "Delete all files?",
+  "storageDeleteFile": "Delete file",
+  "storageDeleteFileBody": "It goes from every message it’s in. This can’t be undone.",
+  "storageDeleteNamed": "Delete {name}",
+  "@storageDeleteNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageFileDeleteFailed": "Couldn’t delete the file",
+  "storageFiles": "Files",
+  "storageFilesDeleteFailed": "Couldn’t delete the files",
+  "storageFilesLoading": "Loading files",
+  "storageInAMessage": "In a message",
+  "storageKindImages": "Images",
+  "storageLargest": "Largest",
+  "storageLoadFailed": "Couldn’t load the storage",
+  "storageLoading": "Loading storage",
+  "storageLoadingThe": "Loading the storage",
+  "storageMeterLabel": "{used} of {max} used: images {images}, files {files}, voice {voice}",
+  "@storageMeterLabel": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      },
+      "images": {
+        "type": "String"
+      },
+      "files": {
+        "type": "String"
+      },
+      "voice": {
+        "type": "String"
+      }
+    }
+  },
+  "storageNoFiles": "No files",
+  "storageNoFilesYet": "No files yet",
+  "storageOfUsed": "of {max} used",
+  "@storageOfUsed": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "storageUsed": "{size} used",
+  "@storageUsed": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageUsedByFiles": "{size} used by {count} files",
+  "@storageUsedByFiles": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageUsedNoQuota": "used · no quota",
+  "storageUsedOf": "{used} of {max}",
+  "@storageUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "storageVoice": "Voice",
+  "storageYourBuckets": "Your buckets",
+  "storageYourOwn": "Your own storage",
+  "webhookAddPicture": "Add a picture",
+  "webhookChangePicture": "Change picture",
+  "webhookCreateFailed": "Couldn’t create the webhook",
+  "webhookDelete": "Delete webhook",
+  "webhookDeleteBody": "Apps using it can’t post any more. Its messages stay.",
+  "webhookGithubNote": "Paste it as a GitHub repository’s webhook: its pushes, issues and pull requests post here.",
+  "webhookNew": "New webhook",
+  "webhookNewUrl": "New URL",
+  "webhookNewUrlFailed": "Couldn’t make a new URL",
+  "webhookPictureNote": "Its past messages keep theirs",
+  "webhookPostsIn": "Posts in #{room}",
+  "@webhookPostsIn": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "webhookUrlBody": "Copy it now: it won’t be shown again. Anyone with it can post as {name}.",
+  "@webhookUrlBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "webhookUrlOf": "{name}’s URL",
+  "@webhookUrlOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "webhooksLoadFailed": "Couldn’t load the webhooks",
+  "webhooksLoading": "Loading webhooks",
+  "webhooksNone": "No webhooks. Make one to let another app post in a room.",
+  "windowYoutubePlayer": "YouTube video"
+}
