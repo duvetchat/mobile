@@ -1136,12 +1136,32 @@ class StickerView extends StatelessWidget {
   final String url;
   final String? name;
 
+  /// A default sticker's pictures: the one for the theme, animated, or still when the system asks for less motion.
+  final DefaultStickerArt? art;
+
   /// A tap opens it full screen, to zoom in, as a picture does.
   final bool zoomable;
-  const StickerView({required this.url, this.name, this.zoomable = false, super.key});
+  const StickerView({required this.url, this.name, this.zoomable = false, super.key}) : art = null;
+
+  /// A default sticker: its animation (an animated WebP, which [Image] plays as an animated custom emoji's), for the
+  /// theme's background.
+  StickerView.defaultOne(DefaultStickerArt this.art, {this.zoomable = false, super.key}) : url = '', name = art.name;
+
+  String _url(BuildContext context) => switch (art) {
+    final art? => art.url(
+      dark: Theme.of(context).brightness == Brightness.dark,
+      still: MediaQuery.disableAnimationsOf(context),
+    ),
+    null => url,
+  };
 
   void _open(BuildContext context) => openImageViewer(context, [
-    MessageAttachment(id: 'sticker:$url', filename: name ?? 'Sticker', contentType: 'image/png', url: url),
+    MessageAttachment(
+      id: 'sticker:${_url(context)}',
+      filename: name ?? 'Sticker',
+      contentType: art == null ? 'image/png' : 'image/webp',
+      url: _url(context),
+    ),
   ]);
 
   @override
@@ -1157,7 +1177,7 @@ class StickerView extends StatelessWidget {
   );
 
   Widget _sticker(BuildContext context) => Image(
-    image: cachedImage(url, cacheWidth: (160 * MediaQuery.devicePixelRatioOf(context)).round()),
+    image: cachedImage(_url(context), cacheWidth: (160 * MediaQuery.devicePixelRatioOf(context)).round()),
     width: 160,
     height: 160,
     fit: BoxFit.contain,

@@ -36,6 +36,9 @@ class _Bubble extends StatelessWidget {
   final MessageDirectory directory;
   final String? stickerName;
 
+  /// A default sticker's pictures, for one of those ([ChatMessage.defaultStickerId]).
+  final DefaultStickerArt? stickerArt;
+
   /// Being edited in the composer.
   final bool editing;
 
@@ -101,6 +104,7 @@ class _Bubble extends StatelessWidget {
     required this.onLongPress,
     this.lifted = false,
     this.stickerName,
+    this.stickerArt,
     this.editing = false,
     this.flash = false,
     this.waiting = false,
@@ -172,6 +176,11 @@ class _Bubble extends StatelessWidget {
           GestureDetector(
             onDoubleTap: onDoubleTap,
             child: StickerView(url: m.stickerUrl!, name: stickerName, zoomable: !lifted),
+          )
+        else if (stickerArt case final art?)
+          GestureDetector(
+            onDoubleTap: onDoubleTap,
+            child: StickerView.defaultOne(art, zoomable: !lifted),
           ),
         if (text.isNotEmpty)
           if (isJumboEmoji(text))

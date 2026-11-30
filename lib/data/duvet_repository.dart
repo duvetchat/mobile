@@ -24,6 +24,7 @@ import '../e2e/thumbnails.dart';
 import 'links.dart' show duvetDomain;
 import 'cache.dart';
 import 'call_notices.dart';
+import 'default_stickers.dart';
 import 'images.dart' show clearImageCache, prefetchImages;
 import 'message_tokens.dart';
 import 'models.dart';
@@ -1622,7 +1623,11 @@ class DuvetRepository implements ChatRepository {
                   ),
             ],
             filesGone: row.attachments.isNotEmpty && !engine.holdsFiles(nonce),
-            stickerUrl: stickerAttachmentId == null ? null : attachmentUrl(stickerAttachmentId),
+            stickerUrl: switch (stickerFields(stickerAttachmentId).stickerAttachmentId) {
+              final attachment? => attachmentUrl(attachment),
+              null => null,
+            },
+            defaultStickerId: stickerFields(stickerAttachmentId).defaultStickerId,
             reply: switch (replyTo) {
               final id? => switch (page.where((m) => m.id == id).firstOrNull) {
                 final original? => MessageReply(
@@ -1678,7 +1683,7 @@ class DuvetRepository implements ChatRepository {
           text: content.isEmpty ? null : content,
           replyTo: replyTo,
           mentionReplied: mentionReplied,
-          stickerAttachmentId: sticker?.attachmentId,
+          stickerAttachmentId: sticker?.sendId,
           files: files,
         ),
         onProgress: onProgress,
@@ -3861,7 +3866,8 @@ class DuvetRepository implements ChatRepository {
           content,
           nonce: nonce,
           files: upload,
-          stickerAttachmentId: sticker?.attachmentId,
+          stickerAttachmentId: sticker?.art == null ? sticker?.attachmentId : null,
+          defaultStickerId: sticker?.defaultId,
           messageReference: replyTo == null
               ? null
               : duvet.MessageReference(type: duvet.MessageReferenceType.reply, messageId: replyTo, roomId: roomId),
@@ -4081,7 +4087,8 @@ class DuvetRepository implements ChatRepository {
     final empty = (row.text ?? '').isEmpty && row.attachments.isEmpty;
     final held = _arrived[id] ?? latest.value[row.conversationId];
     final sticker = empty && held?.id == id ? held?.stickerUrl : null;
-    if (empty && sticker == null) return null;
+    final defaultSticker = empty && held?.id == id ? held?.defaultStickerId : null;
+    if (empty && sticker == null && defaultSticker == null) return null;
     final me = profile.value;
     return SearchHit(
       target: ConversationTarget(row.conversationId),
@@ -4096,6 +4103,7 @@ class DuvetRepository implements ChatRepository {
         createdAt: DateTime.fromMillisecondsSinceEpoch(row.sentAt).toLocal(),
         edited: row.editedAt != null,
         stickerUrl: sticker,
+        defaultStickerId: defaultSticker,
         attachments: sealedAttachments(row, const {}),
         // A voice note by its convention (Ruling 11), as the chat draws it.
         isVoice: drawnAs(text: row.text, attachments: row.attachments, sticker: false) == Drawn.voiceNote,
@@ -6102,19 +6110,22 @@ class DuvetRepository implements ChatRepository {
 
   @override
   Future<List<Sticker>> stickers() async {
-    final pending = _stickers ??= _call((api) => api.listMyStickers()).then(
-      (list) => [
-        for (final s in list)
-          if (s.deletedAt == null)
-            Sticker(
-              id: s.id,
-              name: s.name,
-              attachmentId: s.attachmentId,
-              url: attachmentUrl(s.attachmentId),
-              spaceId: s.spaceId,
-            ),
-      ],
-    );
+    final pending = _stickers ??= Future.wait([
+      _defaultStickers(),
+      _call((api) => api.listMyStickers()).then(
+        (list) => [
+          for (final s in list)
+            if (s.deletedAt == null)
+              Sticker(
+                id: s.id,
+                name: s.name,
+                attachmentId: s.attachmentId,
+                url: attachmentUrl(s.attachmentId),
+                spaceId: s.spaceId,
+              ),
+        ],
+      ),
+    ]).then((both) => [...both[0], ...both[1]]);
     try {
       return await pending;
     } catch (_) {
@@ -6122,6 +6133,50 @@ class DuvetRepository implements ChatRepository {
       rethrow;
     }
   }
+
+  // The default stickers' pictures, by ID, as the API's list gave them (stickers()).
+  final Map<String, DefaultStickerArt> _defaultArt = {};
+
+  /// The default stickers, the API's list's, which needs no session; none when it fails, so the Spaces' still show.
+  Future<List<Sticker>> _defaultStickers() async {
+    try {
+      final manifest = await _call((api) => api.listDefaultStickers());
+      final stickers = [
+        for (final pack in manifest.packs)
+          for (final s in pack.stickers)
+            Sticker.defaultOne(
+              DefaultStickerArt(
+                id: s.id,
+                name: s.name,
+                packName: pack.name,
+                tags: s.tags,
+                animated: (light: _rootUrl(s.files.webp.light), dark: _rootUrl(s.files.webp.dark)),
+                still: (light: _rootUrl(s.files.still.light), dark: _rootUrl(s.files.still.dark)),
+              ),
+            ),
+      ];
+      for (final s in stickers) {
+        _defaultArt[s.id] = s.art!;
+      }
+      return stickers;
+    } catch (e) {
+      debugPrint('default stickers: $e');
+      return const [];
+    }
+  }
+
+  String _rootUrl(String path) => _router.urlFromPath(path, root: true).toString();
+
+  @override
+  DefaultStickerArt defaultStickerArt(String id) =>
+      _defaultArt[id] ??
+      DefaultStickerArt(
+        id: id,
+        name: 'Sticker',
+        packName: '',
+        animated: (light: _rootUrl('/stickers/$id/light.webp'), dark: _rootUrl('/stickers/$id/dark.webp')),
+        still: (light: _rootUrl('/stickers/$id/light.still.webp'), dark: _rootUrl('/stickers/$id/dark.still.webp')),
+      );
 
   @override
   String emojiUrl(String emojiId) =>
@@ -6320,6 +6375,7 @@ class DuvetRepository implements ChatRepository {
     attachments: _attachments(m.attachments),
     deletedAttachments: _attachments(m.attachments, deleted: true),
     stickerUrl: m.stickerAttachmentId == null ? null : attachmentUrl(m.stickerAttachmentId!),
+    defaultStickerId: m.defaultStickerId,
     embeds: _embeds(m.embeds),
     reply: _reply(m.referencedMessage, m.refMessageId),
     reactions: _reactions(m.reactions),
@@ -6380,6 +6436,7 @@ class DuvetRepository implements ChatRepository {
               if (a.deletedAt == null && a.deleted != true) a.id: _absolute(a.url, a.id),
           },
     stickerUrl: m.stickerAttachmentId == null ? null : attachmentUrl(m.stickerAttachmentId!),
+    defaultStickerId: m.defaultStickerId,
     reply: _reply(m.referencedMessage, null)?.withContent(''),
     reactions: _reactions(m.reactions),
     seq: m.seq,

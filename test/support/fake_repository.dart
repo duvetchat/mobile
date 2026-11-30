@@ -41,6 +41,24 @@ class FakeRepository implements ChatRepository {
     url: 'https://example.invalid/party.png',
     spaceId: 's-guild',
   );
+  static const ghostWave = DefaultStickerArt(
+    id: 'ghost/wave',
+    name: 'Ghost waving',
+    packName: 'Duvet ghost',
+    tags: ['hi', 'bye'],
+    animated: (
+      light: 'https://example.invalid/stickers/ghost/wave/light.webp',
+      dark: 'https://example.invalid/stickers/ghost/wave/dark.webp',
+    ),
+    still: (
+      light: 'https://example.invalid/stickers/ghost/wave/light.still.webp',
+      dark: 'https://example.invalid/stickers/ghost/wave/dark.still.webp',
+    ),
+  );
+
+  /// The default stickers [stickers] lists before the Spaces'.
+  List<Sticker> defaultStickers = [Sticker.defaultOne(ghostWave)];
+
   static const wave = Sticker(
     id: '05050505-0000-4000-8000-000000000001',
     name: 'wave',
@@ -2186,7 +2204,24 @@ class FakeRepository implements ChatRepository {
   final spaceStickers = <Sticker>[wave];
 
   @override
-  Future<List<Sticker>> stickers() async => [...spaceStickers];
+  Future<List<Sticker>> stickers() async => [...defaultStickers, ...spaceStickers];
+
+  @override
+  DefaultStickerArt defaultStickerArt(String id) =>
+      defaultStickers.map((s) => s.art!).where((a) => a.id == id).firstOrNull ??
+      DefaultStickerArt(
+        id: id,
+        name: 'Sticker',
+        packName: '',
+        animated: (
+          light: 'https://example.invalid/stickers/$id/light.webp',
+          dark: 'https://example.invalid/stickers/$id/dark.webp',
+        ),
+        still: (
+          light: 'https://example.invalid/stickers/$id/light.still.webp',
+          dark: 'https://example.invalid/stickers/$id/dark.still.webp',
+        ),
+      );
 
   @override
   String emojiUrl(String emojiId) => 'https://example.invalid/emojis/$emojiId';

@@ -542,6 +542,7 @@ Map<String, Object?> messageToJson(ChatMessage m) => {
     },
   if (m.rawComponents.isNotEmpty) 'components': m.rawComponents,
   'stickerUrl': m.stickerUrl,
+  'defaultStickerId': ?m.defaultStickerId,
   'attachments': [for (final a in m.attachments) _attachmentToJson(a)],
   if (m.deletedAttachments.isNotEmpty)
     'deletedAttachments': [for (final a in m.deletedAttachments) _attachmentToJson(a)],
@@ -644,6 +645,7 @@ ChatMessage messageFromJson(Map<String, Object?> j) => ChatMessage(
       if (c is Map<String, dynamic>) c,
   ],
   stickerUrl: j['stickerUrl'] as String?,
+  defaultStickerId: j['defaultStickerId'] as String?,
   attachments: [for (final a in j['attachments'] as List? ?? const []) _attachmentFromJson(a as Map)],
   deletedAttachments: [for (final a in j['deletedAttachments'] as List? ?? const []) _attachmentFromJson(a as Map)],
   embeds: [

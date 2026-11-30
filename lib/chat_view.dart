@@ -1212,7 +1212,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       content: outgoing.content,
       createdAt: DateTime.now(),
       nonce: nonce,
-      stickerUrl: outgoing.sticker?.url,
+      stickerUrl: outgoing.sticker?.art == null ? outgoing.sticker?.url : null,
+      defaultStickerId: outgoing.sticker?.defaultId,
       reply: reply,
       isVoice: outgoing.voice != null,
       attachments: [
@@ -2411,7 +2412,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         const GlassMenuItem(icon: FLucideIcons.smile, label: 'Reactions', value: _Action.reactions),
       if (readable.isNotEmpty) const GlassMenuItem(icon: FLucideIcons.copy, label: 'Copy text', value: _Action.copy),
       if (sent) const GlassMenuItem(icon: FLucideIcons.link, label: 'Copy link', value: _Action.copyLink),
-      if (mine && sent && m.content.isNotEmpty && m.stickerUrl == null)
+      if (mine && sent && m.content.isNotEmpty && !m.isSticker)
         const GlassMenuItem(icon: FLucideIcons.pencil, label: 'Edit', value: _Action.edit),
       if (sent && !m.isNotice && canPin)
         m.pinned
@@ -3206,6 +3207,10 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       lifted: lifted,
       directory: _directory,
       stickerName: m.stickerUrl == null ? null : _stickerList.where((s) => s.url == m.stickerUrl).firstOrNull?.name,
+      stickerArt: switch (m.defaultStickerId) {
+        final id? => _repository.defaultStickerArt(id),
+        null => null,
+      },
       editing: _editing?.id == m.id,
       flash: _flash == m.id,
       waiting: entry.delivery == _Delivery.sending && _repository.status.value == LiveStatus.reconnecting,
