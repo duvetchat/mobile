@@ -460,7 +460,8 @@ class Conversations {
   final _removed = <String>{};
 
   /// Conversations an apply found another group of (apply's another_group), with the welcome's generation, as the
-  /// record notes them too: here for a record that can't keep the note (mobile#369, mobile#383).
+  /// record notes them too: here for a record that can't keep the note (mobile#369, mobile#383). A start notes the
+  /// core's marks of them here too ([takeForgotten]).
   final _another = <String, int>{};
 
   /// Conversations whose group this run forgot as the API listed none, until the device holds the API's group: a group
@@ -489,16 +490,20 @@ class Conversations {
   /// needs the group held, and holding it again lets the core's go (M1 of mobile#395's review). Its rules give it its
   /// place among what the engine kept: the creator's picks go; one from before the cutover, or what an older forget's
   /// record was kept over, is kept under it; the person's yes is let go under it, as the yes lets the core's go first
-  /// ([accept]): a record the core gives is of a forget after the yes's comeback held the group.
+  /// ([accept]): a record the core gives is of a forget after the yes's comeback held the group. Beside them, the mark
+  /// the core kept of each welcome to another group (`another_groups`, duvetchat/e2e#66), in the refusal's own
+  /// transaction, which a close before this engine's note would otherwise lose, the welcome being spent: each is noted
+  /// as a refusal this engine sees ([_noteAnother]), over a note it has, as the core's is the newest (mobile#442). A
+  /// note the core has no mark of stays: a refusal from before the core kept marks has none.
   Future<void> takeForgotten() async {
-    for (final record in await _coreRecords()) {
+    final kept = await _host.handle<Map<String, Object?>>({'cmd': 'forgotten'});
+    for (final record in (kept['records']! as List).cast<Map<String, Object?>>()) {
       await _legacy.forgot(record['conversation_id']! as String, recordIn(record['expected'])!);
     }
+    for (final mark in (kept['another_groups']! as List).cast<Map<String, Object?>>()) {
+      await _noteAnother(mark['conversation_id']! as String, mark['generation']! as int);
+    }
   }
-
-  /// The record the core kept of each group this device forgot and doesn't hold again (`forgotten`), by conversation.
-  Future<List<Map<String, Object?>>> _coreRecords() async =>
-      ((await _host.handle<Map<String, Object?>>({'cmd': 'forgotten'}))['records']! as List).cast();
 
   /// The core lets go of its record of the conversation's forgotten group (drop_forgotten, duvetchat/e2e#65), which no
   /// start takes back from then on; with none kept, nothing changes. On the person's yes alone ([accept]), never on the

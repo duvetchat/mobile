@@ -259,6 +259,23 @@ Future<int?> _epochOnAna(_Phone phone) async {
   }
 }
 
+/// What Ana's core keeps of the groups it let go and of the welcomes to another group (`forgotten`), read by a gate of
+/// the app's once the push's let go.
+Future<Map<String, Object?>> _forgottenOnAna(_Phone phone) async {
+  final gate = CoreGate(
+    serves: true,
+    keys: phone.host.keys,
+    folder: () async => phone.host.folder,
+    lockedWait: _locked,
+  );
+  expect((await gate.open(phone.ana)).state, HostState.ready, reason: 'the push left the core closed');
+  try {
+    return await gate.handle<Map<String, Object?>>({'cmd': 'forgotten'});
+  } finally {
+    await gate.close();
+  }
+}
+
 void main() {
   setUpAll(() async {
     if (coreLibrary != null) await loadCore();
@@ -927,6 +944,41 @@ void main() {
       final now = await sameGroup([again, phone.b], phone.conversation);
       expect(now.devices.length, 2);
       expect(again.store.read(anotherGroups), isNull);
+    },
+    skip: noCore,
+    timeout: _slow,
+  );
+
+  // mobile#442: the push's engine took the welcome as another group's, which the core marked in that apply's own
+  // transaction (duvetchat/e2e#66), and the push ended before its note landed in the record. As her app's engine starts,
+  // it takes the mark from the core (forgotten) as it takes a refusal it sees: it forgets her own group, then joins the
+  // API's.
+  test(
+    'a_mark_the_core_kept_is_taken_at_a_start',
+    () async {
+      final (phone, _) = await _anotherGroupByPush();
+      await phone.a.store.write(anotherGroups, null);
+      expect(await _forgottenOnAna(phone), {
+        'records': <Object?>[],
+        'another_groups': [
+          {'conversation_id': phone.conversation, 'generation': 0},
+        ],
+      });
+
+      final commands = <Map<String, Object?>>[];
+      final again = await restarted(phone.fake, phone.a, host: WatchedHost(phone.host.gate, [], commands: commands));
+      addTearDown(again.engine.stop);
+      await sameGroup([again, phone.b], phone.conversation);
+      await turnEnded(again);
+      expect(
+        [
+          for (final command in commands)
+            if (const {'forget_group', 'join_external'}.contains(command['cmd'])) command['cmd'],
+        ],
+        ['forget_group', 'join_external'],
+      );
+      expect(again.store.read(anotherGroups), isNull);
+      expect((await again.host.handle<Map<String, Object?>>({'cmd': 'forgotten'}))['another_groups'], isEmpty);
     },
     skip: noCore,
     timeout: _slow,

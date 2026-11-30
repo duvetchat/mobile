@@ -885,4 +885,187 @@ void main() {
     expect(find.bySemanticsLabel('leo, @leo'), findsNothing);
     semantics.dispose();
   });
+
+  // mobile#188: Duvet staff set anyone's flags and badges from their profile, as on the desktop.
+  group('flags and badges', () {
+    final staff = Profile(id: FakeRepository.me.id, username: 'gaby', alias: 'Gaby', flags: staffFlag);
+
+    Future<void> openLeo(WidgetTester tester) async {
+      await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Spaces')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Design Guild'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('# general'));
+      await tester.pumpAndSettle();
+      await tapLabel(tester, 'Leo’s profile');
+    }
+
+    Future<void> openEditor(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Edit flags and badges'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit flags and badges'));
+      await tester.pumpAndSettle();
+    }
+
+    bool on(WidgetTester tester, String label) =>
+        tester.widget<DuvetSwitch>(find.byWidgetPredicate((w) => w is DuvetSwitch && w.label == label)).value;
+    VoidCallback? save(WidgetTester tester) =>
+        tester.widget<DuvetButton>(find.widgetWithText(DuvetButton, 'Save')).onPressed;
+
+    testWidgets('nobody but Duvet staff is offered them', (tester) async {
+      await pumpApp(tester);
+      await openLeo(tester);
+      expect(find.text('Ban from Space'), findsOneWidget, reason: 'the profile is drawn to its end');
+      expect(find.text('Edit flags and badges'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('staff turn them on and off from what the API has, and save them together', (tester) async {
+      final repository = await pumpApp(
+        tester,
+        setUp: (r) => r
+          ..profile.value = staff
+          ..userFlagsOf[_leo] = (flags: 0, badges: 1),
+      );
+      await openLeo(tester);
+      await openEditor(tester);
+      expect(find.text('leo · @leo'), findsOneWidget);
+      expect((on(tester, 'Staff'), on(tester, 'Silly')), (false, true));
+      expect(save(tester), isNull, reason: 'nothing changed yet');
+
+      await tapLabel(tester, 'Staff');
+      await tapLabel(tester, 'Silly');
+      await tapLabel(tester, 'Save');
+      expect(repository.flagsSaved, [(_leo, staffFlag, 0)]);
+      expect(find.text('Saved leo’s flags and badges'), findsOneWidget);
+      expect(find.byType(DuvetSwitch), findsNothing, reason: 'the editor closes');
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
+
+    testWidgets('what the API doesn\'t give is asked again; a refused save says why and keeps the switches', (
+      tester,
+    ) async {
+      final repository = await pumpApp(
+        tester,
+        setUp: (r) => r
+          ..profile.value = staff
+          ..refusals['userFlags'] = 'Duvet didn’t answer'
+          ..refusals['setUserFlags'] = 'You aren’t Duvet staff',
+      );
+      await openLeo(tester);
+      await openEditor(tester);
+      expect(find.text('Couldn’t load their flags and badges'), findsOneWidget);
+      expect(save(tester), isNull);
+
+      repository.refusals.remove('userFlags');
+      await tapLabel(tester, 'Try again');
+      expect((on(tester, 'Staff'), on(tester, 'Silly')), (false, false));
+      await tapLabel(tester, 'Silly');
+      await tapLabel(tester, 'Save');
+      expect(find.text('You aren’t Duvet staff'), findsOneWidget);
+      expect(repository.flagsSaved, isEmpty);
+      expect(on(tester, 'Silly'), isTrue, reason: 'the editor stays, as it was');
+      expect(save(tester), isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
+  });
+
+  // mobile#435: what someone set beside their name.
+  group('custom status', () {
+    const sketching = CustomStatus(text: 'Out sketching', emoji: '🎨');
+
+    testWidgets('shows beside the name: the Chats tab, the members sheet, the profile, the You tab', (tester) async {
+      await pumpApp(
+        tester,
+        setUp: (r) {
+          r.customStatuses[_maya] = sketching;
+          r.conversations.value = [
+            for (final c in r.conversations.value)
+              c.id == 'c-maya'
+                  ? const ConversationSummary(
+                      id: 'c-maya',
+                      title: 'Maya',
+                      isGroup: false,
+                      otherUserId: _maya,
+                      customStatus: sketching,
+                    )
+                  : c,
+          ];
+          r.profile.value = Profile(
+            id: FakeRepository.me.id,
+            username: 'gaby',
+            alias: 'Gaby',
+            customStatus: const CustomStatus(text: 'Shipping'),
+          );
+        },
+      );
+      expect(find.bySemanticsLabel(RegExp(r'^Maya, 🎨 Out sketching')), findsOneWidget, reason: 'the Chats tab');
+      await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('You')));
+      await tester.pumpAndSettle();
+      expect(find.text('Shipping'), findsOneWidget, reason: 'the You tab');
+
+      await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Spaces')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Design Guild'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('# general'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('More').hitTestable().last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Members').hitTestable().last);
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Maya, 🎨 Out sketching, Online · @maya · owner'),
+        findsOneWidget,
+        reason: 'its row',
+      );
+      expect(find.bySemanticsLabel('leo, @leo'), findsOneWidget, reason: 'none for Leo');
+
+      expect(find.text('🎨 Out sketching'), findsOneWidget, reason: 'the row\'s');
+      await tester.tap(find.text('Maya').last);
+      await tester.pumpAndSettle();
+      expect(find.text('🎨 Out sketching'), findsNWidgets(2), reason: 'the profile\'s too, over the row');
+      semantics.dispose();
+    });
+
+    testWidgets('is set from the You tab with an emoji and a line, and cleared; a refusal says why', (tester) async {
+      final repository = await pumpApp(tester);
+      await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('You')));
+      await tester.pumpAndSettle();
+      VoidCallback? button(String label) =>
+          tester.widget<DuvetButton>(find.widgetWithText(DuvetButton, label)).onPressed;
+
+      await tapLabel(tester, 'Set a custom status');
+      expect((button('Save'), button('Clear')), (null, null), reason: 'nothing set yet');
+      await tester.enterText(find.byType(TextField).last, 'Deep in Figma');
+      await tester.pump();
+      // A custom emoji of the user's Spaces, kept by its ID.
+      await tapLabel(tester, 'Choose an emoji');
+      await tapLabel(tester, 'party');
+      expect(find.bySemanticsLabel('Change the emoji'), findsOneWidget);
+      await tapLabel(tester, 'Save');
+      expect(repository.account.last, 'custom status ${FakeRepository.party.id} Deep in Figma');
+      expect(repository.profile.value!.customStatus?.text, 'Deep in Figma');
+      expect(find.text('Set a custom status'), findsOneWidget, reason: 'the sheet closed, the row stays');
+
+      // Cleared.
+      await tapLabel(tester, 'Set a custom status');
+      await tapLabel(tester, 'Clear');
+      expect(repository.account.last, 'custom status');
+      expect(repository.profile.value!.customStatus, isNull);
+
+      // Refused: the API's words, and the sheet stays.
+      repository.refusals['setCustomStatus'] = 'Status text must be one line, without control characters';
+      await tapLabel(tester, 'Set a custom status');
+      await tester.enterText(find.byType(TextField).last, 'Again');
+      await tester.pump();
+      await tapLabel(tester, 'Save');
+      expect(find.text('Status text must be one line, without control characters'), findsOneWidget);
+      expect(find.text('Again'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
+  });
 }
