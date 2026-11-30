@@ -41,6 +41,24 @@ class FakeRepository implements ChatRepository {
     url: 'https://example.invalid/party.png',
     spaceId: 's-guild',
   );
+  static const ghostWave = DefaultStickerArt(
+    id: 'ghost/wave',
+    name: 'Ghost waving',
+    packName: 'Duvet ghost',
+    tags: ['hi', 'bye'],
+    animated: (
+      light: 'https://example.invalid/stickers/ghost/wave/light.webp',
+      dark: 'https://example.invalid/stickers/ghost/wave/dark.webp',
+    ),
+    still: (
+      light: 'https://example.invalid/stickers/ghost/wave/light.still.webp',
+      dark: 'https://example.invalid/stickers/ghost/wave/dark.still.webp',
+    ),
+  );
+
+  /// The default stickers [stickers] lists before the Spaces'.
+  List<Sticker> defaultStickers = [Sticker.defaultOne(ghostWave)];
+
   static const wave = Sticker(
     id: '05050505-0000-4000-8000-000000000001',
     name: 'wave',
@@ -2189,7 +2207,8 @@ class FakeRepository implements ChatRepository {
       content: content,
       createdAt: DateTime(2026, 10, 23, 9, 30),
       nonce: nonce,
-      stickerUrl: sticker?.url,
+      stickerUrl: sticker?.art == null ? sticker?.url : null,
+      defaultStickerId: sticker?.defaultId,
       reply: switch (replyTo) {
         null => null,
         final id => () {
@@ -2263,8 +2282,41 @@ class FakeRepository implements ChatRepository {
   final spaceEmojis = <CustomEmoji>[party];
   final spaceStickers = <Sticker>[wave];
 
+  /// While set, the stickers' list waits for it, as the API's does on a slow network.
+  Completer<void>? holdStickers;
+
+  // The default stickers' pictures as the real one knows them: once a list of them came back.
+  final _listedArt = <String, DefaultStickerArt>{};
+  var _listed = false;
+
   @override
-  Future<List<Sticker>> stickers() async => [...spaceStickers];
+  Future<List<Sticker>> stickers() async {
+    await holdStickers?.future;
+    for (final s in defaultStickers) {
+      _listedArt[s.id] = s.art!;
+    }
+    _listed = true;
+    return [...defaultStickers, ...spaceStickers];
+  }
+
+  @override
+  DefaultStickerArt? defaultStickerArt(String id) =>
+      _listedArt[id] ??
+      (_listed
+          ? DefaultStickerArt(
+              id: id,
+              name: '',
+              packName: '',
+              animated: (
+                light: 'https://example.invalid/stickers/$id/light.webp',
+                dark: 'https://example.invalid/stickers/$id/dark.webp',
+              ),
+              still: (
+                light: 'https://example.invalid/stickers/$id/light.still.webp',
+                dark: 'https://example.invalid/stickers/$id/dark.still.webp',
+              ),
+            )
+          : null);
 
   @override
   String emojiUrl(String emojiId) => 'https://example.invalid/emojis/$emojiId';

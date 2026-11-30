@@ -16,6 +16,7 @@ import 'dart:math';
 import 'package:duvet_client/duvet.dart' as duvet;
 import 'package:flutter/foundation.dart';
 
+import '../data/default_stickers.dart';
 import 'content.dart';
 import 'conventions.dart';
 import 'engine.dart';
@@ -46,6 +47,9 @@ class Outgoing {
   final String? text;
   final String? replyTo;
   final bool? mentionReplied;
+
+  /// Its sticker as the app carries one ([Sticker.sendId]): a Space's sticker's attachment ID, or a default sticker's
+  /// ID. It goes in the clear as one field or the other.
   final String? stickerAttachmentId;
 
   /// Its files, sealed as it's first made (files.dart): their sealed bytes stay in this run's memory alone.
@@ -824,7 +828,9 @@ class Sends {
             final mention? => duvet.AllowedMentions(repliedUser: mention),
             null => null,
           },
-          stickerAttachmentId: clear.stickerAttachmentId,
+          // Its sticker in the clear, a Space's or a default one, by what the record keeps (data/default_stickers.dart).
+          stickerAttachmentId: stickerFields(clear.stickerAttachmentId).stickerAttachmentId,
+          defaultStickerId: stickerFields(clear.stickerAttachmentId).defaultStickerId,
           attachmentIds: files?.ids ?? const [],
         ),
         files: files?.parts ?? const [],

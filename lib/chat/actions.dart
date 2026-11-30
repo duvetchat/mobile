@@ -378,7 +378,7 @@ Future<bool?> _showDeleteSheet(
 
 /// What a message with no text carries, in words.
 String readableAttachments(ChatMessage m) => switch (m) {
-  ChatMessage(stickerUrl: _?) => 'Sticker',
+  ChatMessage(isSticker: true) => 'Sticker',
   ChatMessage(attachments: [_]) => '1 file',
   ChatMessage(:final attachments) when attachments.isNotEmpty => '${attachments.length} files',
   _ => 'Message',

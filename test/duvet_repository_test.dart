@@ -73,6 +73,31 @@ Map<String, dynamic> _asset(String id, String spaceId, String name, String attac
   'updated_at': _at,
 };
 
+/// The default stickers, as `GET /api/stickers/default` lists them: each file's path on the API, with its version.
+const _defaultPacks = <String, dynamic>{
+  'packs': [
+    {
+      'id': 'ghost',
+      'name': 'Duvet ghost',
+      'stickers': [
+        {
+          'id': 'ghost/wave',
+          'name': 'Ghost waving',
+          'tags': ['hi', 'bye'],
+          'files': {
+            'svg': {'light': '/stickers/ghost/wave/light.svg?v=s1', 'dark': '/stickers/ghost/wave/dark.svg?v=s2'},
+            'webp': {'light': '/stickers/ghost/wave/light.webp?v=w1', 'dark': '/stickers/ghost/wave/dark.webp?v=w2'},
+            'still': {
+              'light': '/stickers/ghost/wave/light.still.webp?v=t1',
+              'dark': '/stickers/ghost/wave/dark.still.webp?v=t2',
+            },
+          },
+        },
+      ],
+    },
+  ],
+};
+
 /// The gateway's envelope for [type], parsed as the client parses it.
 duvet.GatewayEventPayload _event(String type, Map<String, dynamic> data) => duvet.GatewayEnvelope.fromJson({
   'op': 0,
@@ -228,9 +253,13 @@ void main() {
   /// The API also lists the group c-2, from before the cutover: it has no group yet.
   late bool groupWithoutMls;
 
+  /// What `GET /api/stickers/default` answers: the default packs, or a refusal.
+  late Object defaultStickersReply;
+
   setUp(() {
     requests = [];
     groupWithoutMls = false;
+    defaultStickersReply = _defaultPacks;
     store = MemorySessionStore();
     recentsStore = MemoryRecentChatsStore();
     cache = MemoryChatCacheStore();
@@ -331,6 +360,7 @@ void main() {
           _asset('e-2', 's-2', 'party', 'f-2'),
         ],
         ('GET', '/api/users/@me/stickers') => [_asset('k-1', 's-2', 'shelf', 'f-3')],
+        ('GET', '/api/stickers/default') => defaultStickersReply,
         ('DELETE', _) when request.url.path.contains('/reactions/') => http.Response('', 204),
         ('PUT', '/api/users/@me/push-registration') => http.Response('', 204),
         ('DELETE', '/api/users/@me/push-registration') => http.Response('', 204),
@@ -2808,7 +2838,11 @@ void main() {
           ('e-2', 'party', 's-2', 'https://api.duvet.chat/attachments/f-2'),
         ],
       );
-      expect([for (final s in await repository.stickers()) (s.id, s.spaceId, s.attachmentId)], [('k-1', 's-2', 'f-3')]);
+      // The default ones first, which have no Space nor attachment.
+      expect(
+        [for (final s in await repository.stickers()) (s.id, s.spaceId, s.attachmentId)],
+        [('ghost/wave', '', ''), ('k-1', 's-2', 'f-3')],
+      );
       expect(repository.emojiNameOf('e-2'), 'party');
       await repository.customEmojis();
       await repository.stickers();
@@ -2835,6 +2869,48 @@ void main() {
       await repository.stickers();
       expect((asked('/api/users/@me/emojis'), asked('/api/users/@me/stickers')), (3, 3));
     });
+
+    test(
+      'the default stickers come at their files\' versioned URLs on the API; a failed list of them is asked for again '
+      'alone, the Spaces\' kept',
+      () async {
+        await repository.logIn('gaby@duvet.chat', 'secret');
+        int asked(String path) => requests.where((r) => r.url.path == path).length;
+        defaultStickersReply = http.Response('{"error":"internal server error"}', 500);
+        expect([for (final s in await repository.stickers()) s.id], ['k-1']);
+
+        defaultStickersReply = _defaultPacks;
+        final stickers = await repository.stickers();
+        expect([for (final s in stickers) s.id], ['ghost/wave', 'k-1']);
+        final art = stickers.first.art!;
+        expect((art.name, art.packName), ('Ghost waving', 'Duvet ghost'));
+        expect(art.tags, ['hi', 'bye']);
+        expect(
+          [art.animated.light, art.animated.dark, art.still.light, art.still.dark],
+          [
+            'https://api.duvet.chat/stickers/ghost/wave/light.webp?v=w1',
+            'https://api.duvet.chat/stickers/ghost/wave/dark.webp?v=w2',
+            'https://api.duvet.chat/stickers/ghost/wave/light.still.webp?v=t1',
+            'https://api.duvet.chat/stickers/ghost/wave/dark.still.webp?v=t2',
+          ],
+        );
+        // A message's default sticker is drawn from the list's files once it came.
+        expect(repository.defaultStickerArt('ghost/wave')?.animated.light, art.animated.light);
+        // One the list lacks (a newer pack): its files by their names, on the API, and no name of its own.
+        final missing = repository.defaultStickerArt('ghost/new')!;
+        expect(
+          (missing.name, missing.animated.light, missing.still.dark),
+          (
+            '',
+            'https://api.duvet.chat/stickers/ghost/new/light.webp',
+            'https://api.duvet.chat/stickers/ghost/new/dark.still.webp',
+          ),
+        );
+
+        await repository.stickers();
+        expect((asked('/api/stickers/default'), asked('/api/users/@me/stickers')), (2, 1));
+      },
+    );
 
     test('any emoji\'s image is the API\'s, by its ID', () {
       expect(repository.emojiUrl('e-9'), 'https://api.duvet.chat/emojis/e-9');

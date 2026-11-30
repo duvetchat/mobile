@@ -99,7 +99,7 @@ String previewOf(ChatMessage m, String Function(String content) readable) {
   }
   if (m.isNotice) return 'pinned a message';
   if (m.waiting) return (m.beforeDevice ? Notice.beforeDevice : Notice.waiting).text;
-  if (m.stickerUrl != null) return 'Sticker';
+  if (m.isSticker) return 'Sticker';
   if (m.content.isNotEmpty) return readable(m.content).replaceAll('\n', ' ');
   if (m.attachments.isNotEmpty) {
     final images = m.attachments.where((a) => a.isImage).length;
