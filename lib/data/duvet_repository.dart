@@ -6177,41 +6177,24 @@ class DuvetRepository implements ChatRepository {
 
   @override
   Future<List<Sticker>> stickers() async {
-    // A failed list of the default ones isn't kept: the next call asks again, the Spaces' showing meanwhile.
-    var defaultsFailed = false;
-    late final Future<List<Sticker>> pending;
-    pending = _stickers ??=
-        Future.wait([
-          _defaultStickers().catchError((Object e) {
-            debugPrint('default stickers: $e');
-            defaultsFailed = true;
-            return const <Sticker>[];
-          }),
-          _call((api) => api.listMyStickers()).then(
-            (list) => [
-              for (final s in list)
-                if (s.deletedAt == null)
-                  Sticker(
-                    id: s.id,
-                    name: s.name,
-                    attachmentId: s.attachmentId,
-                    url: attachmentUrl(s.attachmentId),
-                    spaceId: s.spaceId,
-                  ),
-            ],
-          ),
-        ]).then((both) {
-          final all = [...both[0], ...both[1]];
-          if (defaultsFailed) {
-            // Answered, not kept: the next call asks for the default ones again.
-            scheduleMicrotask(() {
-              if (identical(_stickers, pending)) _stickers = null;
-            });
-          }
-          return all;
-        });
+    // The default ones are a list of their own: one that failed is asked for again alone, the Spaces' kept meanwhile.
+    final defaults = _defaultStickers();
+    final pending = _stickers ??= _call((api) => api.listMyStickers()).then(
+      (list) => [
+        for (final s in list)
+          if (s.deletedAt == null)
+            Sticker(
+              id: s.id,
+              name: s.name,
+              attachmentId: s.attachmentId,
+              url: attachmentUrl(s.attachmentId),
+              spaceId: s.spaceId,
+            ),
+      ],
+    );
     try {
-      return await pending;
+      final spaces = await pending;
+      return [...await defaults, ...spaces];
     } catch (_) {
       if (identical(_stickers, pending)) _stickers = null;
       rethrow;
@@ -6221,8 +6204,24 @@ class DuvetRepository implements ChatRepository {
   // The default stickers' pictures, by ID, as the API's list gave them (stickers()).
   final Map<String, DefaultStickerArt> _defaultArt = {};
 
-  /// The default stickers, the API's list's, which needs no session.
+  // The default stickers' list, kept once it came.
+  Future<List<Sticker>>? _defaultList;
+
+  /// The default stickers, or none while the API's list can't be had: a failed one isn't kept, so the next call asks
+  /// again, the Spaces' showing meanwhile.
   Future<List<Sticker>> _defaultStickers() async {
+    final pending = _defaultList ??= _loadDefaultStickers();
+    try {
+      return await pending;
+    } catch (e) {
+      debugPrint('default stickers: $e');
+      if (identical(_defaultList, pending)) _defaultList = null;
+      return const [];
+    }
+  }
+
+  /// The default stickers, the API's list's, which needs no session.
+  Future<List<Sticker>> _loadDefaultStickers() async {
     final manifest = await _call((api) => api.listDefaultStickers());
     final stickers = [
       for (final pack in manifest.packs)
