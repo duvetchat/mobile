@@ -1,5 +1,3 @@
-import 'dart:ui' show Tristate;
-
 import 'package:duvet/data/call_notices.dart';
 import 'package:duvet/data/emoji_catalog.dart';
 import 'package:duvet/data/markdown.dart';
@@ -18,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart' show FLucideIcons;
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 const _maya = FakeRepository.maya;
 final _me = FakeRepository.me.id;
@@ -258,10 +257,11 @@ void main() {
 
       int id(String label) => CustomSemanticsAction.getIdentifier(CustomSemanticsAction(label: label));
       final node = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Maya\nPlan is ready')));
-      // One stop: the message's actions, then the spoiler's and the link's.
+      // One stop: the message's actions (its author's profile among them, mobile#54), then the spoiler's and the link's.
       expect(node.getSemanticsData().customSemanticsActionIds, [
         id('Reply'),
         id('Message options'),
+        id('Maya’s profile'),
         id('Reveal spoiler'),
         id('Open https://duvet.chat/notes'),
       ]);
@@ -299,7 +299,7 @@ void main() {
     expect(repository.sent.last.replyTo, 'm1');
     expect(repository.sent.last.mentionRepliedUser, isTrue);
     expect(find.textContaining('Replying to Maya —'), findsNothing);
-    expect(find.bySemanticsLabel('Replying to Maya: Hey! Did you see the new tab bar?. Jump to message'), findsOne);
+    expect(find.bySemanticsLabel(RegExp(r'\nReplying to Maya: Hey! Did you see the new tab bar\?\n')), findsOne);
     semantics.dispose();
   });
 
@@ -406,7 +406,8 @@ void main() {
       },
     );
     expect(repository.history['c-maya'], hasLength(3));
-    await tapLabel(tester, RegExp('^Replying to Maya: Way back'));
+    await tester.tap(find.textContaining(RegExp(r'^@?Maya Way back')));
+    await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Original message'), findsOneWidget);
     expect(find.text('Way back'), findsOneWidget);
     semantics.dispose();
@@ -461,11 +462,11 @@ void main() {
       MessageUpdated(FakeRepository.message('m1', author: _maya, name: 'Maya', text: 'Hey, edited')),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('^Replying to Maya: Hey, edited')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\nReplying to Maya: Hey, edited')), findsOneWidget);
 
     repository.push('c-maya', const MessageDeleted('m1'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('^Replying to Maya')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'\nReplying to Maya')), findsNothing);
     expect(find.text('Original message was deleted'), findsOneWidget);
     expect(find.text('About that'), findsOneWidget);
     semantics.dispose();
@@ -512,7 +513,8 @@ void main() {
           ];
       },
     );
-    await tapLabel(tester, RegExp('^Replying to Maya: Way back'));
+    await tester.tap(find.textContaining(RegExp(r'^@?Maya Way back')));
+    await tester.pumpAndSettle();
     // The page on its way, then the scroll to the message.
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
@@ -807,7 +809,8 @@ void main() {
       matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Vanish'),
     );
     final count = built.evaluate().length;
-    expect(count, inInclusiveRange(10, 60));
+    // A screenful and the list's cache: the 48pt composer (mobile#54) leaves room for nine in this window.
+    expect(count, inInclusiveRange(5, 60));
     expect(find.descendant(of: list, matching: find.byType(RepaintBoundary)), findsNWidgets(count * 2));
     expect(
       find.ancestor(of: built.first, matching: find.byType(RepaintBoundary)).evaluate().first.renderObject,
@@ -849,24 +852,26 @@ void main() {
         );
       },
     );
-    final thumbs = find.bySemanticsLabel('👍 2, you reacted');
-    expect(thumbs, findsOneWidget);
-    expect(tester.getSemantics(thumbs).getSemanticsData().flagsCollection.isToggled, Tristate.isTrue);
-
-    await tester.tap(thumbs);
+    // Read with their message; a chip's tap is the message's action for a screen reader (mobile#54).
+    expect(find.bySemanticsLabel(RegExp(r'\nReactions: 👍 2, you reacted$')), findsOneWidget);
+    await tester.tap(find.text('👍').last);
     await tester.pumpAndSettle();
     expect(repository.reactions.last, ('m1', '👍', false));
-    expect(find.bySemanticsLabel('👍 1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\nReactions: 👍 1$')), findsOneWidget);
+    await performAction(tester, 'React with 👍');
+    expect(repository.reactions.last, ('m1', '👍', true));
+    await performAction(tester, 'Remove your 👍 reaction');
+    expect(repository.reactions.last, ('m1', '👍', false));
 
     await longPress(tester, 'Hey! Did you see the new tab bar?');
     expect(find.bySemanticsLabel('Quick reactions'), findsOneWidget);
-    await tapLabel(tester, RegExp('^React heart'));
+    await tapLabel(tester, RegExp('^React with heart'));
     expect(repository.reactions.last, ('m1', '❤️', true));
-    expect(find.bySemanticsLabel('❤️ 1, you reacted'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\nReactions: 👍 1, ❤️ 1, you reacted$')), findsOneWidget);
 
     repository.push('*', const ReactionChanged(messageId: 'm1', userId: FakeRepository.leo, emoji: '❤️', added: true));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('❤️ 2, you reacted'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\nReactions: 👍 1, ❤️ 2, you reacted$')), findsOneWidget);
     semantics.dispose();
   });
 
@@ -875,9 +880,9 @@ void main() {
     await openMaya(tester);
     await longPress(tester, 'Hey! Did you see the new tab bar?');
     // 🔥 takes the last default's place.
-    expect(find.bySemanticsLabel(RegExp('^React (fire|🔥)')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^React clapping')), findsNothing);
-    await tapLabel(tester, RegExp('^React heart'));
+    expect(find.bySemanticsLabel(RegExp('^React with (fire|🔥)')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^React with clapping')), findsNothing);
+    await tapLabel(tester, RegExp('^React with heart'));
     expect(EmojiCatalog.recent, contains('❤️'));
     semantics.dispose();
   });
@@ -907,7 +912,7 @@ void main() {
         if (find.bySemanticsLabel(label).evaluate().isNotEmpty) label,
     ];
 
-    await tester.longPress(find.bySemanticsLabel('❤️ 2'));
+    await tester.longPress(find.text('❤️').last);
     await tester.pumpAndSettle();
     expect(people(), ['Nell, @nell', 'leo, @leo']);
 

@@ -11,7 +11,7 @@ import 'support/fake_repository.dart';
 // the tray, a draft comes back before the box is listened to.
 void main() {
   late SemanticsHandle semantics;
-  const voice = 'Voice note, touch and hold to record';
+  const voice = 'Record a voice note';
 
   setUp(() => ChatView.debugPickFiles = null);
 

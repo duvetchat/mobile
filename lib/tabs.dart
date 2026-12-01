@@ -173,7 +173,7 @@ class ChatsTab extends StatelessWidget {
                         unread: repository.shownUnread(row.target.id),
                         selected: shell?.openId == row.target.id,
                         mentions: repository.shownMentions(row.target.id),
-                        detail: row.pinned ? 'pinned' : null,
+                        detail: row.pinned ? context.l10n.shellPinned : null,
                         titleIcon: row.pinned
                             ? Icon(FLucideIcons.pin, size: 14, color: context.theme.colors.mutedForeground)
                             : null,
@@ -516,11 +516,11 @@ class SpacesTab extends StatelessWidget {
                 SpaceView.grid => SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   sliver: SliverGrid.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
-                      mainAxisExtent: 160,
+                      mainAxisExtent: SpaceCard.heightOf(context),
                     ),
                     itemCount: spaces.length,
                     itemBuilder: (context, i) => Builder(

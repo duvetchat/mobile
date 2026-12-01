@@ -38,7 +38,6 @@ Future<(_Action, String?)?> _showMessageActions(
   required List<GlassMenuItem<_Action>> items,
   required String? me,
   List<Reaction>? reactions,
-  EmojiCatalog? catalog,
 }) => Navigator.of(context, rootNavigator: true).push(
   _MessageActionsRoute(
     bubble: bubble,
@@ -46,7 +45,6 @@ Future<(_Action, String?)?> _showMessageActions(
     items: items,
     me: me,
     reactions: reactions,
-    catalog: catalog,
     capturedThemes: InheritedTheme.capture(from: context, to: Navigator.of(context, rootNavigator: true).context),
   ),
 );
@@ -59,7 +57,6 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
 
   /// Null when the message can't take reactions (not sent yet).
   final List<Reaction>? reactions;
-  final EmojiCatalog? catalog;
   final CapturedThemes capturedThemes;
 
   _MessageActionsRoute({
@@ -68,7 +65,6 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
     required this.items,
     required this.me,
     required this.reactions,
-    required this.catalog,
     required this.capturedThemes,
   });
 
@@ -127,9 +123,12 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
         namesRoute: true,
         child: Stack(
           children: [
-            // The scrim: the conversation softened behind, still there.
+            // The scrim: the conversation softened behind, still there. Screen
+            // readers close the menu through the route's own barrier, which
+            // says what it does.
             Positioned.fill(
               child: GestureDetector(
+                excludeFromSemantics: true,
                 onTap: () => Navigator.of(context).pop(),
                 child: FadeTransition(
                   opacity: animation,
@@ -153,7 +152,6 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
                       for (final r in reactions)
                         if (me != null && r.users.contains(me)) r.key,
                     },
-                    catalog: catalog,
                   ),
                 ),
                 min(screen.width - 32, 320),
@@ -235,8 +233,7 @@ class _Lift extends AnimatedWidget {
 /// button opens the full picker.
 class _QuickReactions extends StatelessWidget {
   final Set<String> mine;
-  final EmojiCatalog? catalog;
-  const _QuickReactions({required this.mine, required this.catalog});
+  const _QuickReactions({required this.mine});
 
   @override
   Widget build(BuildContext context) {
@@ -253,8 +250,9 @@ class _QuickReactions extends StatelessWidget {
           child: Pressable(
             onTap: () => Navigator.of(context).pop(value),
             builder: (context, pressed) => Container(
-              width: 44,
-              height: 44,
+              // A whole touch target.
+              width: 48,
+              height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: on ? tokens.selectedFill : (pressed ? colors.secondary : null),
@@ -282,11 +280,16 @@ class _QuickReactions extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 2),
                   child: button(
-                    label:
-                        '${context.l10n.chatReactWith(catalog?.nameOf(emoji) ?? _quickNames[emoji] ?? emoji)}${mine.contains(emoji) ? context.l10n.chatYouReactedSuffix : ''}',
+                    // The quick ones by their names in the app's language; any other as itself, which a
+                    // screen reader names in the phone's.
+                    label: context.l10n.chatReactionToggle(
+                      _quickNames[emoji] ?? emoji,
+                      mine.contains(emoji) ? 'yes' : 'no',
+                    ),
                     on: mine.contains(emoji),
                     value: (_Action.react, emoji),
-                    child: Text(emoji, style: DuvetType.emojiStyle(24, height: 1.1)),
+                    // A picture to pick, as an icon is: the button's size, whatever the text size.
+                    child: Text(emoji, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(24, height: 1.1)),
                   ),
                 ),
               button(

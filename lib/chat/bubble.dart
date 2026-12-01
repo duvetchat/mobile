@@ -161,10 +161,36 @@ class _Bubble extends StatelessWidget {
     // with its text's (its mentions, links, spoilers), so all of it is one
     // stop: two nodes with actions don't merge. They anchor where a long
     // press does.
+    // The author's profile, the quoted message and the reactions are the
+    // message's too: their chips, quote and avatar take no stops of their own.
+    final authorKind = m.fromWebhook
+        ? 'webhook'
+        : m.fromBot
+        ? 'bot'
+        : 'other';
+    final jumpTo = switch ((m.reply, m.interaction)) {
+      (final reply?, _) when !reply.deleted => reply.messageId,
+      (null, final used?) => used.interactedMessageId,
+      _ => null,
+    };
     Map<CustomSemanticsAction, VoidCallback> actionsAt(BuildContext anchor) => {
       if (repliable) CustomSemanticsAction(label: context.l10n.chatReply): onReply,
       if (onLongPress case final hold?)
         CustomSemanticsAction(label: context.l10n.chatMessageOptions): () => hold(anchor),
+      if (!mine) CustomSemanticsAction(label: context.l10n.chatAuthorProfile(m.authorName, authorKind)): onOpenAuthor,
+      if (jumpTo case final id?) CustomSemanticsAction(label: context.l10n.chatJumpToMessage): () => onJump(id),
+      for (final r in m.reactions) ...{
+        CustomSemanticsAction(
+          label: context.l10n.chatReactionToggle(
+            _reactionName(r, directory),
+            me != null && r.users.contains(me) ? 'yes' : 'no',
+          ),
+        ): () =>
+            onReact(r.emoji, r.emojiId),
+        CustomSemanticsAction(label: context.l10n.chatSeeWhoReactedWith(_reactionName(r, directory))): () =>
+            onOpenReactors(r),
+      },
+      if (m.reactions.isNotEmpty) CustomSemanticsAction(label: context.l10n.chatReactionAdd): onMoreReactions,
     };
 
     Widget bodyAt(BuildContext? anchor) {
@@ -357,24 +383,16 @@ class _Bubble extends StatelessWidget {
         onCancel: onCancelUpload,
       ),
       _Delivery.sending when m.isVoice => _Caption(text: context.l10n.chatVoiceNoteSending, style: secondary),
-      _ when meta.isNotEmpty => _Caption(text: meta, style: secondary),
+      // Said with the message, after its text, whether shown or not.
+      _ when meta.isNotEmpty => ExcludeSemantics(
+        child: _Caption(text: meta, style: secondary),
+      ),
       _ => null,
     };
 
-    // Their avatar or name tapped: their profile.
-    Widget avatar(double size) => Semantics(
-      container: true,
-      button: true,
-      label: context.l10n.chatAuthorProfile(
-        m.authorName,
-        m.fromWebhook
-            ? 'webhook'
-            : m.fromBot
-            ? 'bot'
-            : 'other',
-      ),
-      excludeSemantics: true,
-      onTap: onOpenAuthor,
+    // Their avatar or name tapped: their profile. Screen readers have it
+    // among the message's actions.
+    Widget avatar(double size) => ExcludeSemantics(
       child: GestureDetector(
         onTap: onOpenAuthor,
         child: m.fromBot ? BotAvatar(size: size) : UserAvatar(name: m.authorName, url: m.authorAvatarUrl, size: size),
@@ -385,20 +403,22 @@ class _Bubble extends StatelessWidget {
       crossAxisAlignment: own ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         if (firstOfRun && !mine && !flat)
-          GestureDetector(
-            onTap: onOpenAuthor,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 4),
-              child: m.fromBot || m.fromWebhook
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: Text(m.authorName, style: secondary)),
-                        const SizedBox(width: 6),
-                        BotTag(webhook: m.fromWebhook),
-                      ],
-                    )
-                  : Text(m.authorName, style: secondary),
+          ExcludeSemantics(
+            child: GestureDetector(
+              onTap: onOpenAuthor,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 4),
+                child: m.fromBot || m.fromWebhook
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(child: Text(m.authorName, style: secondary)),
+                          const SizedBox(width: 6),
+                          BotTag(webhook: m.fromWebhook),
+                        ],
+                      )
+                    : Text(m.authorName, style: secondary),
+              ),
             ),
           ),
         if (m.reply case final reply?)
@@ -413,7 +433,10 @@ class _Bubble extends StatelessWidget {
             },
           ),
         // A flat group's head, under a reply's quote as on the desktop.
-        if (firstOfRun && flat) _FlatHead(message: m, directory: directory, onOpenAuthor: onOpenAuthor),
+        if (firstOfRun && flat)
+          ExcludeSemantics(
+            child: _FlatHead(message: m, directory: directory, onOpenAuthor: onOpenAuthor),
+          ),
         Builder(
           builder: (anchor) => GestureDetector(
             onLongPress: switch (onLongPress) {
@@ -425,6 +448,13 @@ class _Bubble extends StatelessWidget {
             },
             child: bodyAt(anchor),
           ),
+        ),
+        // Its time, read after its text: shown under a run's last bubble
+        // only, but said with every message.
+        Semantics(
+          label: context.l10n.chatMessageTime(_time(m.createdAt), m.edited ? 'yes' : 'no'),
+          excludeSemantics: true,
+          child: const SizedBox.shrink(),
         ),
         if (m.reactions.isNotEmpty)
           _Reactions(
@@ -441,12 +471,15 @@ class _Bubble extends StatelessWidget {
     );
 
     // A jump lands here: a brief `accent-tint` behind the message. One
-    // message is one stop for screen readers, its name, text and time read
-    // together; its pictures, quote and reactions are stops inside it, and its
-    // actions are custom actions.
+    // message is one stop for screen readers: its author, quote, text, time
+    // and reactions read together, in that order; its pictures, files and a
+    // bot's controls are stops after it; its actions (reply, options, the
+    // author's profile, the quoted message, each reaction) are custom actions.
     final highlighted = Builder(
       builder: (whole) => Semantics(
         container: true,
+        // Who wrote it, first: shown over a run's first bubble only.
+        label: context.l10n.chatMessageAuthor(mine ? 'you' : authorKind, m.authorName),
         // A text bubble's text carries them, with its own.
         customSemanticsActions: textBubble ? null : actionsAt(whole),
         child: AnimatedContainer(
@@ -1120,9 +1153,9 @@ class _ReplyRef extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    // Read with its message; the jump is among the message's actions.
     if (reply.deleted) {
       return Semantics(
-        container: true,
         label: context.l10n.chatQuoteDeleted,
         excludeSemantics: true,
         child: Padding(
@@ -1153,11 +1186,8 @@ class _ReplyRef extends StatelessWidget {
     ).trim();
     final shown = text.isEmpty ? context.l10n.chatAMessage : text;
     return Semantics(
-      container: true,
-      button: true,
-      label: context.l10n.chatReplyingToLabel(reply.authorName, shown),
+      label: context.l10n.chatReplyQuote(reply.authorName, shown),
       excludeSemantics: true,
-      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -1210,13 +1240,10 @@ class _UsedRef extends StatelessWidget {
       null => botName,
     };
     final strong = TextStyle(color: colors.foreground, fontWeight: FontWeight.w500);
+    // Read with its message; the jump is among the message's actions.
     return Semantics(
-      container: true,
-      button: onTap != null,
-      label:
-          '${context.l10n.chatUsed(used.userName, what)}${onTap == null ? '' : '. ${context.l10n.chatJumpToMessage}'}',
+      label: context.l10n.chatUsed(used.userName, what),
       excludeSemantics: true,
-      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -1273,95 +1300,95 @@ class _Reactions extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
-    Widget chip({
-      required String label,
-      required Widget child,
-      required VoidCallback onTap,
-      VoidCallback? onLongPress,
-      bool mine = false,
-      bool? toggled,
-    }) => Semantics(
-      container: true,
-      button: true,
-      toggled: toggled,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      customSemanticsActions: {CustomSemanticsAction(label: context.l10n.chatSeeWhoReacted): ?onLongPress},
-      child: Pressable(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        builder: (context, pressed) => Container(
-          height: 28,
-          constraints: const BoxConstraints(minWidth: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: mine ? tokens.selectedFill : colors.card,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
-            boxShadow: mine || pressed ? null : tokens.shadowRest,
-          ),
-          child: DefaultTextStyle.merge(
-            style: DuvetType.caption.copyWith(
-              color: mine ? tokens.violetText : colors.foreground,
-              fontWeight: FontWeight.w500,
-              height: 1,
+    Widget chip({required Widget child, required VoidCallback onTap, VoidCallback? onLongPress, bool mine = false}) =>
+        Pressable(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          builder: (context, pressed) => Container(
+            // 28pt, taller with large text.
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: mine ? tokens.selectedFill : colors.card,
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
+              boxShadow: mine || pressed ? null : tokens.shadowRest,
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [child]),
+            child: DefaultTextStyle.merge(
+              style: DuvetType.caption.copyWith(
+                color: mine ? tokens.violetText : colors.foreground,
+                fontWeight: FontWeight.w500,
+                height: 1,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [child],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        children: [
-          for (final r in reactions)
-            () {
-              final mine = me != null && r.users.contains(me);
-              // Any Space's: one the user isn't in comes from the API.
-              final image = r.emojiId == null ? null : directory.emojiImageOf(r.emojiId!);
-              final name = _reactionName(r, directory);
-              return chip(
-                label: '$name ${r.count}${mine ? context.l10n.chatYouReactedSuffix : ''}',
-                mine: mine,
-                toggled: mine,
-                onTap: () => onReact(r.emoji, r.emojiId),
-                onLongPress: () {
-                  HapticFeedback.mediumImpact();
-                  onReactors(r);
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (image != null)
-                      Image(
-                        image: cachedImage(image, cacheWidth: (18 * MediaQuery.devicePixelRatioOf(context)).round()),
-                        width: 18,
-                        height: 18,
-                        excludeFromSemantics: true,
-                        // Its name until the image arrives, and if it never does.
-                        frameBuilder: (_, child, frame, sync) => frame == null && !sync ? Text(name) : child,
-                        errorBuilder: (_, _, _) => Text(name),
-                      )
-                    else
-                      r.emojiId == null
-                          ? Text(r.emoji, style: DuvetType.emojiStyle(15))
-                          : Text(name, style: const TextStyle(fontSize: 15)),
-                    const SizedBox(width: 4),
-                    Text('${r.count}'),
-                  ],
-                ),
-              );
-            }(),
-          chip(
-            label: context.l10n.chatReactionAdd,
-            onTap: onMore,
-            child: Icon(FLucideIcons.smilePlus, size: 16, color: colors.mutedForeground),
-          ),
-        ],
+    // Read with their message, after its time; each one's toggle, who
+    // reacted and Add reaction are among the message's actions.
+    final spoken = [
+      for (final r in reactions)
+        context.l10n.chatReactionLabel(
+          _reactionName(r, directory),
+          '${r.count}',
+          me != null && r.users.contains(me) ? 'yes' : 'no',
+        ),
+    ];
+    return Semantics(
+      label: context.l10n.chatReactionsLabel(spoken.join(', ')),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final r in reactions)
+              () {
+                final mine = me != null && r.users.contains(me);
+                // Any Space's: one the user isn't in comes from the API.
+                final image = r.emojiId == null ? null : directory.emojiImageOf(r.emojiId!);
+                final name = _reactionName(r, directory);
+                return chip(
+                  mine: mine,
+                  onTap: () => onReact(r.emoji, r.emojiId),
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    onReactors(r);
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (image != null)
+                        Image(
+                          image: cachedImage(image, cacheWidth: (18 * MediaQuery.devicePixelRatioOf(context)).round()),
+                          width: 18,
+                          height: 18,
+                          excludeFromSemantics: true,
+                          // Its name until the image arrives, and if it never does.
+                          frameBuilder: (_, child, frame, sync) => frame == null && !sync ? Text(name) : child,
+                          errorBuilder: (_, _, _) => Text(name),
+                        )
+                      else
+                        r.emojiId == null
+                            ? Text(r.emoji, style: DuvetType.emojiStyle(15))
+                            : Text(name, style: const TextStyle(fontSize: 15)),
+                      const SizedBox(width: 4),
+                      Text('${r.count}'),
+                    ],
+                  ),
+                );
+              }(),
+            chip(
+              onTap: onMore,
+              child: Icon(FLucideIcons.smilePlus, size: 16, color: colors.mutedForeground),
+            ),
+          ],
+        ),
       ),
     );
   }

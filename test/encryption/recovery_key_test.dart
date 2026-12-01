@@ -102,6 +102,7 @@ void main() {
       await tester.pumpWidget(
         _app(RecoveryKeyPage(recoveryKey: _key, onSaved: () async => saved++, onLater: () async {})),
       );
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pump();
       expect(saved, 0);
@@ -109,8 +110,10 @@ void main() {
       expect(await tester.binding.handlePopRoute(), isTrue);
       expect(find.byType(RecoveryKeyPage), findsOneWidget);
 
+      await tester.ensureVisible(find.text(Notice.recoverySaved.text));
       await tester.tap(find.text(Notice.recoverySaved.text));
       await tester.pump();
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pump();
       expect(saved, 1);
@@ -201,8 +204,10 @@ void main() {
         ),
       );
       expect(find.text('Later'), findsNothing);
+      await tester.ensureVisible(find.text(Notice.recoverySaved.text));
       await tester.tap(find.text(Notice.recoverySaved.text));
       await tester.pump();
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text(recoveryFailed), findsOneWidget);

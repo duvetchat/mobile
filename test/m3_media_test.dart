@@ -792,7 +792,7 @@ void main() {
 
   testWidgets('holding the mic records; sliding left cancels', (tester) async {
     final repository = await openMaya(tester);
-    final send = find.bySemanticsLabel(RegExp('^Voice note, touch and hold'));
+    final send = find.bySemanticsLabel(RegExp('^Record a voice note'));
     final hold = await tester.startGesture(tester.getCenter(send));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
     await tester.pump();
@@ -2129,7 +2129,8 @@ void main() {
           );
         },
       );
-      await tapLabel(tester, RegExp('^Replying to Maya: Look'));
+      await tester.tap(find.textContaining(RegExp(r'^@?Maya Look')));
+      await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Original message'), findsOneWidget);
       final ready = await comeDown(tester, a);
       DecryptedFiles.instance.forgetMessage('m0');

@@ -213,8 +213,8 @@ void main() {
     await tapLabel(tester, 'More');
     await tapLabel(tester, 'Pinned messages');
     expect(find.bySemanticsLabel(RegExp(r'Ramp is final')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Replying to Leo: Pushed')), findsOneWidget);
-    expect(find.bySemanticsLabel('👍 1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\nReplying to Leo: Pushed')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Reactions: 👍 1')), findsOneWidget);
     final node = tester.getSemantics(find.bySemanticsLabel(RegExp(r'Ramp is final')));
     expect(
       node.getSemanticsData().customSemanticsActionIds?.map(CustomSemanticsAction.getAction).map((a) => a?.label),

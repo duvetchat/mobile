@@ -15,6 +15,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 class _NoLinks implements DeepLinkSource {
   @override
@@ -219,7 +220,8 @@ void main() {
     await pumpGeneral(tester, history: [hook]);
     expect(find.text('WEBHOOK'), findsOneWidget);
     expect(find.text('BOT'), findsNothing);
-    expect(find.bySemanticsLabel('Deploys, webhook,’s profile'), findsOneWidget);
+    // Its avatar's tap is among the message's actions.
+    expect(customActions(tester), contains('Deploys, webhook,’s profile'));
     final back = messageFromJson(jsonDecode(jsonEncode(messageToJson(hook))) as Map<String, Object?>);
     expect(back.fromWebhook, isTrue);
     semantics.dispose();
@@ -228,7 +230,7 @@ void main() {
   testWidgets('a bot message: rounded-square avatar, BOT tag, buttons and a select', (tester) async {
     final repository = await pumpGeneral(tester, history: [poll()]);
     expect(find.text('BOT'), findsOneWidget);
-    expect(find.bySemanticsLabel('Ballot, bot,’s profile'), findsOneWidget);
+    expect(customActions(tester), contains('Ballot, bot,’s profile'));
     await tapLabel(tester, 'Dune');
     expect(repository.interactions, ['component vote-a']);
 
@@ -388,7 +390,7 @@ void main() {
 
   testWidgets('a bot\'s profile removes it from the Space, after asking, for those who manage bots', (tester) async {
     final repository = await pumpGeneral(tester, history: [poll()]);
-    await tapLabel(tester, 'Ballot, bot,’s profile');
+    await performAction(tester, 'Ballot, bot,’s profile');
     await tapLabel(tester, 'Remove from Space');
     expect(find.text('Remove Ballot from Design Guild?'), findsOneWidget);
     expect(repository.botsRemoved, isEmpty);
@@ -420,7 +422,7 @@ void main() {
     repository
       ..spaceOwner = false
       ..spacePerms = Perm.all & ~Perm.manageBots & ~Perm.administrator;
-    await tapLabel(tester, 'Ballot, bot,’s profile');
+    await performAction(tester, 'Ballot, bot,’s profile');
     expect(find.bySemanticsLabel('Remove from Space'), findsNothing);
     semantics.dispose();
   });

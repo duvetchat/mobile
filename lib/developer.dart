@@ -415,7 +415,7 @@ class _TeamPageState extends State<TeamPage> {
                       ),
                       title: m.displayName,
                       snippet: m.userId == _team.ownerId ? context.l10n.settingsTeamAdmin : '@${m.username}',
-                      detail: owner && m.userId != _team.ownerId ? context.l10n.peopleDoubleTapOptions : null,
+                      tapHint: context.l10n.tapHintOptions,
                       onTap: owner && m.userId != _team.ownerId ? () => _memberOptions(m) : null,
                     ),
                 ],
@@ -447,7 +447,7 @@ class _TeamPageState extends State<TeamPage> {
                           : ListRow(
                               title: app.name,
                               snippet: app.description,
-                              detail: app.botUserId == null ? null : context.l10n.devCopyBotInviteHint,
+                              tapHint: context.l10n.tapHintCopyBotInvite,
                               onTap: switch (app.botUserId) {
                                 final id? => () => copyBotInvite(context, id),
                                 null => null,

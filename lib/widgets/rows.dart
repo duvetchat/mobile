@@ -46,6 +46,10 @@ class ListRow extends StatelessWidget {
   /// Read by screen readers after the row, e.g. "2 mentions".
   final String? detail;
 
+  /// What a tap does, as a verb ("show options"), when the row doesn't say:
+  /// screen readers say it in their own words ("double tap to show options").
+  final String? tapHint;
+
   /// At the end of the snippet line: the unread mentions, as "@2". Weight
   /// and count only, never a blue dot.
   final int mentions;
@@ -73,6 +77,7 @@ class ListRow extends StatelessWidget {
     this.unread = false,
     this.selected = false,
     this.detail,
+    this.tapHint,
     this.mentions = 0,
     this.onTap,
     this.onLongPress,
@@ -93,7 +98,7 @@ class ListRow extends StatelessWidget {
     final label = [
       '${hash ? '# ' : ''}$title${titleSuffix == null ? '' : ' $titleSuffix'}',
       if (status case final status?) statusLabel(status),
-      if (unread) 'unread',
+      if (unread) context.l10n.shellUnreadWord,
       if (detail.isNotEmpty) detail,
       ?snippet,
       ?trailing,
@@ -129,6 +134,7 @@ class ListRow extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       onTap: onTap,
+      onTapHint: onTap == null ? null : tapHint,
       onLongPress: onLongPress,
       child: Pressable(
         onTap: onTap,
@@ -243,9 +249,29 @@ class Overline extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-    child: Semantics(
-      header: true,
-      child: Text(text.toUpperCase(), style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground)),
+    child: OverlineText(text, style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground)),
+  );
+}
+
+/// [text] shown in capitals as overlines are, and read as written: a screen
+/// reader would spell some words out in capitals, or shout them.
+class OverlineText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final bool header;
+  final int? maxLines;
+  const OverlineText(this.text, {required this.style, this.header = true, this.maxLines, super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: header,
+    label: text,
+    excludeSemantics: true,
+    child: Text(
+      text.toUpperCase(),
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: style,
     ),
   );
 }
@@ -292,36 +318,39 @@ class CategoryHeader extends StatelessWidget {
       onTapHint: collapsed ? context.l10n.commonExpand : context.l10n.commonCollapse,
       onTap: onToggle,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onToggle,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  name.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DuvetType.overline.copyWith(
-                    color: news ? colors.foreground : colors.mutedForeground,
-                    fontWeight: news ? FontWeight.w700 : null,
+      child: FocusTarget(
+        onPressed: onToggle,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    name.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DuvetType.overline.copyWith(
+                      color: news ? colors.foreground : colors.mutedForeground,
+                      fontWeight: news ? FontWeight.w700 : null,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              AnimatedRotation(
-                turns: collapsed ? -0.25 : 0,
-                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : DuvetTokens.dropdownIn,
-                curve: DuvetTokens.decelerate,
-                child: Icon(
-                  FLucideIcons.chevronDown,
-                  size: 14,
-                  color: news ? colors.foreground : colors.mutedForeground,
+                const SizedBox(width: 4),
+                AnimatedRotation(
+                  turns: collapsed ? -0.25 : 0,
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : DuvetTokens.dropdownIn,
+                  curve: DuvetTokens.decelerate,
+                  child: Icon(
+                    FLucideIcons.chevronDown,
+                    size: 14,
+                    color: news ? colors.foreground : colors.mutedForeground,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -501,6 +530,14 @@ class SpaceCard extends StatelessWidget {
   final VoidCallback? onLongPress;
   const SpaceCard({required this.space, required this.onTap, this.unread = false, this.onLongPress, super.key});
 
+  /// 160pt, and taller by what large text adds to its name's two lines and
+  /// its online count's.
+  static double heightOf(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double more(TextStyle s, int lines) => (scaler.scale(s.fontSize!) - s.fontSize!) * s.height! * lines;
+    return 160 + more(DuvetType.rowTitle, 2) + more(DuvetType.caption, 1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -518,7 +555,7 @@ class SpaceCard extends StatelessWidget {
         scale: 0.98,
         builder: (context, pressed) => AnimatedContainer(
           duration: pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
-          height: 160,
+          height: heightOf(context),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: colors.card,
@@ -679,7 +716,8 @@ class DuvetButton extends StatelessWidget {
           onTap: enabled ? onPressed : null,
           builder: (context, pressed) => AnimatedContainer(
             duration: pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
-            height: 48,
+            // 48pt, and taller with large text.
+            constraints: const BoxConstraints(minHeight: 48),
             decoration: BoxDecoration(
               color: switch (variant) {
                 ButtonVariant.primary => Duvet.accent,
@@ -692,7 +730,7 @@ class DuvetButton extends StatelessWidget {
             child: InsetShadow(
               shadows: pressed ? tokens.shadowPressed : const [],
               borderRadius: radius,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
               child: Row(
                 mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -707,12 +745,13 @@ class DuvetButton extends StatelessWidget {
                       Icon(icon, size: 24, color: ink),
                       const SizedBox(width: 8),
                     ],
-                    // Large text wraps no button off the screen.
+                    // Large text wraps no button off the screen: two lines, then cut.
                     Flexible(
                       child: Text(
                         label,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                         style: DuvetType.label.copyWith(color: ink),
                       ),
                     ),
@@ -788,6 +827,9 @@ class ListNote extends StatelessWidget {
 
 /// The search field: 40pt, `radius-field`, `base-raised` in a `shadow-well`
 /// recess, a ⌕ glyph and placeholder in `ink-secondary`.
+/// Above and below a one-line field's text, so the field is a whole 48pt touch target: `body`'s line is 22.4pt.
+const fieldTouchPadding = EdgeInsets.symmetric(vertical: 13);
+
 class SearchField extends StatelessWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
@@ -812,7 +854,8 @@ class SearchField extends StatelessWidget {
     final tokens = context.duvet;
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
     return Container(
-      height: 40,
+      // A whole 48pt touch target, taller with large text.
+      constraints: const BoxConstraints(minHeight: 48),
       decoration: const BoxDecoration(borderRadius: radius).copyWith(color: colors.card),
       child: InsetShadow(
         shadows: tokens.shadowWell,
@@ -835,7 +878,7 @@ class SearchField extends StatelessWidget {
                 decoration: InputDecoration.collapsed(
                   hintText: hint ?? context.l10n.commonSearch,
                   hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
-                ).copyWith(semanticCounterText: ''),
+                ).copyWith(semanticCounterText: '', contentPadding: fieldTouchPadding),
               ),
             ),
             const SizedBox(width: 12),
@@ -934,33 +977,31 @@ class DuvetTextField extends StatelessWidget {
                 crossAxisAlignment: maxLines == 1 ? CrossAxisAlignment.center : CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: maxLines == 1 ? 13 : 0),
-                      child: Semantics(
-                        label: label,
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          autofocus: autofocus,
-                          obscureText: obscure,
-                          maxLines: obscure ? 1 : maxLines,
-                          minLines: 1,
-                          keyboardType: keyboardType,
-                          textInputAction: textInputAction,
-                          autofillHints: kept ? autofillHints : null,
-                          autocorrect: kept,
-                          enableSuggestions: kept,
-                          enableIMEPersonalizedLearning: kept,
-                          onChanged: onChanged,
-                          onSubmitted: onSubmitted,
-                          inputFormatters: [...inputFormatters, if (maxLength case final max?) CodePointLimit(max)],
-                          cursorColor: tokens.accentText,
-                          style: DuvetType.body.copyWith(color: colors.foreground),
-                          decoration: InputDecoration.collapsed(
-                            hintText: hint,
-                            hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
-                          ).copyWith(semanticCounterText: ''),
-                        ),
+                    // One line's room goes inside the field, so all of its 48pt takes a tap.
+                    child: Semantics(
+                      label: label,
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        autofocus: autofocus,
+                        obscureText: obscure,
+                        maxLines: obscure ? 1 : maxLines,
+                        minLines: 1,
+                        keyboardType: keyboardType,
+                        textInputAction: textInputAction,
+                        autofillHints: kept ? autofillHints : null,
+                        autocorrect: kept,
+                        enableSuggestions: kept,
+                        enableIMEPersonalizedLearning: kept,
+                        onChanged: onChanged,
+                        onSubmitted: onSubmitted,
+                        inputFormatters: [...inputFormatters, if (maxLength case final max?) CodePointLimit(max)],
+                        cursorColor: tokens.accentText,
+                        style: DuvetType.body.copyWith(color: colors.foreground),
+                        decoration: InputDecoration.collapsed(
+                          hintText: hint,
+                          hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
+                        ).copyWith(semanticCounterText: '', contentPadding: maxLines == 1 ? fieldTouchPadding : null),
                       ),
                     ),
                   ),
@@ -1002,20 +1043,24 @@ class TextAction extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     onTap: onPressed,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onPressed,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: DuvetType.caption.copyWith(
-                color: onPressed == null ? context.theme.colors.mutedForeground : (color ?? context.duvet.accentText),
-                fontWeight: FontWeight.w500,
+    child: FocusTarget(
+      onPressed: onPressed,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: ConstrainedBox(
+          // A whole touch target (Android's 48, iOS's 44).
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: DuvetType.caption.copyWith(
+                  color: onPressed == null ? context.theme.colors.mutedForeground : (color ?? context.duvet.accentText),
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
@@ -1062,28 +1107,42 @@ class DuvetChip extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       onTap: onTap,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected ? tokens.selectedFill : colors.card,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
-            boxShadow: selected ? null : tokens.shadowRest,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (leading case final leading?) ...[leading, const SizedBox(width: 6)],
-              Text(
-                label,
-                style: DuvetType.snippet.copyWith(
-                  color: selected ? tokens.violetText : colors.foreground,
-                  fontWeight: FontWeight.w500,
+      child: FocusTarget(
+        onPressed: onTap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          // The 32pt chip in a 48pt touch target; large text makes it taller.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Align(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: selected ? tokens.selectedFill : colors.card,
+                  borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
+                  boxShadow: selected ? null : tokens.shadowRest,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (leading case final leading?) ...[leading, const SizedBox(width: 6)],
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: DuvetType.snippet.copyWith(
+                          color: selected ? tokens.violetText : colors.foreground,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1092,7 +1151,7 @@ class DuvetChip extends StatelessWidget {
 }
 
 /// An on/off switch: a sunken track, a raised knob that springs across, the
-/// accent when on.
+/// accent when on. The 52×32 track sits in a 48pt-tall touch target.
 class DuvetSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -1114,28 +1173,35 @@ class DuvetSwitch extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       onTap: onChanged == null ? null : () => onChanged!(!value),
-      child: GestureDetector(
-        onTap: onChanged == null ? null : () => onChanged!(!value),
-        child: AnimatedContainer(
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
-          width: 52,
-          height: 32,
-          decoration: BoxDecoration(color: value ? Duvet.accent : colors.secondary, borderRadius: radius),
-          child: InsetShadow(
-            shadows: value ? const [] : tokens.shadowWell,
-            borderRadius: radius,
-            child: AnimatedAlign(
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 250),
-              curve: DuvetTokens.overshoot,
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(
-                width: 24,
-                height: 24,
-                margin: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: value ? const Color(0xFFFFFFFF) : colors.card,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: tokens.shadowControl,
+      child: FocusTarget(
+        onPressed: onChanged == null ? null : () => onChanged!(!value),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onChanged == null ? null : () => onChanged!(!value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: AnimatedContainer(
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+              width: 52,
+              height: 32,
+              decoration: BoxDecoration(color: value ? Duvet.accent : colors.secondary, borderRadius: radius),
+              child: InsetShadow(
+                shadows: value ? const [] : tokens.shadowWell,
+                borderRadius: radius,
+                child: AnimatedAlign(
+                  duration: reduce ? Duration.zero : const Duration(milliseconds: 250),
+                  curve: DuvetTokens.overshoot,
+                  alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    margin: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: value ? const Color(0xFFFFFFFF) : colors.card,
+                      borderRadius: BorderRadius.circular(8),
+                      boxShadow: tokens.shadowControl,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1188,6 +1254,24 @@ class SettingToggle extends StatelessWidget {
   }
 }
 
+/// [text]'s width on one line in [style], as a [Text] lays it out: over the style it inherits (the theme's letter
+/// spacing), at the text size the person chose, bold when they asked for bold text. What decides whether a row holds
+/// it or must take it onto a line of its own.
+double lineWidth(BuildContext context, String text, TextStyle style) {
+  var effective = style.inherit ? DefaultTextStyle.of(context).style.merge(style) : style;
+  if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: effective),
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: Directionality.of(context),
+    locale: Localizations.maybeLocaleOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 /// One of a few choices, side by side in a recess, the chosen one raised
 /// (Appearance's System, Light, Dark). Each choice's text is its label.
 class Segmented<T> extends StatelessWidget {
@@ -1203,70 +1287,78 @@ class Segmented<T> extends StatelessWidget {
     super.key,
   });
 
+  static final _style = DuvetType.label.copyWith(fontSize: 15);
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
+    // Each choice a whole 48pt touch target, the chosen one raised 2pt inside it.
+    Widget choice(T key, String text) => Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      checked: key == value,
+      label: text,
+      excludeSemantics: true,
+      onTap: () => onChanged(key),
+      child: FocusTarget(
+        onPressed: () => onChanged(key),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onChanged(key);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : DuvetTokens.pressOut,
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              decoration: BoxDecoration(
+                color: key == value ? colors.card : null,
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: key == value ? tokens.shadowControl : null,
+              ),
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: _style.copyWith(color: key == value ? colors.foreground : colors.mutedForeground),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return Semantics(
       container: true,
       label: label,
       explicitChildNodes: true,
       child: Container(
-        // 44 inside the recess: each choice a full tap target.
-        height: 48,
         decoration: const BoxDecoration(borderRadius: radius).copyWith(color: colors.secondary),
         child: InsetShadow(
           shadows: tokens.shadowWell,
           borderRadius: radius,
-          padding: const EdgeInsets.all(2),
-          child: Row(
-            children: [
-              for (final MapEntry(:key, value: text) in options.entries)
-                Expanded(
-                  child: Semantics(
-                    container: true,
-                    button: true,
-                    inMutuallyExclusiveGroup: true,
-                    checked: key == value,
-                    label: text,
-                    excludeSemantics: true,
-                    onTap: () => onChanged(key),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        onChanged(key);
-                      },
-                      child: AnimatedContainer(
-                        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : DuvetTokens.pressOut,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: key == value ? colors.card : null,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: key == value ? tokens.shadowControl : null,
-                        ),
-                        // One line, shrunk to fit at large text sizes rather
-                        // than cut ("Do not disturb").
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              text,
-                              maxLines: 1,
-                              style: DuvetType.label.copyWith(
-                                fontSize: 15,
-                                color: key == value ? colors.foreground : colors.mutedForeground,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Side by side while each choice fits its cell on one line; else, with large text, one under another,
+              // the whole width each: a word is never broken, and the text never shrunk ("Do not disturb").
+              final cell = constraints.maxWidth / options.length - 16;
+              final sideBySide = options.values.every((text) => lineWidth(context, text, _style) <= cell);
+              final choices = [for (final MapEntry(:key, value: text) in options.entries) choice(key, text)];
+              if (!sideBySide) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: choices);
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [for (final c in choices) Expanded(child: c)],
                 ),
-            ],
+              );
+            },
           ),
         ),
       ),
