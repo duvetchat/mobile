@@ -224,6 +224,8 @@ void main() {
   Completer<void>? holdLevels;
   // An API since api#63 gives the friends list their banners.
   late bool friendBanners;
+  // Leo's entry in the friends list carries his public profile, with its bio.
+  late bool friendBios;
 
   /// While set, holds that answer, as it was when asked.
   Completer<void>? holdAsking;
@@ -285,6 +287,7 @@ void main() {
     savedLevels = [];
     holdLevels = null;
     friendBanners = false;
+    friendBios = false;
     holdAsking = null;
     pictureRefusal = null;
     resetRefusal = null;
@@ -464,6 +467,7 @@ void main() {
               'status_id': status,
               'client_status': ?friendPlatforms[id],
               if (friendBanners && name == 'leo') 'user_banner': _banner,
+              if (friendBios && name == 'leo') 'user': _user(id, name, bio: 'Climbs on weekends'),
             },
         ],
         ('GET', '/api/users/@me/friends/requests/sent') => <Object>[],
@@ -823,6 +827,14 @@ void main() {
     await repository.loadFriends();
     final leo = repository.friends.value.friends.firstWhere((m) => m.userId == _leo);
     expect(leo.bannerUrl, endsWith(_banner));
+  });
+
+  test('a friend known only from the friends list comes with their bio (#466)', () async {
+    friendBios = true;
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    await repository.loadFriends();
+    final leo = repository.friends.value.friends.firstWhere((m) => m.userId == _leo);
+    expect(leo.bio, 'Climbs on weekends');
   });
 
   test('READY loads the friend requests, and FRIEND_* events keep them current', () async {

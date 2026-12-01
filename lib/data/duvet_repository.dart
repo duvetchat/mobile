@@ -4419,6 +4419,7 @@ class DuvetRepository implements ChatRepository {
     alias: alias,
     avatarUrl: avatarUrl(avatar),
     bannerUrl: avatarUrl(banner),
+    bio: _bioOf(user?.bio),
     customStatus: CustomStatus.of(user?.statusText, user?.statusEmoji),
   );
 
