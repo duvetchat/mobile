@@ -14,17 +14,18 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'account.dart' show BucketMeter, CropPage, FileRow, confirmFileDelete, formatBytes, placeholderFiles;
+import 'storage.dart';
 import 'data/images.dart';
 import 'data/models.dart';
 import 'data/repository.dart' show ChatRepository;
 import 'data/scope.dart';
-import 'people.dart' show PersonRow, memberAdminButtons, removeBotAsking;
+import 'people.dart' show PersonRow, SquareCheck, memberAdminButtons, removeBotAsking;
 import 'spaces.dart' show deleteSpace, inviteRoomOf, pickSpaceIcon, showInviteSheet;
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
-import 'widgets/depth.dart' show Pressable;
+import 'widgets/depth.dart' show FocusTarget, Pressable;
 import 'widgets/color_picker.dart';
 import 'widgets/glass.dart';
 import 'widgets/picture_edit.dart';
@@ -4041,9 +4042,9 @@ class _WebhooksPageState extends State<WebhooksPage> {
 // Storage
 // -----------------------------------------------------------------------------
 
-/// What the Space's files take and where they're kept: its buckets to add,
-/// change and delete (ManageSpaceBuckets), and its files to delete
-/// (ManageSpaceAttachments).
+/// What the Space's files take and where they're kept: its buckets to add, change, turn on or off, empty and delete
+/// (ManageSpaceBuckets); its files, everywhere or in one bucket, to delete (ManageSpaceAttachments), and with both,
+/// to move from one bucket to another, as the desktop's Storage and Attachments sections.
 class SpaceStoragePage extends StatefulWidget {
   final String spaceId;
   const SpaceStoragePage({required this.spaceId, super.key});
@@ -4053,11 +4054,85 @@ class SpaceStoragePage extends StatefulWidget {
 }
 
 class _SpaceStoragePageState extends State<SpaceStoragePage> {
-  late Future<SpaceStorage> _storage = context.repository.spaceStorage(widget.spaceId);
+  SpaceStorage? _storage;
+  bool _failed = false;
 
-  void _reload() => setState(() {
-    _storage = context.repository.spaceStorage(widget.spaceId);
-  });
+  /// The bucket whose files the list shows; every bucket's when null.
+  String? _location;
+
+  /// [_location]'s files are on their way.
+  bool _listing = false;
+
+  /// The files of [_location]'s picked to move.
+  final _picked = <String>{};
+
+  /// The Space's transfer that ended while the page was open, until it's dismissed.
+  StorageTransfer? _ended;
+  StreamSubscription<StorageTransfer>? _ends;
+  Timer? _quiet;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ends != null) return;
+    final repository = context.repository;
+    final id = widget.spaceId;
+    _load();
+    // Its transfers are ManageSpaceBuckets'; only who started one gets its updates, so another's is read again while
+    // it's quiet.
+    if (repository.spaceProfile(id)?.can(Perm.manageBuckets) ?? false) {
+      unawaited(repository.loadTransfers(spaceId: id));
+      _quiet = Timer.periodic(const Duration(seconds: 5), (_) => repository.refreshTransfers(spaceId: id));
+    }
+    _ends = repository.transferEnded.listen((t) {
+      if (!mounted || t.ownerId != id) return;
+      setState(() => _ended = t);
+      _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _quiet?.cancel();
+    _ends?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final location = _location;
+    try {
+      final storage = await context.repository.spaceStorage(widget.spaceId, bucket: location);
+      if (!mounted || location != _location) return;
+      setState(() {
+        _storage = storage;
+        _failed = false;
+        _listing = false;
+        _picked.retainAll({for (final f in storage.files) f.id});
+      });
+    } catch (_) {
+      if (mounted && location == _location) {
+        setState(() {
+          _failed = true;
+          _listing = false;
+        });
+      }
+    }
+  }
+
+  void _locate(String? location) {
+    setState(() {
+      _location = location;
+      _listing = true;
+      _picked.clear();
+    });
+    _load();
+  }
+
+  String? _bucketName(String id) => _storage?.buckets.where((b) => b.id == id).firstOrNull?.name;
+
+  /// The Space's transfer under way, if any: there's one at most.
+  StorageTransfer? _under(Map<String, StorageTransfer> transfers) =>
+      transfers.values.where((t) => t.ownerId == widget.spaceId && t.active).firstOrNull;
 
   Future<void> _editBucket(Bucket? b) async {
     final repository = context.repository;
@@ -4071,56 +4146,109 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
         ),
       ),
     );
-    if (saved == true && mounted) _reload();
+    if (saved == true && mounted) await _load();
   }
 
-  Future<void> _bucketOptions(BuildContext anchor, Bucket b) async {
+  Future<void> _bucketOptions(BuildContext anchor, Bucket b, {required bool move}) async {
+    final l10n = context.l10n;
     final picked = await showGlassMenu<String>(
       anchor,
       label: b.name,
       items: [
-        GlassMenuItem(icon: FLucideIcons.pencil, label: context.l10n.commonEdit, value: 'edit'),
+        GlassMenuItem(icon: FLucideIcons.pencil, label: l10n.commonEdit, value: 'edit'),
         b.active
             ? GlassMenuItem(
                 icon: FLucideIcons.pause,
-                label: context.l10n.settingsBucketDeactivate,
+                label: l10n.settingsBucketDeactivate,
                 value: 'off',
-                hint: context.l10n.bucketDeactivateHint,
+                hint: l10n.bucketDeactivateHintSpace,
               )
             : GlassMenuItem(
                 icon: FLucideIcons.play,
-                label: context.l10n.settingsBucketActivate,
+                label: l10n.settingsBucketActivate,
                 value: 'on',
-                hint: context.l10n.bucketActivateHint,
+                hint: l10n.bucketActivateHint,
               ),
-        GlassMenuItem(icon: FLucideIcons.trash2, label: context.l10n.commonDelete, value: 'delete', destructive: true),
+        if (move) GlassMenuItem(icon: FLucideIcons.arrowRightLeft, label: l10n.storageMoveFiles, value: 'move'),
+        GlassMenuItem(icon: FLucideIcons.trash2, label: l10n.commonDelete, value: 'delete', destructive: true),
       ],
     );
     if (picked == null || !mounted) return;
-    if (picked == 'edit') return _editBucket(b);
-    final repository = context.repository;
-    if (picked == 'delete') {
-      final sure = await confirmDestructive(
-        context,
-        title: context.l10n.spaceDeleteNamed(b.name),
-        body: context.l10n.bucketDeleteBody,
-        action: context.l10n.bucketDelete,
-      );
-      if (!sure || !mounted) return;
-      // Refused while it holds files: the repository says how many.
-      await adminTry(
-        context,
-        context.l10n.bucketDeleteFailed,
-        () => repository.deleteSpaceBucket(widget.spaceId, b.id),
-      );
-    } else {
-      await adminTry(
-        context,
-        context.l10n.bucketChangeFailed,
-        () => repository.setSpaceBucketActive(widget.spaceId, b.id, picked == 'on'),
-      );
+    switch (picked) {
+      case 'edit':
+        return _editBucket(b);
+      case 'move':
+        return _moveBucket(b);
+      case 'delete':
+        return _deleteBucket(b);
     }
-    if (mounted) _reload();
+    final repository = context.repository;
+    await adminTry(
+      context,
+      l10n.bucketChangeFailed,
+      () => repository.setSpaceBucketActive(widget.spaceId, b.id, picked == 'on'),
+    );
+    if (mounted) await _load();
+  }
+
+  /// Moves every file of [b] to another of the Space's buckets.
+  Future<void> _moveBucket(Bucket b) async {
+    final repository = context.repository;
+    final l10n = context.l10n;
+    if (_under(repository.transfers.value) != null) return adminToast(context, l10n.storageWaitTransfer);
+    final SpaceStorage fresh;
+    try {
+      fresh = await repository.spaceStorage(widget.spaceId, bucket: b.id);
+    } catch (_) {
+      if (mounted) adminToast(context, l10n.storageBucketFilesLoadFailed);
+      return;
+    }
+    if (!mounted) return;
+    if (fresh.files.isEmpty) return adminToast(context, l10n.storageBucketNoFiles(b.name));
+    final moved = await showMoveSheet(
+      context,
+      spaceId: widget.spaceId,
+      choices: [for (final bucket in fresh.buckets) bucketChoice(bucket)],
+      source: b.id,
+      files: fresh.files,
+      pick: (ids: null, kinds: null),
+    );
+    if (moved && mounted) await _load();
+  }
+
+  Future<void> _deleteBucket(Bucket b) async {
+    final l10n = context.l10n;
+    final repository = context.repository;
+    final sure = await confirmDestructive(
+      context,
+      title: l10n.spaceDeleteNamed(b.name),
+      body: l10n.bucketDeleteBody,
+      action: l10n.bucketDelete,
+    );
+    if (!sure || !mounted) return;
+    try {
+      await repository.deleteSpaceBucket(widget.spaceId, b.id);
+    } on BucketHasFiles catch (e) {
+      // Its files would break: moved first, or deleted with it, which both take ManageSpaceAttachments too.
+      if (!mounted) return;
+      if (!(repository.spaceProfile(widget.spaceId)?.can(Perm.manageAttachments) ?? false)) {
+        return adminToast(context, l10n.storageBucketFilesNeedPermission(e.files));
+      }
+      final choice = await showBucketFilesSheet(
+        context,
+        bucket: b.name,
+        files: e.files,
+        inSpace: true,
+        deleteWithFiles: () => repository.deleteSpaceBucket(widget.spaceId, b.id, deleteFiles: true),
+      );
+      if (!mounted || choice == null) return;
+      if (choice == BucketFilesChoice.move) return _moveBucket(b);
+    } catch (e) {
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : l10n.bucketDeleteFailed);
+      return;
+    }
+    if (!mounted) return;
+    _location == b.id ? _locate(null) : await _load();
   }
 
   Future<void> _deleteFile(MyFile f) async {
@@ -4135,7 +4263,7 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
       context.l10n.storageFileDeleteFailed,
       () => context.repository.deleteSpaceFile(widget.spaceId, f.id),
     );
-    if (mounted) _reload();
+    if (mounted) await _load();
   }
 
   Future<void> _deleteAll(int n) async {
@@ -4152,122 +4280,240 @@ class _SpaceStoragePageState extends State<SpaceStoragePage> {
       context.l10n.storageFilesDeleteFailed,
       () => context.repository.deleteAllSpaceFiles(widget.spaceId),
     );
-    if (mounted) _reload();
+    if (mounted) await _load();
+  }
+
+  void _pick(String id) => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id));
+
+  Future<void> _movePicked(SpaceStorage s) async {
+    final location = _location;
+    final pick = transferPick(s.files, _picked);
+    if (location == null || pick == null) return;
+    final moved = await showMoveSheet(
+      context,
+      spaceId: widget.spaceId,
+      choices: [for (final b in s.buckets) bucketChoice(b)],
+      source: location,
+      files: [
+        for (final f in s.files)
+          if (_picked.contains(f.id)) f,
+      ],
+      pick: pick,
+    );
+    if (moved && mounted) {
+      setState(_picked.clear);
+      await _load();
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: context.repository.transfers,
+    builder: (context, transfers, _) => _page(context, _under(transfers)),
+  );
+
+  Widget _page(BuildContext context, StorageTransfer? transfer) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
-    final profile = context.repository.spaceProfile(widget.spaceId);
+    final l10n = context.l10n;
+    final repository = context.repository;
+    final profile = repository.spaceProfile(widget.spaceId);
     final manageBuckets = profile?.can(Perm.manageBuckets) ?? false;
     final manageFiles = profile?.can(Perm.manageAttachments) ?? false;
-    return FutureBuilder(
-      future: _storage,
-      builder: (context, snapshot) {
-        final s = snapshot.data;
-        Widget usage(SpaceStorage s) => Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.card,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusCard),
-            boxShadow: tokens.shadowRaised,
-          ),
-          child: Semantics(
-            label: context.l10n.storageUsedByFiles(formatBytes(s.used), s.files.length),
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(formatBytes(s.used), style: DuvetType.titleSans.copyWith(color: colors.foreground)),
-                Text(
-                  context.l10n.chatFileCount(s.files.length),
-                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                ),
-              ],
+    // Moving files ends with their originals deleted: it takes both.
+    final canMove = manageBuckets && manageFiles;
+    final s = _storage;
+    final location = _location;
+    final files = s?.files ?? const <MyFile>[];
+    final picking = canMove && location != null && !_listing && s != null;
+    final picked = [
+      for (final f in files)
+        if (_picked.contains(f.id)) f,
+    ];
+    final allPicked = files.isNotEmpty && files.every((f) => _picked.contains(f.id));
+    final tooMany = picked.isNotEmpty && transferPick(files, _picked) == null;
+    void pickAll() => setState(() => allPicked ? _picked.clear() : _picked.addAll({for (final f in files) f.id}));
+    Widget usage(int bytes, int count) => Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(DuvetTokens.radiusCard),
+        boxShadow: tokens.shadowRaised,
+      ),
+      child: Semantics(
+        label: l10n.storageUsedByFiles(formatBytes(bytes), count),
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(formatBytes(bytes), style: DuvetType.titleSans.copyWith(color: colors.foreground)),
+            Text(l10n.chatFileCount(count), style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
+          ],
+        ),
+      ),
+    );
+    final me = repository.profile.value?.id;
+    return AdminPage(
+      title: l10n.spaceSectionStorage,
+      bottom: picked.isEmpty
+          ? null
+          : PickBar(
+              count: picked.length,
+              bytes: picked.fold(0, (a, f) => a + f.sizeBytes),
+              onClear: () => setState(_picked.clear),
+              note: transfer != null
+                  ? l10n.storageWaitTransfer
+                  : tooMany
+                  ? l10n.storagePickMax(maxPickedFiles)
+                  : null,
+              onMove: transfer != null || tooMany ? null : () => _movePicked(s!),
+            ),
+      children: [
+        if (manageBuckets && transfer != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TransferCard(
+              transfer: transfer,
+              bucketName: _bucketName,
+              startedBy: transfer.startedBy == me ? null : repository.nameOf(transfer.startedBy),
             ),
           ),
-        );
-        return AdminPage(
-          title: context.l10n.spaceSectionStorage,
-          children: [
-            if (snapshot.hasError)
-              ListNote(context.l10n.storageLoadFailed)
-            else if (s == null)
-              LoadingSkeleton(
-                label: context.l10n.storageLoadingThe,
-                children: [
-                  usage(const SpaceStorage(used: 0)),
-                  Overline(context.l10n.storageFiles),
-                  for (final f in placeholderFiles) FileRow(file: f),
-                ],
-              )
-            else ...[
-              usage(s),
-              if (manageBuckets) ...[
-                Overline(context.l10n.storageBuckets),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                  child: Text(
-                    context.l10n.storageBucketsNote,
-                    style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                  ),
-                ),
-                for (final b in s.buckets)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    // The menu opens under the meter it's for.
-                    child: Builder(
-                      builder: (anchor) => Semantics(
-                        container: true,
-                        button: true,
-                        label: context.l10n.bucketOptionsFor(b.name),
-                        onTap: () => _bucketOptions(anchor, b),
-                        child: GestureDetector(
-                          onTap: () => _bucketOptions(anchor, b),
-                          child: BucketMeter(
-                            bucket: b.usage,
-                            title: b.active ? context.l10n.settingsBucketActive : context.l10n.storageBucketOff,
-                          ),
+        if (_ended case final ended?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TransferEndCard(
+              transfer: ended,
+              bucketName: _bucketName,
+              onDismiss: () => setState(() => _ended = null),
+            ),
+          ),
+        if (_failed)
+          ListNote(l10n.storageLoadFailed)
+        else if (s == null)
+          LoadingSkeleton(
+            label: l10n.storageLoadingThe,
+            children: [
+              usage(0, 0),
+              Overline(l10n.storageFiles),
+              for (final f in placeholderFiles) FileRow(file: f),
+            ],
+          )
+        else ...[
+          location == null
+              ? usage(s.used, files.length)
+              : usage(files.fold(0, (a, f) => a + f.sizeBytes), files.length),
+          if (manageBuckets) ...[
+            Overline(l10n.storageBuckets),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: Text(l10n.storageBucketsNote, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
+            ),
+            for (final b in s.buckets)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                // The menu opens under the meter it's for.
+                child: Builder(
+                  builder: (anchor) => Semantics(
+                    container: true,
+                    button: true,
+                    label: l10n.bucketOptionsFor(b.name),
+                    onTap: () => _bucketOptions(anchor, b, move: canMove),
+                    child: FocusTarget(
+                      onPressed: () => _bucketOptions(anchor, b, move: canMove),
+                      borderRadius: BorderRadius.circular(DuvetTokens.radiusCard),
+                      // The button above is its tap for screen readers: no second, unnamed one.
+                      child: GestureDetector(
+                        excludeFromSemantics: true,
+                        onTap: () => _bucketOptions(anchor, b, move: canMove),
+                        child: BucketMeter(
+                          bucket: b.usage,
+                          title: b.active ? l10n.settingsBucketActive : l10n.storageBucketOff,
                         ),
                       ),
                     ),
                   ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: DuvetButton(
-                    label: context.l10n.bucketAdd,
-                    icon: FLucideIcons.plus,
-                    onPressed: () => _editBucket(null),
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DuvetButton(label: l10n.bucketAdd, icon: FLucideIcons.plus, onPressed: () => _editBucket(null)),
+            ),
+          ],
+          // Largest first: those worth deleting.
+          Overline(l10n.storageFiles),
+          // Where each file is: one bucket's files at a time.
+          if (manageBuckets && s.buckets.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: StorageLocations(
+                choices: [for (final b in s.buckets) bucketChoice(b)],
+                selected: location,
+                onSelected: _locate,
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          if (_listing)
+            LoadingSkeleton(
+              label: l10n.storageFilesLoading,
+              children: [for (final f in placeholderFiles) FileRow(file: f)],
+            )
+          else if (files.isEmpty)
+            ListNote(l10n.storageNoFilesYet)
+          else ...[
+            if (picking)
+              Semantics(
+                container: true,
+                checked: allPicked,
+                label: l10n.storageSelectAll,
+                excludeSemantics: true,
+                onTap: pickAll,
+                child: FocusTarget(
+                  onPressed: pickAll,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: pickAll,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        children: [
+                          SquareCheck(checked: allPicked),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              l10n.storageSelectAll,
+                              style: DuvetType.label.copyWith(color: colors.foreground),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ],
-              // Largest first: those worth deleting.
-              Overline(context.l10n.storageFiles),
-              if (s.files.isEmpty)
-                ListNote(context.l10n.storageNoFilesYet)
-              else ...[
-                for (final f in s.files)
-                  FileRow(
-                    file: f,
-                    // The API deletes a file in a message only with all of them.
-                    note: f.inMessage ? context.l10n.storageInAMessage : null,
-                    onDelete: manageFiles && !f.inMessage ? () => _deleteFile(f) : null,
-                  ),
-                if (manageFiles) ...[
-                  const SizedBox(height: 24),
-                  DuvetButton(
-                    label: context.l10n.storageDeleteAll,
-                    variant: ButtonVariant.destructive,
-                    expand: true,
-                    onPressed: () => _deleteAll(s.files.length),
-                  ),
-                ],
-              ],
+              ),
+            for (final f in files)
+              FileRow(
+                file: f,
+                // The API deletes a file in a message only with all of them.
+                note: f.inMessage ? l10n.storageInAMessage : null,
+                onDelete: manageFiles && !f.inMessage ? () => _deleteFile(f) : null,
+                picked: picking ? _picked.contains(f.id) : null,
+                onPick: () => _pick(f.id),
+              ),
+            // Every file, wherever it is, as the desktop offers it on its whole list.
+            if (manageFiles && location == null) ...[
+              const SizedBox(height: 24),
+              DuvetButton(
+                label: l10n.storageDeleteAll,
+                variant: ButtonVariant.destructive,
+                expand: true,
+                onPressed: () => _deleteAll(files.length),
+              ),
             ],
           ],
-        );
-      },
+          // Clear of the picked files' bar, which is taller than a button.
+          if (picked.isNotEmpty) const SizedBox(height: 80),
+        ],
+      ],
     );
   }
 }

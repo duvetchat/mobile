@@ -11,7 +11,7 @@ import 'package:duvet/main.dart';
 import 'package:duvet/space_admin.dart' show framedGif, saveBannerImage, saveSquareImage;
 import 'package:duvet/widgets/chrome.dart';
 import 'package:duvet/widgets/color_picker.dart' show ColorPick;
-import 'package:duvet/widgets/rows.dart' show DuvetButton;
+import 'package:duvet/widgets/rows.dart' show DuvetButton, DuvetTextField;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -938,8 +938,8 @@ void main() {
         used: 0,
         max: 5 * 1024 * 1024 * 1024,
         buckets: [
-          (name: 'Backblaze', used: 3 * 1024 * 1024, max: null, active: true),
-          (name: 'Old R2', used: 1024 * 1024, max: 10 * 1024 * 1024, active: false),
+          Bucket(id: 'b-1', name: 'Backblaze', used: 3 * 1024 * 1024, active: true),
+          Bucket(id: 'b-2', name: 'Old R2', used: 1024 * 1024, max: 10 * 1024 * 1024),
         ],
       ),
     );
@@ -995,5 +995,276 @@ void main() {
     expect(repository.account, ['delete f1']);
     expect(find.text('room.jpg'), findsNothing);
     semantics.dispose();
+  });
+
+  // mobile#24: the user's own buckets, their files by storage, and moving them from one storage to another.
+  group('storage', () {
+    const mb = 1024 * 1024;
+    MyFile file(String id, String name, String type, {int size = mb}) => MyFile(
+      id: id,
+      name: name,
+      contentType: type,
+      sizeBytes: size,
+      createdAt: DateTime(2026, 11, 20),
+      url: 'https://x/$name',
+    );
+    final me = FakeRepository.me.id;
+
+    Future<FakeRepository> pumpStorage(WidgetTester tester, {void Function(FakeRepository r)? setUp}) async {
+      final repository = await pumpApp(
+        tester,
+        setUp: (r) {
+          r.files = [
+            file('f1', 'poster.png', 'image/png', size: 3 * mb),
+            file('f2', 'note.ogg', 'audio/ogg'),
+            file('f3', 'report.pdf', 'application/pdf', size: 2 * mb),
+          ];
+          r.fileStorage['f1'] = 'b-bb';
+          r.usage = const StorageInfo(
+            used: 3 * mb,
+            max: 5 * 1024 * mb,
+            uploadLimit: 25 * mb,
+            buckets: [
+              Bucket(
+                id: 'b-bb',
+                name: 'Backblaze',
+                region: 'auto',
+                endpoint: 'https://s3.example.com',
+                bucketName: 'bb',
+                accessKey: 'key',
+                used: 3 * mb,
+                active: true,
+              ),
+              Bucket(id: 'b-r2', name: 'Old R2', max: 10 * 1024 * mb),
+            ],
+          );
+          setUp?.call(r);
+        },
+      );
+      await openYou(tester);
+      await openSection(tester, 'Attachments');
+      return repository;
+    }
+
+    // Scrolled to on the page first, from its top: its list builds what's in view.
+    Future<void> tapOn(WidgetTester tester, Pattern label) async {
+      final page = find.byType(Scrollable).first;
+      final found = find.bySemanticsLabel(label);
+      await tester.drag(page, const Offset(0, 10000));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 30 && found.evaluate().isEmpty; i++) {
+        await tester.drag(page, const Offset(0, -200));
+        await tester.pumpAndSettle();
+      }
+      await Scrollable.ensureVisible(tester.element(found.first), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tapLabel(tester, label);
+    }
+
+    // A form field by its label, scrolled into the form's list.
+    Future<void> fill(WidgetTester tester, String label, String text) async {
+      final field = find.widgetWithText(DuvetTextField, label);
+      await tester.scrollUntilVisible(
+        field,
+        200,
+        scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first,
+      );
+      await tester.enterText(find.descendant(of: field, matching: find.byType(EditableText)), text);
+      await tester.pump();
+    }
+
+    // The sheet's button, under its title of the same words.
+    Future<void> move(WidgetTester tester, String label) async {
+      await tester.tap(find.bySemanticsLabel(label).hitTestable().last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('their buckets are added, edited, and turned on and off from the page', (tester) async {
+      final repository = await pumpStorage(tester);
+      await tapOn(tester, RegExp(r'^Old R2, '));
+      await tapLabel(tester, 'Activate');
+      expect(repository.account.last, 'bucket on b-r2');
+      // Read again: Old R2 keeps the uploads now, and Backblaze doesn't.
+      expect(find.text('0 B of 10.0 GB · Active'), findsOneWidget);
+      expect(find.text('3.0 MB used · Off'), findsOneWidget);
+
+      await tapOn(tester, RegExp(r'^Backblaze, '));
+      await tapLabel(tester, 'Edit');
+      expect(find.text('Leave it empty to keep the current one'), findsOneWidget);
+      await fill(tester, 'Name', 'Backblaze B2');
+      await tapLabel(tester, 'Save');
+      expect(repository.account.last, 'bucket* b-bb Backblaze B2 region=auto path=false max=null limit=null secret=');
+
+      await tapOn(tester, 'Add a bucket');
+      await fill(tester, 'Name', 'MinIO');
+      await fill(tester, 'Endpoint', 'https://minio.example.com');
+      await fill(tester, 'Bucket name', 'files');
+      await fill(tester, 'Access key ID', 'minio');
+      await fill(tester, 'Secret access key', 's3cret');
+      await tapLabel(tester, 'Save');
+      await tapLabel(tester, 'Yes, add bucket');
+      expect(repository.account.last, 'bucket+ MinIO region= path=false max=null limit=null secret=s3cret');
+      expect(find.bySemanticsLabel(RegExp(r'^MinIO, ')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('a bucket that holds files is emptied first: its files moved, or deleted with it', (tester) async {
+      final repository = await pumpStorage(tester);
+      await tapOn(tester, RegExp(r'^Backblaze, '));
+      await tapLabel(tester, 'Delete');
+      await tapLabel(tester, 'Delete bucket');
+      expect(repository.account.last, 'bucket- b-bb');
+      expect(find.text('This bucket has 1 file'), findsOneWidget);
+      // Moved: every one of its files, from it.
+      await tapLabel(tester, 'Move them to…');
+      expect(find.text('From Backblaze · 3.0 MB'), findsOneWidget);
+      await tapLabel(tester, 'Cancel');
+
+      await tapOn(tester, RegExp(r'^Backblaze, '));
+      await tapLabel(tester, 'Delete');
+      await tapLabel(tester, 'Delete bucket');
+      await tapLabel(tester, 'Delete them');
+      expect(repository.account.last, 'bucket- b-bb with files');
+      expect(find.bySemanticsLabel(RegExp(r'^Backblaze, ')), findsNothing);
+      expect(find.text('poster.png'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('one storage\'s files are picked and moved, and the transfer shows how far it is and how it ended', (
+      tester,
+    ) async {
+      final repository = await pumpStorage(tester);
+      expect(repository.transferCalls, ['load mine']);
+      await tapOn(tester, 'Default storage');
+      expect(find.text('poster.png'), findsNothing, reason: 'in Backblaze');
+      await tapOn(tester, RegExp(r'^note\.ogg, '));
+      expect(find.text('1 file selected · 1.0 MB'), findsOneWidget);
+
+      await tapLabel(tester, 'Move to…');
+      // Where the uploads go first: Backblaze.
+      expect(find.text('1.0 MB to move · no size limit'), findsOneWidget);
+      await tapLabel(tester, 'Old R2');
+      expect(find.text('1.0 MB to move · 10.0 GB free'), findsOneWidget);
+      await move(tester, 'Move 1 file');
+      expect(repository.transferCalls.last, 'start mine default>b-r2 ids=f2 kinds=null');
+      // Some files only: the uploads still go where they went.
+      expect(repository.account, isNot(contains('bucket on b-r2')));
+      expect(find.text('1 file selected · 1.0 MB'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp(r'^Waiting to move to Old R2, 0 of 1 file · 0%')), findsOneWidget);
+
+      StorageTransfer state(TransferStatus status, {int movedBytes = 0}) => StorageTransfer(
+        id: 't-2',
+        ownerId: me,
+        startedBy: me,
+        targetBucketId: 'b-r2',
+        status: status,
+        totalFiles: 1,
+        totalBytes: mb,
+        movedBytes: movedBytes,
+      );
+      repository.transferUpdate(state(TransferStatus.moving, movedBytes: mb ~/ 2));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Moving to Old R2, 0 of 1 file · 50%. From Default storage · 512.0 KB of 1.0 MB moved'),
+        findsOneWidget,
+      );
+      await tapOn(tester, 'Cancel');
+      expect(repository.transferCalls.last, 'cancel t-2');
+      expect(find.text('Cancelling…'), findsOneWidget);
+
+      repository.transferUpdate(state(TransferStatus.cancelled, movedBytes: mb ~/ 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Moving files to Old R2 was cancelled. 0 of 1 file moved.'), findsOneWidget);
+      await tapOn(tester, 'Dismiss');
+      expect(find.textContaining('was cancelled'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('all of a storage\'s files move as the whole storage, and the target can keep the uploads', (
+      tester,
+    ) async {
+      final repository = await pumpStorage(tester);
+      await tapOn(tester, 'Default storage');
+      await tapOn(tester, 'Select all');
+      expect(find.text('2 files selected · 3.0 MB'), findsOneWidget);
+      await tapLabel(tester, 'Move to…');
+      await tapLabel(tester, 'Old R2');
+      // Every file of the storage: making the target active is on.
+      await move(tester, 'Move 2 files');
+      expect(repository.transferCalls.last, 'start mine default>b-r2 ids=null kinds=null');
+      expect(repository.account.last, 'bucket on b-r2');
+      semantics.dispose();
+    });
+
+    testWidgets('a move that doesn\'t fit says how much more it needs, and starts nothing', (tester) async {
+      final repository = await pumpStorage(
+        tester,
+        setUp: (r) => r.noRoom = const NotEnoughRoom('Not enough room in the target', 9 * mb),
+      );
+      await tapOn(tester, 'Default storage');
+      await tapOn(tester, RegExp(r'^note\.ogg, '));
+      await tapLabel(tester, 'Move to…');
+      await move(tester, 'Move 1 file');
+      expect(find.text('Not enough room in the target: 9.0 MB more needed'), findsOneWidget);
+      expect(repository.transfers.value, isEmpty);
+      semantics.dispose();
+    });
+
+    testWidgets('while one of their transfers runs, no other starts', (tester) async {
+      final repository = await pumpStorage(tester);
+      repository.transferUpdate(
+        StorageTransfer(id: 't-9', ownerId: me, startedBy: me, status: TransferStatus.moving, totalFiles: 4),
+        live: false,
+      );
+      await tester.pumpAndSettle();
+      await tapOn(tester, 'Default storage');
+      await tapOn(tester, RegExp(r'^note\.ogg, '));
+      expect(find.text('Wait for the transfer under way to end.'), findsOneWidget);
+      expect(tester.widget<DuvetButton>(find.widgetWithText(DuvetButton, 'Move to…')).onPressed, isNull);
+
+      await tapOn(tester, RegExp(r'^Old R2, '));
+      await tapLabel(tester, 'Move files…');
+      expect(find.text('Wait for the transfer under way to end.'), findsWidgets);
+      expect(repository.transferCalls, isNot(contains(startsWith('start'))));
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
+
+    testWidgets('a transfer that left files behind says which, and why', (tester) async {
+      final repository = await pumpStorage(tester);
+      repository.failedFiles['t-5'] = [(id: 'a-9', name: 'big.ogg', size: 70 * mb, error: 'too large for the target')];
+      StorageTransfer state(TransferStatus status) => StorageTransfer(
+        id: 't-5',
+        ownerId: me,
+        startedBy: me,
+        targetBucketId: 'b-bb',
+        status: status,
+        totalFiles: 3,
+        movedFiles: status == TransferStatus.done ? 2 : 0,
+        failedFiles: status == TransferStatus.done ? 1 : 0,
+      );
+      repository.transferUpdate(state(TransferStatus.moving), live: false);
+      repository.transferUpdate(state(TransferStatus.done));
+      await tester.pumpAndSettle();
+      expect(find.text('Moved 2 of 3 files to Backblaze.\n1 failed'), findsOneWidget);
+      await tapLabel(tester, 'Show files');
+      expect(find.text('1 file stays where it was.'), findsOneWidget);
+      expect(find.text('big.ogg'), findsOneWidget);
+      expect(find.text('70.0 MB · too large for the target'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('all their files are deleted, wherever they are', (tester) async {
+      final repository = await pumpStorage(tester);
+      await tapOn(tester, 'Delete all files');
+      expect(
+        find.text('Delete all 3 of your files? They go from every message they’re in. This can’t be undone.'),
+        findsOneWidget,
+      );
+      await tapLabel(tester, 'Delete all files');
+      expect(repository.account.last, 'delete all');
+      expect(find.text('No files'), findsOneWidget);
+      semantics.dispose();
+    });
   });
 }

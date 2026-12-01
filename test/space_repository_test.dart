@@ -1633,22 +1633,79 @@ void main() {
       expect(body, containsPair('use_path_style', true));
     });
 
-    test('a bucket that holds files isn\'t deleted, and says how many', () async {
+    test('a bucket that holds files isn\'t deleted, and says how many; with them, it is', () async {
       await signIn();
-      routes[('DELETE', '/api/spaces/s-1/buckets/b-1')] = (_) => http.Response(
-        jsonEncode({'error': 'bucket has files', 'files': 2}),
-        409,
-        headers: {'content-type': 'application/json'},
-      );
+      routes[('DELETE', '/api/spaces/s-1/buckets/b-1')] = (request) =>
+          request.url.queryParameters['delete_files'] == 'true'
+          ? http.Response('', 204)
+          : http.Response(
+              jsonEncode({'error': 'bucket has files', 'files': 2, 'unlisted': 0}),
+              409,
+              headers: {'content-type': 'application/json'},
+            );
       await expectLater(
         repository.deleteSpaceBucket('s-1', 'b-1'),
-        throwsA(
-          isA<ActionFailed>().having(
-            (e) => e.message,
-            'message',
-            'This bucket still holds 2 files. Delete them first.',
-          ),
-        ),
+        throwsA(isA<BucketHasFiles>().having((e) => e.files, 'files', 2)),
+      );
+      await repository.deleteSpaceBucket('s-1', 'b-1', deleteFiles: true);
+      expect(requests.last.url.queryParameters, {'delete_files': 'true'});
+    });
+
+    test('one bucket\'s files are asked for by its ID', () async {
+      await signIn();
+      repository.handleEvent(
+        _event('SPACE_CREATE', _space(roles: {'role-store': Perm.manageBuckets}, mine: ['role-store'])),
+      );
+      storage();
+      await repository.spaceStorage('s-1', bucket: 'b-1');
+      expect(requests.where((r) => r.url.path == '/api/spaces/s-1/attachments').single.url.queryParameters, {
+        'bucket': 'b-1',
+      });
+    });
+
+    test('its transfers go through its routes: started, listed, cancelled and their failed files', () async {
+      await signIn();
+      Map<String, dynamic> transfer(int status) => {
+        'id': 't-1',
+        'owner_id': 's-1',
+        'started_by': _me,
+        'source_bucket_id': 'b-1',
+        'target_bucket_id': 'b-2',
+        'keep_source': true,
+        'same_bucket': false,
+        'status': status,
+        'total_files': 2,
+        'total_bytes': 2048,
+        'moved_files': 0,
+        'moved_bytes': 0,
+        'skipped_files': 0,
+        'failed_files': 0,
+        'created_at': _at,
+        'updated_at': _at,
+      };
+      routes[('POST', '/api/spaces/s-1/storage/transfers')] = (_) => transfer(0);
+      routes[('GET', '/api/spaces/s-1/storage/transfers')] = (_) => [transfer(1)];
+      routes[('POST', '/api/spaces/s-1/storage/transfers/t-1/cancel')] = (_) => http.Response('', 204);
+      routes[('GET', '/api/spaces/s-1/storage/transfers/t-1')] = (_) => transfer(4);
+      routes[('GET', '/api/spaces/s-1/storage/transfers/t-1/files')] = (_) => <Object>[];
+
+      final started = await repository.startTransfer(spaceId: 's-1', source: 'b-1', target: 'b-2', keepSource: true);
+      expect(jsonDecode(requests.last.body), {'source': 'b-1', 'target': 'b-2', 'keep_source': true});
+      expect((started.spaceId, started.sourceBucketId), ('s-1', 'b-1'));
+      await repository.loadTransfers(spaceId: 's-1');
+      expect(repository.transfers.value['t-1']?.status, TransferStatus.moving);
+      await repository.cancelTransfer(repository.transfers.value['t-1']!);
+      expect(repository.transfers.value['t-1']?.status, TransferStatus.cancelled);
+      await repository.failedTransferFiles(repository.transfers.value['t-1']!);
+      expect(
+        [for (final r in requests.where((r) => r.url.path.contains('/storage/transfers'))) '${r.method} ${r.url.path}'],
+        [
+          'POST /api/spaces/s-1/storage/transfers',
+          'GET /api/spaces/s-1/storage/transfers',
+          'POST /api/spaces/s-1/storage/transfers/t-1/cancel',
+          'GET /api/spaces/s-1/storage/transfers/t-1',
+          'GET /api/spaces/s-1/storage/transfers/t-1/files',
+        ],
       );
     });
 
