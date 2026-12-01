@@ -2065,16 +2065,26 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('storage: a bucket added, edited with its limits kept, turned off, and refused while it holds files', (
+  testWidgets('storage: a bucket added, edited with its limits kept, turned off, and kept while it holds files', (
     tester,
   ) async {
     final repository = await pumpSettings(
       tester,
       setUp: (r) => r
-        ..refusals['deleteSpaceBucket'] = 'This bucket still holds 2 files. Delete them first.'
-        ..storageOfSpace = const SpaceStorage(
+        ..spaceFileBucket['a-1'] = 'b-1'
+        ..storageOfSpace = SpaceStorage(
           used: 3 * 1024 * 1024,
-          buckets: [
+          files: [
+            MyFile(
+              id: 'a-1',
+              name: 'poster.png',
+              contentType: 'image/png',
+              sizeBytes: 3 * 1024 * 1024,
+              createdAt: DateTime(2026, 10, 1),
+              url: 'https://example.invalid/poster.png',
+            ),
+          ],
+          buckets: const [
             Bucket(
               id: 'b-1',
               name: 'Guild bucket',
@@ -2114,8 +2124,9 @@ void main() {
     await tapLabel(tester, 'Delete');
     await tapLabel(tester, 'Delete bucket');
     expect(repository.admin.last, 'bucket- b-1');
-    expect(find.text('This bucket still holds 2 files. Delete them first.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('This bucket has 1 file'), findsOneWidget);
+    await tapLabel(tester, 'Cancel');
+    expect(find.bySemanticsLabel(RegExp(r'^Active, Guild R2')), findsOneWidget);
 
     // Added: the secret is needed, and the owner's trust asked first.
     await tapLabel(tester, 'Add a bucket');
@@ -2174,5 +2185,126 @@ void main() {
     expect(repository.admin.last, 'files-');
     expect(find.text('No files yet'), findsOneWidget);
     semantics.dispose();
+  });
+
+  // mobile#195: a Space's files by bucket, moved between its buckets, and its buckets emptied before they go.
+  group('storage, moving files', () {
+    const mb = 1024 * 1024;
+    MyFile file(String id, String name) => MyFile(
+      id: id,
+      name: name,
+      contentType: 'image/png',
+      sizeBytes: mb,
+      createdAt: DateTime(2026, 10, 1),
+      url: 'https://example.invalid/$name',
+    );
+    void twoBuckets(FakeRepository r) => r
+      ..spaceFileBucket.addAll({'a-1': 'b-1', 'a-2': 'b-1', 'a-3': 'b-2'})
+      ..storageOfSpace = SpaceStorage(
+        used: 3 * mb,
+        files: [file('a-1', 'wave.png'), file('a-2', 'parrot.png'), file('a-3', 'old-sticker.png')],
+        buckets: const [
+          Bucket(id: 'b-1', name: 'Guild R2', used: 2 * mb, active: true),
+          Bucket(id: 'b-2', name: 'Archive', used: mb, max: 100 * mb),
+        ],
+      );
+
+    testWidgets('one bucket\'s files are listed, picked and moved to another', (tester) async {
+      final repository = await pumpSettings(tester, setUp: twoBuckets);
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      expect(repository.transferCalls, ['load s-guild']);
+      // Every file at first; only Guild R2's once it's picked.
+      expect(find.text('old-sticker.png'), findsOneWidget);
+      await tapLabel(tester, 'Guild R2');
+      expect(find.text('old-sticker.png'), findsNothing);
+      expect(find.bySemanticsLabel('2.0 MB used by 2 files'), findsOneWidget);
+      expect(find.text('Delete all files'), findsNothing, reason: 'only on the whole list');
+
+      await tapLabel(tester, RegExp(r'^wave\.png, '));
+      expect(find.text('1 file selected · 1.0 MB'), findsOneWidget);
+      await tapLabel(tester, 'Move to…');
+      // A Space's storages are its buckets: no default storage to move to.
+      expect(find.bySemanticsLabel('Default storage'), findsNothing);
+      expect(find.text('1.0 MB to move · 99.0 MB free'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Move 1 file').hitTestable().last);
+      await tester.pumpAndSettle();
+      expect(repository.transferCalls.last, 'start s-guild b-1>b-2 ids=a-1 kinds=null');
+      expect(find.bySemanticsLabel(RegExp(r'^Waiting to move to Archive')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('another admin\'s transfer shows who started it', (tester) async {
+      final repository = await pumpSettings(tester, setUp: twoBuckets);
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      repository.transferUpdate(
+        const StorageTransfer(
+          id: 't-9',
+          ownerId: 's-guild',
+          startedBy: FakeRepository.maya,
+          sourceBucketId: 'b-2',
+          targetBucketId: 'b-1',
+          status: TransferStatus.moving,
+          totalFiles: 4,
+          movedFiles: 1,
+        ),
+        live: false,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel(
+          'Moving to Guild R2, 1 of 4 files · 25%. From Archive · 0 B of 0 B moved · started by Maya',
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('a bucket that holds files is moved from or deleted with them, which takes Manage files', (
+      tester,
+    ) async {
+      final repository = await pumpSettings(tester, setUp: twoBuckets);
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      await tapLabel(tester, 'Options for Archive');
+      await tapLabel(tester, 'Move files…');
+      expect(find.text('From Archive · 1.0 MB'), findsOneWidget);
+      expect(find.text('Keep the originals in Archive'), findsOneWidget);
+      await tapLabel(tester, 'Cancel');
+
+      await tapLabel(tester, 'Options for Archive');
+      await tapLabel(tester, 'Delete');
+      await tapLabel(tester, 'Delete bucket');
+      expect(find.textContaining('the emojis and stickers made from it are deleted'), findsOneWidget);
+      await tapLabel(tester, 'Delete them');
+      expect(repository.admin.last, 'bucket- b-2 with files');
+      expect(find.bySemanticsLabel('Options for Archive'), findsNothing);
+      expect(find.text('old-sticker.png'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('with Manage storage alone, a bucket\'s files neither move nor go with it', (tester) async {
+      final repository = await pumpSettings(
+        tester,
+        setUp: (r) {
+          twoBuckets(r);
+          r
+            ..spaceOwner = false
+            ..spacePerms = Perm.manageBuckets;
+        },
+      );
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      await tapLabel(tester, 'Guild R2');
+      expect(find.bySemanticsLabel('Select all'), findsNothing, reason: 'moving takes Manage files too');
+      await tapLabel(tester, 'Options for Archive');
+      expect(find.bySemanticsLabel('Move files…'), findsNothing);
+      await tapLabel(tester, 'Delete');
+      await tapLabel(tester, 'Delete bucket');
+      expect(repository.admin.last, 'bucket- b-2');
+      expect(
+        find.text('This bucket has 1 file. Moving or deleting it takes the Manage files permission.'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
   });
 }

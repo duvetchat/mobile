@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import '../l10n/l10n.dart';
-import 'models.dart' show BucketUsage, Member, MyFile;
+import 'models.dart' show BucketUsage, Member, MyFile, StorageInfo;
 
 /// The permission bits, as the API's Go constants (`1 << iota`).
 abstract final class Perm {
@@ -404,6 +404,168 @@ typedef BucketDraft = ({
   int? max,
   int? uploadLimit,
 });
+
+/// The user's default storage, Duvet's own, as a transfer and a storage's file list name it. A Space has none.
+const defaultStorage = 'default';
+
+/// Where a storage transfer is: queued and moving are under way, the rest ended.
+enum TransferStatus { queued, moving, done, failed, cancelled }
+
+/// A move of a user's or a Space's files from one of its storages to another, as the desktop's
+/// lib/storage-transfers.ts reads it. A null bucket is the user's default storage.
+class StorageTransfer {
+  final String id;
+
+  /// The user or the Space whose files move.
+  final String ownerId;
+
+  /// Who started it: the only one its updates reach.
+  final String startedBy;
+  final String? sourceBucketId;
+  final String? targetBucketId;
+  final TransferStatus status;
+
+  /// Why it failed, as the API says it; null otherwise.
+  final String? error;
+  final int totalFiles;
+  final int totalBytes;
+  final int movedFiles;
+  final int movedBytes;
+
+  /// Left where they were: deleted meanwhile, moved by something else, or too large for the target.
+  final int skippedFiles;
+  final int failedFiles;
+
+  const StorageTransfer({
+    required this.id,
+    required this.ownerId,
+    required this.startedBy,
+    this.sourceBucketId,
+    this.targetBucketId,
+    this.status = TransferStatus.queued,
+    this.error,
+    this.totalFiles = 0,
+    this.totalBytes = 0,
+    this.movedFiles = 0,
+    this.movedBytes = 0,
+    this.skippedFiles = 0,
+    this.failedFiles = 0,
+  });
+
+  bool get active => status == TransferStatus.queued || status == TransferStatus.moving;
+
+  /// The Space whose files move, or null for the user's own: a user moves only their own files, so they own the
+  /// transfers they start.
+  String? get spaceId => ownerId == startedBy ? null : ownerId;
+
+  /// Its files done: moved, skipped or failed.
+  int get filesDone => movedFiles + skippedFiles + failedFiles;
+
+  /// How far it is, from 0 to 100: its bytes moved, or its files done when it has no bytes.
+  int get percent {
+    final ratio = totalBytes > 0 ? movedBytes / totalBytes : (totalFiles > 0 ? filesDone / totalFiles : 0.0);
+    return (ratio * 100).floor().clamp(0, 100);
+  }
+
+  /// Whether this is a state no older than [prev]: a transfer only goes forward (queued, moving, ended) and its
+  /// counts only grow, so an update and a reload that cross are told apart without clocks.
+  bool isNoOlderThan(StorageTransfer prev) {
+    int stage(StorageTransfer t) => t.active ? t.status.index : TransferStatus.done.index;
+    if (stage(this) != stage(prev)) return stage(this) > stage(prev);
+    return filesDone >= prev.filesDone;
+  }
+}
+
+/// One of a transfer's files that didn't move, and why, as the API says it.
+typedef TransferFile = ({String id, String name, int size, String? error});
+
+/// The files a page of a transfer's failed files lists: a full page has more after it.
+const failedFilesPage = 100;
+
+/// What a file is, by its type, as a transfer takes files by kind: [other] is anything but an image, a video or audio.
+enum FileKind { image, video, audio, other }
+
+/// A media type's token: printable ASCII but a space and these (Go's mime tspecials).
+bool _isToken(String s) =>
+    s.isNotEmpty &&
+    s.codeUnits.every((c) => c > 0x20 && c < 0x7f && !r'()<>@,;:\"/[]?='.contains(String.fromCharCode(c)));
+
+/// A file's kind by its type, as the API sorts it (transfers.KindOf): the type of a valid `type/subtype`, else other.
+FileKind fileKindOf(String contentType) {
+  final parts = contentType.split(';').first.trim().toLowerCase().split('/');
+  if (parts.length != 2 || !_isToken(parts[0]) || !_isToken(parts[1])) return FileKind.other;
+  return switch (parts[0]) {
+    'image' => FileKind.image,
+    'video' => FileKind.video,
+    'audio' => FileKind.audio,
+    _ => FileKind.other,
+  };
+}
+
+/// The most files a transfer takes by ID.
+const maxPickedFiles = 1000;
+
+/// How a transfer takes its files from the source: by [ids] or [kinds], or every file in it with neither.
+typedef Pick = ({List<String>? ids, List<FileKind>? kinds});
+
+/// How a transfer takes the [picked] files of a storage's [files]: every file in the storage (neither) when they're
+/// all picked, else their IDs; past [maxPickedFiles], their kinds when they're every file of those kinds. Null when
+/// they're too many to name: more of them than that, and not every file of their kinds.
+Pick? transferPick(List<MyFile> files, Set<String> picked) {
+  final chosen = [
+    for (final f in files)
+      if (picked.contains(f.id)) f,
+  ];
+  if (chosen.length == files.length) return (ids: null, kinds: null);
+  if (chosen.length <= maxPickedFiles) return (ids: [for (final f in chosen) f.id], kinds: null);
+  final kinds = {for (final f in chosen) fileKindOf(f.contentType)};
+  final ofThoseKinds = files.where((f) => kinds.contains(fileKindOf(f.contentType))).length;
+  return ofThoseKinds == chosen.length
+      ? (
+          ids: null,
+          kinds: [
+            for (final k in FileKind.values)
+              if (kinds.contains(k)) k,
+          ],
+        )
+      : null;
+}
+
+/// A storage files can move from or to: [defaultStorage] or a bucket's ID, with its limits; null limits are none.
+typedef StorageChoice = ({String id, String name, bool isBucket, bool active, int? max, int used, int? fileLimit});
+
+StorageChoice bucketChoice(Bucket b) =>
+    (id: b.id, name: b.name, isBucket: true, active: b.active, max: b.max, used: b.used, fileLimit: b.uploadLimit);
+
+/// The user's default storage, which keeps the uploads while none of their buckets is active.
+StorageChoice defaultStorageChoice(StorageInfo s) => (
+  id: defaultStorage,
+  name: deviceL10n.settingsStorageDefault,
+  isBucket: false,
+  active: s.activeBucket == null,
+  max: s.max,
+  used: s.used,
+  fileLimit: s.uploadLimit,
+);
+
+/// How [files] fit in [target], as the API checks it: those over its per-file limit are skipped and don't count, and
+/// the rest must fit in what its total limit leaves. [free] is null without a total limit.
+({int files, int bytes, int skipped, int? free, bool fits}) targetRoom(StorageChoice target, List<MyFile> files) {
+  final limit = target.fileLimit;
+  final going = [
+    for (final f in files)
+      if (limit == null || f.sizeBytes <= limit) f,
+  ];
+  final bytes = going.fold(0, (sum, f) => sum + f.sizeBytes);
+  final max = target.max;
+  return (
+    files: going.length,
+    bytes: bytes,
+    skipped: files.length - going.length,
+    free: max == null ? null : math.max(max - target.used, 0),
+    fits: max == null || target.used + bytes <= max,
+  );
+}
 
 // -----------------------------------------------------------------------------
 // Role colors
