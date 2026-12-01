@@ -808,6 +808,30 @@ void main() {
       expect(repository.reads.last.$2, 't1');
       semantics.dispose();
     });
+
+    testWidgets("a thread leaves out a message's pin notice, which isn't a reply to it", (tester) async {
+      final repository = await openGeneral(tester, setUp: (r) => r.threads['m3'] = [r.history['r-general']!.single]);
+      await longPress(tester, 'Pushed the new type ramp');
+      await tapLabel(tester, 'View thread');
+      // A pin notice references the message it pins, as a reply does.
+      repository.push(
+        'r-general',
+        MessageCreated(
+          ChatMessage(
+            id: 'p1',
+            authorId: _maya,
+            authorName: 'Maya',
+            content: '',
+            createdAt: DateTime(2026, 10, 23, 9, 5),
+            isNotice: true,
+            reply: const MessageReply(messageId: 'm3', authorName: 'Leo', content: 'Pushed the new type ramp'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('pinned a message')), findsNothing);
+      semantics.dispose();
+    });
   });
 
   testWidgets('different webhooks, or one under another name, start runs of their own', (tester) async {
