@@ -208,6 +208,51 @@ Future<void> storagePicked(WidgetTester t, AppLocalizations l, FakeRepository r)
   await tapOnPage(t, RegExp(r'^voice-note\.ogg'));
 }
 
+/// The Design Guild's storage page, with two buckets and their files, one bucket's files listed and one of them
+/// picked to move, while another admin's transfer runs (mobile#195).
+Future<void> spaceStoragePicked(WidgetTester t, AppLocalizations l, FakeRepository r) async {
+  const mb = 1024 * 1024;
+  MyFile file(String id, String name) => MyFile(
+    id: id,
+    name: name,
+    contentType: 'image/png',
+    sizeBytes: mb,
+    createdAt: DateTime(2026, 10, 20),
+    url: 'https://x.invalid/$name',
+  );
+  r
+    ..spaceFileBucket.addAll({'a-1': 'b-1', 'a-2': 'b-2'})
+    ..storageOfSpace = SpaceStorage(
+      used: 2 * mb,
+      files: [file('a-1', 'party-parrot.gif'), file('a-2', 'old-sticker.png')],
+      buckets: const [
+        Bucket(id: 'b-1', name: 'Guild R2', used: mb, active: true),
+        Bucket(id: 'b-2', name: 'Archive', used: mb, max: 100 * mb),
+      ],
+    );
+  await tab(t, l.shellSpaces);
+  await tapText(t, 'Design Guild');
+  await tapLabel(t, l.shellSpaceMenuLabel('Design Guild'));
+  await tapLabel(t, l.spaceSettings);
+  await tapOnPage(t, RegExp('^${l.spaceSectionStorage}, '));
+  r.transferUpdate(
+    const StorageTransfer(
+      id: 't-9',
+      ownerId: 's-guild',
+      startedBy: FakeRepository.maya,
+      sourceBucketId: 'b-2',
+      targetBucketId: 'b-1',
+      status: TransferStatus.moving,
+      totalFiles: 4,
+      movedFiles: 1,
+    ),
+    live: false,
+  );
+  await t.pumpAndSettle();
+  await tapOnPage(t, 'Guild R2');
+  await tapOnPage(t, RegExp(r'^party-parrot\.gif'));
+}
+
 final screens = <String, Future<void> Function(WidgetTester, AppLocalizations, FakeRepository)>{
   'rich chat': (t, l, r) async {
     richChat(r);
@@ -359,4 +404,5 @@ final screens = <String, Future<void> Function(WidgetTester, AppLocalizations, F
     await t.pumpAndSettle();
     await tapOnPage(t, l.storageTransferShowFailed);
   },
+  'space storage': spaceStoragePicked,
 };

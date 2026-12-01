@@ -95,6 +95,7 @@ const _screens = [
   'custom status',
   'storage',
   'storage picked',
+  'space storage',
 ];
 
 void main() {

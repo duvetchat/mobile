@@ -1246,8 +1246,20 @@ class FakeRepository implements ChatRepository {
     webhookList = webhookList.where((w) => w.id != webhook.id).toList();
   }
 
+  /// Which bucket each of the Space's files is in, by its ID.
+  final spaceFileBucket = <String, String>{};
+
   @override
-  Future<SpaceStorage> spaceStorage(String spaceId) async => storageOfSpace;
+  Future<SpaceStorage> spaceStorage(String spaceId, {String? bucket}) async => bucket == null
+      ? storageOfSpace
+      : SpaceStorage(
+          used: storageOfSpace.used,
+          buckets: storageOfSpace.buckets,
+          files: [
+            for (final f in storageOfSpace.files)
+              if (spaceFileBucket[f.id] == bucket) f,
+          ],
+        );
 
   String _limits(BucketDraft d) =>
       'region=${d.region} path=${d.pathStyle} max=${d.max} limit=${d.uploadLimit} secret=${d.secret}';
@@ -1307,13 +1319,19 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
-  Future<void> deleteSpaceBucket(String spaceId, String bucketId) async {
-    admin.add('bucket- $bucketId');
+  Future<void> deleteSpaceBucket(String spaceId, String bucketId, {bool deleteFiles = false}) async {
+    admin.add('bucket- $bucketId${deleteFiles ? ' with files' : ''}');
     _refuse('deleteSpaceBucket');
     final s = storageOfSpace;
+    final held = s.files.where((f) => spaceFileBucket[f.id] == bucketId).length;
+    // The API's 409 while it holds files.
+    if (held > 0 && !deleteFiles) throw BucketHasFiles(held);
     storageOfSpace = SpaceStorage(
       used: s.used,
-      files: s.files,
+      files: [
+        for (final f in s.files)
+          if (spaceFileBucket[f.id] != bucketId) f,
+      ],
       buckets: s.buckets.where((b) => b.id != bucketId).toList(),
     );
   }

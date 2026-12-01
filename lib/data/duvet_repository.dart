@@ -5931,7 +5931,7 @@ class DuvetRepository implements ChatRepository {
   );
 
   @override
-  Future<SpaceStorage> spaceStorage(String spaceId) async {
+  Future<SpaceStorage> spaceStorage(String spaceId, {String? bucket}) async {
     // The files and what they take are any member's to read; the buckets take
     // ManageSpaceBuckets, which the page may show without.
     final (used, buckets, files) = await (
@@ -5939,7 +5939,7 @@ class DuvetRepository implements ChatRepository {
       Perm.has(_permsIn(spaceId), Perm.manageBuckets)
           ? _call((api) => api.getSpaceBuckets(spaceId))
           : Future.value(const <duvet.StorageBucket>[]),
-      _call((api) => api.getSpaceAttachments(spaceId)),
+      _call((api) => api.getSpaceAttachments(spaceId, bucket: bucket)),
     ).wait;
     return SpaceStorage(
       used: used,
@@ -5981,17 +5981,16 @@ class DuvetRepository implements ChatRepository {
       _explained((api) => api.updateSpaceBucket(spaceId, bucketId, _bucketPayload(draft)));
 
   @override
-  Future<void> deleteSpaceBucket(String spaceId, String bucketId) => _explained((api) async {
-    try {
-      await api.deleteSpaceBucket(spaceId, bucketId);
-    } on duvet.DuvetApiException catch (e) {
-      // Its files would break: the API answers 409 {error, files} and keeps it.
-      if (_filesIn(e) case final n? when e.statusCode == 409) {
-        throw ActionFailed(deviceL10n.bucketStillHoldsFiles(n));
-      }
-      rethrow;
-    }
-  });
+  Future<void> deleteSpaceBucket(String spaceId, String bucketId, {bool deleteFiles = false}) =>
+      _explained((api) async {
+        try {
+          await api.deleteSpaceBucket(spaceId, bucketId, deleteFiles: deleteFiles);
+        } on duvet.DuvetApiException catch (e) {
+          // Its files would break: the API answers 409 {error, files} and keeps it.
+          if (_filesIn(e) case final n? when e.statusCode == 409) throw BucketHasFiles(n);
+          rethrow;
+        }
+      });
 
   static int? _filesIn(duvet.DuvetApiException e) {
     try {

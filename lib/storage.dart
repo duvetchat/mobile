@@ -349,12 +349,21 @@ class StorageLocations extends StatelessWidget {
   final List<StorageChoice> choices;
   final String? selected;
   final ValueChanged<String?> onSelected;
-  const StorageLocations({required this.choices, required this.selected, required this.onSelected, super.key});
+
+  /// Around the chips, which scroll to the screen's edge on a page whose list has none.
+  final EdgeInsetsGeometry padding;
+  const StorageLocations({
+    required this.choices,
+    required this.selected,
+    required this.onSelected,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(horizontal: 16),
+    padding: padding,
     child: Row(
       children: [
         DuvetChip(label: context.l10n.storageAllFiles, selected: selected == null, onTap: () => onSelected(null)),
@@ -683,23 +692,32 @@ class _MoveSheetState extends State<_MoveSheet> {
 enum BucketFilesChoice { move, deleted }
 
 /// A bucket's deletion refused for its [files]: they move to another storage first, or go with it through
-/// [deleteWithFiles], which the sheet waits for, saying why it failed. Null when it's closed.
+/// [deleteWithFiles], which the sheet waits for, saying why it failed. Null when it's closed. A Space's ([inSpace])
+/// loses the emojis and stickers made from them too.
 Future<BucketFilesChoice?> showBucketFilesSheet(
   BuildContext context, {
   required String bucket,
   required int files,
   required Future<void> Function() deleteWithFiles,
+  bool inSpace = false,
 }) => showGlassDialogSheet<BucketFilesChoice>(
   context,
   label: context.l10n.storageBucketFilesTitle(files),
-  builder: (context) => _BucketFilesSheet(bucket: bucket, files: files, deleteWithFiles: deleteWithFiles),
+  builder: (context) =>
+      _BucketFilesSheet(bucket: bucket, files: files, inSpace: inSpace, deleteWithFiles: deleteWithFiles),
 );
 
 class _BucketFilesSheet extends StatefulWidget {
   final String bucket;
   final int files;
+  final bool inSpace;
   final Future<void> Function() deleteWithFiles;
-  const _BucketFilesSheet({required this.bucket, required this.files, required this.deleteWithFiles});
+  const _BucketFilesSheet({
+    required this.bucket,
+    required this.files,
+    required this.inSpace,
+    required this.deleteWithFiles,
+  });
 
   @override
   State<_BucketFilesSheet> createState() => _BucketFilesSheetState();
@@ -745,7 +763,9 @@ class _BucketFilesSheetState extends State<_BucketFilesSheet> {
             Text(l10n.storageBucketFilesTitle(widget.files), style: DuvetType.title.copyWith(color: colors.foreground)),
             const SizedBox(height: 12),
             Text(
-              l10n.storageBucketFilesBody(widget.files, widget.bucket),
+              widget.inSpace
+                  ? l10n.storageBucketFilesBodySpace(widget.files, widget.bucket)
+                  : l10n.storageBucketFilesBody(widget.files, widget.bucket),
               // In the ink: secondary text over the glass is too faint where busy rows show through it.
               style: DuvetType.snippet.copyWith(color: colors.foreground),
             ),

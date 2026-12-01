@@ -332,6 +332,7 @@
   "bucketAddTitle": "Add this bucket?",
   "bucketChangeFailed": "Couldn’t change the bucket",
   "bucketDeactivateHint": "Uploads go back to Duvet’s storage",
+  "bucketDeactivateHintSpace": "The Space can’t upload until a bucket is active",
   "bucketDelete": "Delete bucket",
   "bucketDeleteBody": "Duvet forgets its keys. The bucket and what’s in it stay with its owner.",
   "bucketDeleteFailed": "Couldn’t delete the bucket",
@@ -354,14 +355,6 @@
   "bucketPerFileMb": "Per file (MB)",
   "bucketSaveFailed": "Couldn’t save the bucket",
   "bucketSection": "Bucket",
-  "bucketStillHoldsFiles": "{count, plural, one{This bucket still holds 1 file. Delete them first.} other{This bucket still holds {count} files. Delete them first.}}",
-  "@bucketStillHoldsFiles": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "bucketTotalMb": "Total (MB)",
   "callAccept": "Accept",
   "callAcceptLabel": "Accept the call",
@@ -3926,9 +3919,28 @@
       }
     }
   },
+  "storageBucketFilesBodySpace": "{count, plural, one{Move it to another bucket before deleting “{name}”, or delete it with the bucket. A deleted file disappears wherever it’s shown, and the emojis and stickers made from it are deleted.} other{Move them to another bucket before deleting “{name}”, or delete them with the bucket. Deleted files disappear wherever they’re shown, and the emojis and stickers made from them are deleted.}}",
+  "@storageBucketFilesBodySpace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "storageBucketFilesDelete": "Delete them",
   "storageBucketFilesLoadFailed": "Couldn’t load the bucket’s files",
   "storageBucketFilesMove": "Move them to…",
+  "storageBucketFilesNeedPermission": "{count, plural, one{This bucket has 1 file. Moving or deleting it takes the Manage files permission.} other{This bucket has {count} files. Moving or deleting them takes the Manage files permission.}}",
+  "@storageBucketFilesNeedPermission": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "storageBucketFilesTitle": "{count, plural, one{This bucket has 1 file} other{This bucket has {count} files}}",
   "@storageBucketFilesTitle": {
     "placeholders": {

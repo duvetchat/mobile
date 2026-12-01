@@ -536,7 +536,8 @@ abstract interface class ChatRepository {
     bool removeAvatar = false,
   });
 
-  Future<SpaceStorage> spaceStorage(String spaceId);
+  /// With [bucket], the files of that bucket of the Space's alone: a Space has no default storage.
+  Future<SpaceStorage> spaceStorage(String spaceId, {String? bucket});
 
   /// A bucket for the Space's files; while one is active, the uploads go to it.
   Future<void> createSpaceBucket(String spaceId, BucketDraft draft);
@@ -544,8 +545,9 @@ abstract interface class ChatRepository {
   /// Sends every field: a null limit removes it, an empty secret keeps it.
   Future<void> updateSpaceBucket(String spaceId, String bucketId, BucketDraft draft);
 
-  /// Refused while it holds files, said with how many.
-  Future<void> deleteSpaceBucket(String spaceId, String bucketId);
+  /// Refused with a [BucketHasFiles] while it holds files, unless [deleteFiles] deletes them with it, which takes
+  /// ManageSpaceAttachments too.
+  Future<void> deleteSpaceBucket(String spaceId, String bucketId, {bool deleteFiles = false});
   Future<void> setSpaceBucketActive(String spaceId, String bucketId, bool active);
 
   /// A file posted in no message: the API won't delete one that is.
