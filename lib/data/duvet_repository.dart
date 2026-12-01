@@ -3381,7 +3381,7 @@ class DuvetRepository implements ChatRepository {
             alias: u.alias,
             avatarUrl: avatarUrl(u.avatar),
             isBot: u.isBot,
-            bio: u.custom.trim().isEmpty ? null : u.custom,
+            bio: _bioOf(u.bio),
             bannerUrl: avatarUrl(u.banner),
             customStatus: CustomStatus.of(u.statusText, u.statusEmoji),
           ),
@@ -3442,11 +3442,8 @@ class DuvetRepository implements ChatRepository {
       alias: u.alias,
       avatarUrl: avatarUrl(u.avatar),
       isBot: m.isBot,
-      // An API from before bios leaves it out: the one known stays.
-      bio: switch (u.custom) {
-        null => m.bio,
-        final bio => bio.trim().isEmpty ? null : bio,
-      },
+      // The bio as it is now: none is one cleared, not one left out.
+      bio: _bioOf(u.bio),
       bannerUrl: avatarUrl(u.banner),
       customStatus: CustomStatus.of(u.statusText, u.statusEmoji),
     );
@@ -4422,6 +4419,7 @@ class DuvetRepository implements ChatRepository {
     alias: alias,
     avatarUrl: avatarUrl(avatar),
     bannerUrl: avatarUrl(banner),
+    bio: _bioOf(user?.bio),
     customStatus: CustomStatus.of(user?.statusText, user?.statusEmoji),
   );
 
@@ -4664,7 +4662,7 @@ class DuvetRepository implements ChatRepository {
       alias: me.alias,
       avatarUrl: avatarUrl(me.avatar),
       bannerUrl: avatarUrl(me.banner),
-      bio: me.custom.trim().isEmpty ? null : me.custom,
+      bio: _bioOf(me.bio),
       emailVerified: me.emailVerified,
       flags: me.flags,
       customStatus: CustomStatus.of(me.statusText, me.statusEmoji),
@@ -4674,6 +4672,9 @@ class DuvetRepository implements ChatRepository {
     _warm([profile.value!.avatarUrl]);
     _saveHome();
   }
+
+  /// A user's bio as the API gives it: null when they have none, which a blank one is too.
+  static String? _bioOf(String? bio) => bio == null || bio.trim().isEmpty ? null : bio;
 
   /// The status a user chose, as the API and the gateway number them: online
   /// (1) or do not disturb (2). Null for anything else: offline, or not said.
@@ -4816,12 +4817,12 @@ class DuvetRepository implements ChatRepository {
         username: username?.trim(),
         alias: trimmed.isEmpty ? null : trimmed,
         clearAlias: trimmed.isEmpty,
-        custom: about,
+        bio: about,
       ),
     );
     _setProfile(me);
-    // An API from before bios saves the rest, and answers the bio it had.
-    if (about != null && me.custom != about) {
+    // An API from before bios saves the rest, and answers the bio it had; an empty one comes back as none.
+    if (about != null && (me.bio ?? '') != about) {
       throw ActionFailed(deviceL10n.settingsBioUnsupported);
     }
   }
@@ -6125,7 +6126,7 @@ class DuvetRepository implements ChatRepository {
           alias: m.alias?.isNotEmpty == true ? m.alias : m.user.alias,
           avatarUrl: avatarUrl(m.user.avatar),
           isBot: m.user.isBot,
-          bio: m.user.custom.trim().isEmpty ? null : m.user.custom,
+          bio: _bioOf(m.user.bio),
           bannerUrl: avatarUrl(m.user.banner),
           customStatus: CustomStatus.of(m.user.statusText, m.user.statusEmoji),
         ),

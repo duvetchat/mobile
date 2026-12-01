@@ -1439,7 +1439,7 @@
   },
   "chatRevealSpoiler": "Reveal spoiler",
   "chatRoomSuggestions": "Room suggestions",
-  "chatRoomTitleLabel": "Channel {room}",
+  "chatRoomTitleLabel": "Room {room}",
   "@chatRoomTitleLabel": {
     "placeholders": {
       "room": {
@@ -1590,7 +1590,7 @@
   "chatShowTheMessage": "Show the message",
   "chatStartHi": "Hi!",
   "chatStartHowsItGoing": "How’s it going?",
-  "chatSwitchRoom": "switch channel",
+  "chatSwitchRoom": "switch room",
   "chatTapToRetry": "· tap to try again",
   "chatThisConversation": "this conversation",
   "chatThisSpace": "this Space",

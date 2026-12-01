@@ -28,12 +28,12 @@ const _avatar = '00000000-0000-4000-8000-0000000000aa';
 const _banner = '00000000-0000-4000-8000-0000000000bb';
 const _at = '2026-10-23T09:00:00Z';
 
-Map<String, dynamic> _user(String id, String username, {String? alias, String? avatar}) => {
+Map<String, dynamic> _user(String id, String username, {String? alias, String? avatar, String? bio}) => {
   'id': id,
   'username': username,
   'alias': alias,
   'avatar': avatar,
-  'custom': '',
+  'bio': bio,
   'status_id': 1,
   'created_at': _at,
   'updated_at': _at,
@@ -224,6 +224,8 @@ void main() {
   Completer<void>? holdLevels;
   // An API since api#63 gives the friends list their banners.
   late bool friendBanners;
+  // Leo's entry in the friends list carries his public profile, with its bio.
+  late bool friendBios;
 
   /// While set, holds that answer, as it was when asked.
   Completer<void>? holdAsking;
@@ -285,6 +287,7 @@ void main() {
     savedLevels = [];
     holdLevels = null;
     friendBanners = false;
+    friendBios = false;
     holdAsking = null;
     pictureRefusal = null;
     resetRefusal = null;
@@ -345,10 +348,10 @@ void main() {
           jsonEncode({'error': 'that username is taken'}),
           409,
         ),
-        // An API from before bios ignores `custom`, and answers the bio it had.
+        // An API from before bios ignores `bio`, and answers the bio it had; none is null.
         ('PATCH', '/api/users/@me') => {
           ..._user(_me, body()['username'] as String? ?? 'gaby', alias: body()['alias'] as String?),
-          'custom': bio = apiHasBios ? (body()['custom'] as String? ?? bio).trim() : bio,
+          'bio': (bio = apiHasBios ? (body()['bio'] as String? ?? bio).trim() : bio).isEmpty ? null : bio,
           'status_text': body()['status_text'],
           'status_emoji': body()['status_emoji'],
         },
@@ -416,7 +419,7 @@ void main() {
                     'username': name,
                     'alias': name == 'maya' ? 'Maya' : null,
                     'avatar': avatar,
-                    'custom': name == 'maya' ? 'Night runner' : '',
+                    'bio': name == 'maya' ? 'Night runner' : null,
                     'banner': name == 'maya' ? _banner : null,
                   },
                 },
@@ -464,6 +467,7 @@ void main() {
               'status_id': status,
               'client_status': ?friendPlatforms[id],
               if (friendBanners && name == 'leo') 'user_banner': _banner,
+              if (friendBios && name == 'leo') 'user': _user(id, name, bio: 'Climbs on weekends'),
             },
         ],
         ('GET', '/api/users/@me/friends/requests/sent') => <Object>[],
@@ -582,6 +586,24 @@ void main() {
     expect((gaby.bio, gaby.bannerUrl), (null, null));
   });
 
+  test("a Space's members come with their bio, and a blank one is none", () async {
+    const ana = '00000000-0000-4000-8000-000000000004';
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    moreSpaceMembers = [
+      for (final (id, name, bio) in [(_leo, 'leo', 'Climbs on weekends'), (ana, 'ana', '  ')])
+        {
+          'id': 'm-$name',
+          'space_id': 's-1',
+          'user_id': id,
+          'created_at': _at,
+          'updated_at': _at,
+          'user': _user(id, name, bio: bio),
+        },
+    ];
+    final members = await repository.members(const RoomTarget(spaceId: 's-1', roomId: 'r-general'));
+    expect({for (final m in members) m.username: m.bio}, {'maya': null, 'leo': 'Climbs on weekends', 'ana': null});
+  });
+
   test('friends take the banner a Space\'s or a conversation\'s members have for them (#15)', () async {
     const banner = 'https://api.duvet.chat/attachments/$_banner';
     Map<String, String?> banners() => {for (final f in repository.friends.value.friends) f.username: f.bannerUrl};
@@ -631,7 +653,7 @@ void main() {
         'alias': 'Maya O.',
         'avatar': avatar,
         'banner': _banner,
-        'custom': 'Night owl',
+        'bio': 'Night owl',
       }),
     );
     final dm = repository.conversations.value.single;
@@ -649,10 +671,11 @@ void main() {
     );
     expect([for (final f in repository.friends.value.friends) f.displayName], ['leo', 'Maya O.']);
 
-    // An API from before bios leaves the bio out: the one known stays.
-    repository.handleEvent(_event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya'}));
+    // Her bio cleared: USER_UPDATE says none.
+    repository.handleEvent(_event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya', 'bio': null}));
     final again = (await repository.members(const ConversationTarget('c-1'))).firstWhere((m) => m.userId == _maya);
-    expect((again.displayName, again.bio, again.avatarUrl), ('Maya', 'Night owl', null));
+    expect((again.displayName, again.bio, again.avatarUrl), ('Maya', null, null));
+    expect((await repository.members(general)).single.bio, isNull);
     expect(repository.conversations.value.single.title, 'Maya');
   });
 
@@ -804,6 +827,14 @@ void main() {
     await repository.loadFriends();
     final leo = repository.friends.value.friends.firstWhere((m) => m.userId == _leo);
     expect(leo.bannerUrl, endsWith(_banner));
+  });
+
+  test('a friend known only from the friends list comes with their bio (#466)', () async {
+    friendBios = true;
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    await repository.loadFriends();
+    final leo = repository.friends.value.friends.firstWhere((m) => m.userId == _leo);
+    expect(leo.bio, 'Climbs on weekends');
   });
 
   test('READY loads the friend requests, and FRIEND_* events keep them current', () async {
@@ -3219,14 +3250,16 @@ void main() {
     test('the bio saves, trimmed; left out, it stays; empty clears it', () async {
       await repository.logIn('gaby@duvet.chat', 'secret');
       await repository.updateProfile(alias: 'Gaby', bio: '  Night runner 😀 ');
-      expect(jsonDecode(requests.last.body), {'alias': 'Gaby', 'custom': 'Night runner 😀'});
+      expect(jsonDecode(requests.last.body), {'alias': 'Gaby', 'bio': 'Night runner 😀'});
       expect(repository.profile.value!.bio, 'Night runner 😀');
 
       await repository.updateProfile(alias: 'Gabriela');
       expect(jsonDecode(requests.last.body), {'alias': 'Gabriela'});
       expect(repository.profile.value!.bio, 'Night runner 😀');
 
+      // Cleared: the API answers none, which is what was asked.
       await repository.updateProfile(alias: 'Gabriela', bio: '');
+      expect(jsonDecode(requests.last.body), {'alias': 'Gabriela', 'bio': ''});
       expect(repository.profile.value!.bio, isNull);
     });
 

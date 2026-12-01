@@ -268,7 +268,7 @@ void main() {
       }
       final json = switch (request.url.path) {
         '/api/auth/login' => {'token': 'access-1', 'session_token': 'refresh-1'},
-        '/api/users/@me' => {'id': _me, 'username': 'gaby', 'custom': '', 'created_at': _at, 'updated_at': _at},
+        '/api/users/@me' => {'id': _me, 'username': 'gaby', 'bio': null, 'created_at': _at, 'updated_at': _at},
         '/api/users/@me/conversations' || '/api/users/@me/friends' => <Object>[],
         '/api/users/@me/friends/requests' || '/api/users/@me/friends/requests/sent' => <Object>[],
         '/api/users/@me/mentions/counts' => <String, Object>{},
@@ -531,7 +531,7 @@ void main() {
           'session_token': 'refresh-1',
           'device_challenge': session.deviceChallenge,
         },
-        '/api/users/@me' => {'id': user, 'username': 'gaby', 'custom': '', 'created_at': _at, 'updated_at': _at},
+        '/api/users/@me' => {'id': user, 'username': 'gaby', 'bio': null, 'created_at': _at, 'updated_at': _at},
         '/api/users/@me/conversations' || '/api/users/@me/friends' => <Object>[],
         '/api/users/@me/friends/requests' || '/api/users/@me/friends/requests/sent' => <Object>[],
         '/api/users/@me/notification-settings' || '/api/users/@me/team-invites' => <Object>[],

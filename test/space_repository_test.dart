@@ -30,7 +30,7 @@ duvet.GatewayEventPayload _event(String type, Map<String, dynamic> data) => duve
 Map<String, dynamic> _user(String id, String username, {bool bot = false}) => {
   'id': id,
   'username': username,
-  'custom': '',
+  'bio': null,
   'status_id': 1,
   'is_bot': bot,
   'created_at': _at,
