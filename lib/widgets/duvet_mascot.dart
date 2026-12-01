@@ -1,33 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../l10n/l10n.dart';
+
 /// The six moods of the Duvet ghost.
 enum MascotState {
   /// Welcome and sign in.
-  hello('hello', 'The Duvet ghost waving hello'),
+  hello('hello'),
 
   /// Loading and "someone is typing".
-  typing('typing', 'The Duvet ghost typing'),
+  typing('typing'),
 
   /// Privacy, encryption, "only you can see this".
-  underDuvet('under_duvet', 'The Duvet ghost tucked in bed under a duvet'),
+  underDuvet('under_duvet'),
 
   /// Empty chats, rooms and search results.
-  empty('empty', 'The Duvet ghost looking at an empty message'),
+  empty('empty'),
 
   /// No connection, do not disturb.
-  offline('offline', 'The Duvet ghost asleep'),
+  offline('offline'),
 
   /// Failed send, something went wrong.
-  oops('oops', 'The Duvet ghost looking surprised');
+  oops('oops');
 
-  const MascotState(this.file, this.label);
+  const MascotState(this.file);
 
   /// Asset file name, without folder or extension.
   final String file;
 
   /// Default screen-reader description.
-  final String label;
+  String get label => switch (this) {
+    hello => deviceL10n.mascotHello,
+    typing => deviceL10n.mascotTyping,
+    underDuvet => deviceL10n.mascotUnderDuvet,
+    empty => deviceL10n.mascotEmpty,
+    offline => deviceL10n.mascotOffline,
+    oops => deviceL10n.mascotOops,
+  };
 }
 
 /// Draws the Duvet ghost in [state], picking the light or dark artwork from

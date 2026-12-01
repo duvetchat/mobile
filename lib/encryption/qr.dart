@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../l10n/l10n.dart';
+
 /// A new device's QR (PLAN-E2E-CLIENTES.md, «Convenciones entre clientes», and Ruling 21): the core's `qr` as its text,
 /// unchanged, in byte mode (the qr package's for any string) at error correction M, dark on light inside the
 /// standard's quiet zone of four modules, whatever the theme: an inverted code isn't read by every scanner.
@@ -19,7 +21,7 @@ class ApprovalQr extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label: 'A code for setting up this device',
+    label: context.l10n.e2eQrLabel,
     child: ExcludeSemantics(
       child: DecoratedBox(
         decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.all(Radius.circular(12))),

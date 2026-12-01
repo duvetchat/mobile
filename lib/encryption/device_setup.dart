@@ -11,41 +11,44 @@ import '../e2e/conventions.dart' show qrFingerprint;
 import '../e2e/engine.dart';
 import '../e2e/host.dart' show CoreError;
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../space_admin.dart' show confirmDestructive;
 import '../theme.dart';
 import '../widgets/rows.dart';
 import 'qr.dart';
 
 // The words of a new device's setup, as the desktop's say them (its en.json), but the QR's line: a phone shows it here.
-const setupTitle = 'Set up this device';
-const keyHeading = 'With your recovery key';
-const recoveryKeyLabel = 'Recovery key';
-const useRecoveryKey = 'Use recovery key';
-const keyMistyped = "That isn't your recovery key: check what you typed, then try again.";
-const keyWrong = "This recovery key doesn't open your encrypted conversations: check it's your latest one.";
-const setupFailed = "Couldn't set up this device. Check your connection, then try again.";
-const setupAgain = 'Your devices changed while this one was being set up: set it up again.';
-const approveHeading = 'With another of your devices';
-const approveBegin = 'Approve from another device';
-const qrLine = 'Scan this code with Duvet on another of your phones.';
-const fingerprintLine = 'Your other device shows the same 16 characters.';
-const codeWaiting = 'Open Duvet on another of your devices: it asks whether this device is yours.';
-const codeLabel = 'Code';
-const codeAccept = 'Accept';
-const noApprover = 'None of your other devices can approve this one: use your recovery key, or start over.';
-const approvalOver = 'This attempt ended: begin again.';
-const startOverHeading = 'Without your key or another device';
-const startOverLine = 'New security keys for your account, and nothing from before on this device.';
-const startOverAction = 'Start over';
-const finishSetupText = 'Finish setting up this device.';
-const resetFinishText = 'Finish starting over with new security keys.';
+String get setupTitle => deviceL10n.e2eSetupTitle;
+String get keyHeading => deviceL10n.e2eSetupKeyHeading;
+String get recoveryKeyLabel => deviceL10n.e2eRecoveryKey;
+String get useRecoveryKey => deviceL10n.e2eRecoveryKeyUse;
+String get keyMistyped => deviceL10n.e2eRecoveryKeyMistyped;
+String get keyWrong => deviceL10n.e2eRecoveryKeyWrong;
+String get setupFailed => deviceL10n.e2eSetupFailed;
+String get setupAgain => deviceL10n.e2eSetupAgain;
+String get approveHeading => deviceL10n.e2eSetupApproveHeading;
+String get approveBegin => deviceL10n.e2eSetupApproveBegin;
+String get qrLine => deviceL10n.e2eSetupQrLineMobile;
+String get fingerprintLine => deviceL10n.e2eCodeFingerprintLine;
+String get codeWaiting => deviceL10n.e2eCodeWaiting;
+String get codeLabel => deviceL10n.e2eCodeLabel;
+String get codeAccept => deviceL10n.e2eCodeAccept;
+String get noApprover => deviceL10n.e2eNoApprover;
+String get approvalOver => deviceL10n.e2eApprovalOver;
+String get startOverHeading => deviceL10n.e2eSetupStartOverHeading;
+String get startOverLine => deviceL10n.e2eStartOverLine;
+String get startOverAction => deviceL10n.e2eStartOver;
+String get finishSetupText => deviceL10n.e2eNewDeviceFinish;
+String get resetFinishText => deviceL10n.e2eResetFinish;
 
 /// What a first list that leaves out devices a new password took off says, by the start of their IDs.
-String leavesOut(List<String> devices) =>
-    'Your password change took ${devices.length < 2 ? devices.join() : '${devices.take(devices.length - 1).join(', ')} '
-              'and ${devices.last}'} off your account: Finish takes them off your device list too.';
+String leavesOut(List<String> devices) => deviceL10n.e2eFirstListLeavesOut(
+  devices.length < 2
+      ? devices.join()
+      : deviceL10n.commonListAnd(devices.take(devices.length - 1).join(', '), devices.last),
+);
 
-String fingerprintOf(String fingerprint) => 'Fingerprint: $fingerprint';
+String fingerprintOf(String fingerprint) => deviceL10n.e2eCodeFingerprint(fingerprint);
 
 /// What a recovery that failed says, by what failed. The user's devices changing meanwhile is the state's word
 /// ([EngineState.listChanged]): the device starts again as a new one.
@@ -57,7 +60,7 @@ String recoveryProblem(Object error) => switch (error) {
 
 /// What an approval's step that failed says, by what failed.
 String codeProblem(Object error) => switch (error) {
-  CoreError(code: 'rule_violation', rule: 'code_mismatch') => Notice.codeMismatch.text,
+  CoreError(code: 'rule_violation', rule: 'code_mismatch') => Notice.codeMismatch.said,
   CoreError(code: 'not_found', what: 'approver') => noApprover,
   CoreError(code: 'not_found') => approvalOver,
   _ => setupFailed,
@@ -132,7 +135,7 @@ class _DeviceSetupPageState extends State<DeviceSetupPage> {
     final sure = await confirmDestructive(
       context,
       title: startOverAction,
-      body: Notice.startOverWarning.text,
+      body: Notice.startOverWarning.said,
       action: startOverAction,
     );
     if (!sure || !mounted) return;
@@ -383,7 +386,7 @@ class _ApprovalNewState extends State<ApprovalNew> {
           const SizedBox(height: 8),
           Center(
             child: TextAction(
-              label: Notice.useCode.text,
+              label: Notice.useCode.said,
               onPressed: _busy ? null : () => unawaited(_run(widget.actions.useCode)),
             ),
           ),
@@ -399,7 +402,7 @@ class _ApprovalNewState extends State<ApprovalNew> {
           if (setup.accepted)
             Semantics(
               liveRegion: true,
-              child: Text(Notice.codeAccepted.text, style: DuvetType.body.copyWith(color: colors.foreground)),
+              child: Text(Notice.codeAccepted.said, style: DuvetType.body.copyWith(color: colors.foreground)),
             )
           else if (setup.offered) ...[
             DuvetTextField(
@@ -409,7 +412,7 @@ class _ApprovalNewState extends State<ApprovalNew> {
               keyboardType: TextInputType.number,
               maxLength: 6,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              helper: Notice.approvalCodeHint.text,
+              helper: Notice.approvalCodeHint.said,
               onSubmitted: (code) =>
                   _sixDigits.hasMatch(code) ? unawaited(_run(() => widget.actions.acceptCode(code))) : null,
             ),

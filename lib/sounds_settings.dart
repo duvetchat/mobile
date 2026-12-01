@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 
 import 'data/sounds.dart';
 import 'data/voice_prefs.dart';
+import 'l10n/l10n.dart';
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets/chrome.dart';
@@ -23,13 +24,13 @@ class AudioPage extends StatefulWidget {
 
 class _AudioPageState extends State<AudioPage> {
   // The desktop's order and names, not the enum's.
-  static const _labels = [
-    (Sound.mention, 'Notifications'),
-    (Sound.voiceJoin, 'Join voice'),
-    (Sound.voiceLeave, 'Leave voice'),
-    (Sound.incomingCall, 'Incoming call'),
-    (Sound.screenShareOn, 'Screen share on'),
-    (Sound.screenShareOff, 'Screen share off'),
+  static List<(Sound, String)> get _labels => [
+    (Sound.mention, deviceL10n.settingsSoundNotifications),
+    (Sound.voiceJoin, deviceL10n.settingsSoundJoinVoice),
+    (Sound.voiceLeave, deviceL10n.settingsSoundLeaveVoice),
+    (Sound.incomingCall, deviceL10n.callIncoming),
+    (Sound.screenShareOn, deviceL10n.settingsSoundScreenShareOn),
+    (Sound.screenShareOff, deviceL10n.settingsSoundScreenShareOff),
   ];
 
   @override
@@ -56,9 +57,13 @@ class _AudioPageState extends State<AudioPage> {
                 padding: EdgeInsets.only(top: GlassTopBar.heightOf(context), bottom: padding.bottom + 24),
                 children: [
                   if (sounds != null) ...[
-                    const Overline('All sounds'),
-                    _VolumeRow(label: 'Master volume', value: sounds.master, onChanged: sounds.setMaster),
-                    const Overline('Each sound'),
+                    Overline(context.l10n.settingsSoundsAll),
+                    _VolumeRow(
+                      label: context.l10n.settingsSoundMaster,
+                      value: sounds.master,
+                      onChanged: sounds.setMaster,
+                    ),
+                    Overline(context.l10n.settingsSoundsEach),
                     for (final (sound, label) in _labels) ...[
                       if (sound != Sound.mention) const SizedBox(height: 12),
                       _VolumeRow(
@@ -72,7 +77,7 @@ class _AudioPageState extends State<AudioPage> {
                     ],
                   ],
                   if (prefs != null) ...[
-                    const Overline('Voice'),
+                    Overline(context.l10n.settingsVoiceTitle),
                     Container(
                       margin: const EdgeInsets.symmetric(horizontal: 16),
                       padding: const EdgeInsets.all(4),
@@ -82,8 +87,8 @@ class _AudioPageState extends State<AudioPage> {
                         boxShadow: context.duvet.shadowRest,
                       ),
                       child: SettingToggle(
-                        label: 'Noise suppression',
-                        detail: 'Filters background noise from your microphone',
+                        label: context.l10n.callNoiseSuppression,
+                        detail: context.l10n.settingsNoiseSuppressionDetail,
                         value: prefs.noiseSuppression,
                         onChanged: prefs.setNoiseSuppression,
                       ),
@@ -97,7 +102,10 @@ class _AudioPageState extends State<AudioPage> {
             top: 0,
             left: 0,
             right: 0,
-            child: GlassTopBar(title: const Text('Audio'), onBack: () => Navigator.of(context).maybePop()),
+            child: GlassTopBar(
+              title: Text(context.l10n.settingsSectionAudio),
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
           ),
         ],
       ),
@@ -122,7 +130,7 @@ class _VolumeRow extends StatelessWidget {
 
   static const _step = 10;
   static int _stepped(int value) => value.clamp(0, 200);
-  static String _spoken(int value) => _stepped(value) == 0 ? 'Off' : '${_stepped(value)}%';
+  static String _spoken(int value) => _stepped(value) == 0 ? deviceL10n.settingsVolumeOff : '${_stepped(value)}%';
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +173,9 @@ class _VolumeRow extends StatelessWidget {
                 // accessibility tree, which stays empty after the page closes. VoiceOver and TalkBack get the
                 // same adjustable control from here, in steps of 10%.
                 child: Semantics(
-                  label: label.endsWith('volume') ? label : '$label volume',
+                  label: (label == context.l10n.settingsSoundMaster
+                      ? label
+                      : context.l10n.settingsSoundVolumeOf(label)),
                   value: shown,
                   increasedValue: value < 200 ? _spoken(value + _step) : null,
                   decreasedValue: value > 0 ? _spoken(value - _step) : null,
@@ -179,7 +189,7 @@ class _VolumeRow extends StatelessWidget {
               if (onPreview != null)
                 IconAction(
                   icon: playing ? FLucideIcons.pause : FLucideIcons.play,
-                  label: '${playing ? 'Pause' : 'Play'} $label',
+                  label: (playing ? context.l10n.mediaPauseNamed(label) : context.l10n.mediaPlayNamed(label)),
                   onPressed: onPreview,
                 ),
             ],

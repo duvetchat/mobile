@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/scope.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'glass.dart';
 import 'message_content.dart';
@@ -78,7 +79,7 @@ Future<Room?> showChannelSwitcher(BuildContext context, {required Space space, r
                 SheetTitle(title: space.name),
                 for (final section in space.sections)
                   if (section.rooms.any((r) => r.kind == RoomKind.text)) ...[
-                    Overline(section.name ?? 'Rooms'),
+                    Overline(section.name ?? context.l10n.shellRooms),
                     for (final room in section.rooms)
                       if (room.kind == RoomKind.text)
                         ListRow(
@@ -87,7 +88,8 @@ Future<Room?> showChannelSwitcher(BuildContext context, {required Space space, r
                           selected: room.id == current,
                           unread: repository.shownUnread(room.id),
                           snippet: switch (latest[room.id]) {
-                            final m? => '${m.authorId == me ? 'You' : m.authorName}: ${repository.previewOf(m)}',
+                            final m? =>
+                              '${m.authorId == me ? context.l10n.commonYou : m.authorName}: ${repository.previewOf(m)}',
                             null => null,
                           },
                           onTap: () => Navigator.of(context).pop(room),
@@ -115,7 +117,7 @@ Future<ChatMessage?> showPinsSheet(
   required Future<bool> Function(ChatMessage m)? onUnpin,
 }) => showGlassSheet<ChatMessage>(
   context,
-  label: 'Pinned',
+  label: context.l10n.shellPinned,
   builder: (context, scroll) => _Pins(
     pins: pins,
     changes: changes,
@@ -203,13 +205,13 @@ class _PinsState extends State<_Pins> {
             children: [
               Semantics(
                 header: true,
-                child: Text('Pinned', style: DuvetType.title.copyWith(color: colors.foreground)),
+                child: Text(context.l10n.shellPinned, style: DuvetType.title.copyWith(color: colors.foreground)),
               ),
               if (pins != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    '${pins.length == 1 ? '1 message' : '${pins.length} messages'} in ${widget.where}',
+                    context.l10n.chatPinnedCountIn(pins.length, widget.where),
                     style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                   ),
                 ),
@@ -217,10 +219,10 @@ class _PinsState extends State<_Pins> {
           ),
         ),
         if (_error != null)
-          const ListNote('Couldn’t load the pinned messages')
+          ListNote(context.l10n.chatPinsLoadFailed)
         else if (pins == null)
           LoadingSkeleton(
-            label: 'Loading pinned messages',
+            label: context.l10n.chatPinsLoading,
             children: [
               for (final (i, line) in placeholderLines.take(3).indexed)
                 Padding(
@@ -254,7 +256,7 @@ class _PinsState extends State<_Pins> {
             ],
           )
         else if (pins.isEmpty)
-          const ListNote('Nothing pinned yet')
+          ListNote(context.l10n.chatPinsEmpty)
         else
           for (final m in pins)
             Padding(
@@ -276,7 +278,7 @@ class _PinsState extends State<_Pins> {
                           child: Semantics(
                             container: true,
                             button: true,
-                            label: 'Jump to ${m.authorName}’s message',
+                            label: context.l10n.chatJumpToNamedMessage(m.authorName),
                             excludeSemantics: true,
                             onTap: () => Navigator.of(context).pop(m),
                             child: GestureDetector(
@@ -285,7 +287,7 @@ class _PinsState extends State<_Pins> {
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                                 child: Text(
-                                  'Jump to message',
+                                  context.l10n.chatJumpToMessage,
                                   style: DuvetType.caption.copyWith(
                                     color: tokens.accentText,
                                     fontWeight: FontWeight.w500,
@@ -323,7 +325,7 @@ class _UnpinButton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     button: true,
-    label: 'Unpin $name’s message',
+    label: context.l10n.chatUnpinNamedMessage(name),
     excludeSemantics: true,
     onTap: onPressed,
     child: GestureDetector(

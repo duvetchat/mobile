@@ -12,6 +12,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:permission_handler/permission_handler.dart' show Permission, PermissionActions, PermissionStatusGetters;
 
+import '../l10n/l10n.dart';
 import 'call_history.dart';
 import 'models.dart';
 import 'repository.dart';
@@ -552,7 +553,7 @@ class VoiceController extends ChangeNotifier {
     final target = RoomVoice(spaceId: room.spaceId, roomId: room.id);
     if (_target == target) return;
     if (!canJoin(room)) {
-      _notice('You can’t join this voice room');
+      _notice(deviceL10n.callCannotJoinRoom);
       return;
     }
     _leaveCurrent();
@@ -599,13 +600,13 @@ class VoiceController extends ChangeNotifier {
       _muted = true;
       _sync();
       unawaited(_applyAudio());
-      _notice('You can’t speak in this room now');
+      _notice(deviceL10n.callCannotSpeakNow);
     }
     if (!video && (_camera != null || _screen != null)) {
       _cameraOff();
       _screenOff();
       _sync();
-      _notice('You can’t use video in this room now');
+      _notice(deviceL10n.callNoVideoNow);
     }
     notifyListeners();
   }
@@ -625,11 +626,11 @@ class VoiceController extends ChangeNotifier {
       _muted = true;
     } else {
       if (serverMuted) {
-        _notice('A moderator muted you');
+        _notice(deviceL10n.callModeratorMutedYou);
         return;
       }
       if (!_canSpeak) {
-        _notice('You can’t speak in this room');
+        _notice(deviceL10n.callCannotSpeak);
         return;
       }
       // While joining, the microphone is opening already.
@@ -645,7 +646,7 @@ class VoiceController extends ChangeNotifier {
           // Another tap opened one meanwhile.
           await mic?.stop();
         } else if (mic == null) {
-          _notice('Allow Duvet to use the microphone to talk');
+          _notice(deviceL10n.callMicNeeded);
           return;
         } else {
           _mic = mic;
@@ -848,10 +849,10 @@ class VoiceController extends ChangeNotifier {
       final refused = !none && await _cameraRefused();
       _notice(
         none
-            ? 'This phone has no camera'
+            ? deviceL10n.callNoCameraOnPhone
             : refused
-            ? 'Allow Duvet to use the camera to turn it on'
-            : 'Couldn’t turn on the camera',
+            ? deviceL10n.callAllowCamera
+            : deviceL10n.callCameraOnFailed,
       );
     }
     return camera;
@@ -876,12 +877,12 @@ class VoiceController extends ChangeNotifier {
       if (state != AppLifecycleState.paused && state != AppLifecycleState.hidden) return;
       if (_cameraOpening == _session && _cameraWanted) {
         _cameraWanted = false;
-        _notice('Camera turned off in the background');
+        _notice(deviceL10n.callCameraOffBackground);
       }
       if (_camera == null) return;
       _cameraOff();
       _sync();
-      _notice('Camera turned off in the background');
+      _notice(deviceL10n.callCameraOffBackground);
       notifyListeners();
     });
   }
@@ -922,7 +923,7 @@ class VoiceController extends ChangeNotifier {
       if (_screenStarting == session) _screenStarting = null;
     }
     if (screen == null) {
-      if (session == _session) _notice('Duvet can’t share the screen');
+      if (session == _session) _notice(deviceL10n.callCantShareScreen);
       return;
     }
     if (session != _session || _screen != null || !_canVideo || !_negotiationReady) {
@@ -968,7 +969,7 @@ class VoiceController extends ChangeNotifier {
     unawaited(change(peer).catchError((Object e) => debugPrint('voice: $e')));
   }
 
-  static String _noVideo(VoiceTarget target) => 'You can’t use video in this ${_place(target)}';
+  static String _noVideo(VoiceTarget target) => deviceL10n.callNoVideoHere(_place(target));
   static String _place(VoiceTarget target) => target is RoomVoice ? 'room' : 'call';
 
   /// Lets the others' cameras and screens come in, or not.
@@ -1010,14 +1011,14 @@ class VoiceController extends ChangeNotifier {
     _notice(switch (data.reason) {
       'limit' => switch (data.limit) {
         // The gateway can be set to allow no cameras at all.
-        0 => 'Cameras are turned off in this $place',
-        null => 'This $place already has as many cameras on as it can',
-        1 => 'This $place already has 1 camera on',
-        final n => 'This $place already has $n cameras on',
+        0 => deviceL10n.callCamerasOff(place),
+        null => deviceL10n.callCamerasFull(place),
+        1 => deviceL10n.callCamerasOne(place),
+        final n => deviceL10n.callCamerasMany(place, n),
       },
-      'permission' => 'You can’t use video in this $place',
-      'bitrate' => 'Your camera was turned off: it was sending more video than this $place allows',
-      _ => 'Your camera was turned off',
+      'permission' => deviceL10n.callNoVideoHere(place),
+      'bitrate' => deviceL10n.callCameraBitrate(place),
+      _ => deviceL10n.callCameraTurnedOff,
     });
     notifyListeners();
   }
@@ -1029,8 +1030,8 @@ class VoiceController extends ChangeNotifier {
     // flutter_background keeps its title in plain SharedPreferences.
     unawaited(
       _engine.keepAlive(switch (target) {
-        RoomVoice() => 'In a voice room',
-        CallVoice() => 'In a call',
+        RoomVoice() => deviceL10n.callInVoiceRoom,
+        CallVoice() => deviceL10n.callStatusInCall,
       }),
     );
   }
@@ -1078,9 +1079,9 @@ class VoiceController extends ChangeNotifier {
     } else if (defaultTargetPlatform == TargetPlatform.android) {
       // Android starts a microphone service only with the microphone open:
       // without one, nothing keeps voice going once Duvet is in the background.
-      _notice('${refused ? 'Duvet can’t use the microphone. ' : ''}Listening only: keep Duvet open to stay in voice');
+      _notice('${refused ? deviceL10n.callNoMicSentence : ''}${deviceL10n.callListeningOnlyKeepOpen}');
     } else if (refused) {
-      _notice('Duvet can’t use the microphone: you’re listening only');
+      _notice(deviceL10n.callMicListeningOnly);
     }
     // The setting changed while the microphone opened (here, or for a call
     // placed): it opens again with it.
@@ -1123,14 +1124,14 @@ class VoiceController extends ChangeNotifier {
     // and stays on.
     if (_screen != null) {
       _screenOff();
-      _notice('Screen sharing stopped');
+      _notice(deviceL10n.callScreenShareStopped);
     }
     final VoicePeer peer;
     try {
       peer = await _engine.createPeer(_iceServers);
     } catch (e) {
       debugPrint('voice: $e');
-      if (generation == _generation && _target == target) _fail('Couldn’t connect to voice');
+      if (generation == _generation && _target == target) _fail(deviceL10n.callConnectFailed);
       return;
     }
     if (generation != _generation || _target != target) {
@@ -1175,7 +1176,7 @@ class VoiceController extends ChangeNotifier {
       _sync();
     } catch (e) {
       debugPrint('voice: $e');
-      if (identical(_peer, peer)) _fail('Couldn’t connect to voice');
+      if (identical(_peer, peer)) _fail(deviceL10n.callConnectFailed);
       return;
     }
 
@@ -1188,7 +1189,7 @@ class VoiceController extends ChangeNotifier {
         _waitForSession();
         return;
       }
-      _fail('Couldn’t connect to voice');
+      _fail(deviceL10n.callConnectFailed);
     });
   }
 
@@ -1217,7 +1218,7 @@ class VoiceController extends ChangeNotifier {
         // With the gateway down too, its next session's READY joins again;
         // with it up, it's this connection that can't get through.
         if (_signaling.connection != null) {
-          _fail('Lost the connection to voice');
+          _fail(deviceL10n.callConnectionLost);
         } else {
           _waitForSession();
         }
@@ -1242,7 +1243,7 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  static const _lostForAWhile = 'You left voice: the connection was lost for a while';
+  static String get _lostForAWhile => deviceL10n.callLeftVoiceSilent;
 
   void _closeRetired() {
     final retired = [..._retired];
@@ -1273,14 +1274,14 @@ class VoiceController extends ChangeNotifier {
       case duvet.SpaceDeletedEvent(:final data):
         if (_target case RoomVoice(:final spaceId) when spaceId == data.id) {
           _teardown(sendLeave: false);
-          _notice('The space was deleted');
+          _notice(deviceL10n.callSpaceDeleted);
           notifyListeners();
         }
       case duvet.RoomDeletedEvent(:final data):
         _states.forget(data.id);
         if (_target case RoomVoice(:final roomId) when roomId == data.id) {
           _teardown(sendLeave: false);
-          _notice('The voice room was deleted');
+          _notice(deviceL10n.callRoomDeleted);
         }
         notifyListeners();
       case duvet.VoiceStateUpdatedEvent(:final data):
@@ -1379,7 +1380,7 @@ class VoiceController extends ChangeNotifier {
         _call = ActiveCall(
           conversationId: c.conversationId,
           initiatorId: c.initiatorId,
-          initiatorName: c.initiatorName ?? _repository.nameOf(c.initiatorId) ?? 'Someone',
+          initiatorName: c.initiatorName ?? _repository.nameOf(c.initiatorId) ?? deviceL10n.commonSomeone,
           initiatorAvatar: c.initiatorAvatar,
           outgoing: false,
           phase: CallPhase.ringing,
@@ -1555,7 +1556,7 @@ class VoiceController extends ChangeNotifier {
   // one; twice in a row at most.
   void _negotiationFailed() {
     if (++_failedOffers > 2) {
-      _fail('Lost the connection to voice');
+      _fail(deviceL10n.callConnectionLost);
     } else {
       unawaited(_connect());
     }
@@ -1671,9 +1672,9 @@ class VoiceController extends ChangeNotifier {
       _call = null;
     }
     _notice(switch (data.reason) {
-      'permissions' => 'You can’t be in this voice room anymore',
-      'disconnected' => 'A moderator disconnected you from voice',
-      _ => 'Your voice moved to another device',
+      'permissions' => deviceL10n.callVoiceRoomLost,
+      'disconnected' => deviceL10n.callModeratorDisconnected,
+      _ => deviceL10n.callVoiceMoved,
     });
     notifyListeners();
   }
@@ -1691,7 +1692,7 @@ class VoiceController extends ChangeNotifier {
         .firstOrNull;
     if (room == null || !canJoin(room)) {
       _handOver(() => _teardown(sendLeave: false));
-      _notice('A moderator moved you out of this voice room');
+      _notice(deviceL10n.callModeratorMovedOut);
       notifyListeners();
       return;
     }
@@ -1700,7 +1701,7 @@ class VoiceController extends ChangeNotifier {
     _canSpeak = _speakAllowed(next);
     _canVideo = _videoAllowed(next);
     if (!_canSpeak) _muted = true;
-    _notice('A moderator moved you to ${room.name}');
+    _notice(deviceL10n.callModeratorMovedTo(room.name));
     unawaited(_begin(next, speaker: true));
   }
 
@@ -1727,7 +1728,7 @@ class VoiceController extends ChangeNotifier {
     } else if (current.conversationId != data.conversationId) {
       // One call at a time: another one doesn't ring here, but it's missed.
       _record(call);
-      _notice('Missed a call from ${data.initiatorName}');
+      _notice(deviceL10n.callMissedFrom(data.initiatorName));
     }
     notifyListeners();
     _answerIfWanted();
@@ -1782,7 +1783,10 @@ class VoiceController extends ChangeNotifier {
     }
     if (call.phase != CallPhase.calling) return;
     _placeHeard = true;
-    _notice('${_repository.nameOf(data.userId) ?? 'They'} declined');
+    _notice(switch (_repository.nameOf(data.userId)) {
+      final name? => deviceL10n.callDeclinedBy(name),
+      null => deviceL10n.callTheyDeclined,
+    });
   }
 
   // A call the user started, from this phone or another of their devices: it
@@ -1844,7 +1848,9 @@ class VoiceController extends ChangeNotifier {
     history.add(
       CallRecord(
         conversationId: call.conversationId,
-        title: _conversationTitle(call.conversationId) ?? (call.outgoing ? 'Call' : call.initiatorName),
+        title:
+            _conversationTitle(call.conversationId) ??
+            (call.outgoing ? deviceL10n.callFallbackTitle : call.initiatorName),
         outgoing: call.outgoing,
         outcome: o,
         at: call.startedAt,
@@ -1857,12 +1863,12 @@ class VoiceController extends ChangeNotifier {
   /// them answers, with the camera on for a [video] call.
   Future<void> startCall(String conversationId, {bool video = false}) async {
     if (_call != null) {
-      _notice('You’re in a call already');
+      _notice(deviceL10n.callAlreadyInCall);
       return;
     }
     final me = _repository.profile.value;
     if (me == null) return;
-    const offline = 'You’re offline: call again once you’re back';
+    final offline = deviceL10n.callOfflineCallAgain;
     if (_signaling.connection == null) {
       _notice(offline);
       return;
@@ -1916,7 +1922,7 @@ class VoiceController extends ChangeNotifier {
     if (ownCallRinging(conversationId)) return;
     final current = _call;
     if (current != null && current.conversationId != conversationId) {
-      _notice('You’re in a call already');
+      _notice(deviceL10n.callAlreadyInCall);
       return;
     }
     if (current?.phase == CallPhase.ringing) return acceptCall();
@@ -1928,7 +1934,7 @@ class VoiceController extends ChangeNotifier {
     // is), then answers it.
     _signaling.initiateCall(conversationId, ids);
     if (!_signaling.acceptCall(conversationId)) {
-      _notice('You’re offline: join again once you’re back');
+      _notice(deviceL10n.callOfflineJoinAgain);
       return;
     }
     _callOn = _signaling.connection;
@@ -1984,7 +1990,7 @@ class VoiceController extends ChangeNotifier {
     final call = _call;
     if (call == null || call.phase != CallPhase.ringing) return null;
     if (!_signaling.acceptCall(call.conversationId)) {
-      if (offlineNotice) _notice('You’re offline: the call can’t be answered');
+      if (offlineNotice) _notice(deviceL10n.callOfflineCantAnswer);
       return null;
     }
     _callOn = _signaling.connection;
@@ -2047,7 +2053,7 @@ class VoiceController extends ChangeNotifier {
       return {me, for (final m in members) m.userId}.toList();
     } catch (e) {
       debugPrint('voice: members: $e');
-      _notice('Couldn’t reach Duvet to place the call');
+      _notice(deviceL10n.callPlaceFailed);
       return null;
     }
   }
@@ -2075,7 +2081,7 @@ class VoiceController extends ChangeNotifier {
     // Answered with Duvet off screen: no lifecycle change is still to come
     // to turn it off there (see [_followBackground]).
     if (!_inFront()) {
-      _notice('Camera turned off in the background');
+      _notice(deviceL10n.callCameraOffBackground);
       return;
     }
     await toggleCamera();

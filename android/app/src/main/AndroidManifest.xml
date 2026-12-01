@@ -42,7 +42,8 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher_violet"
         android:allowBackup="false"
-        android:dataExtractionRules="@xml/data_extraction_rules">
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:localeConfig="@xml/locales_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

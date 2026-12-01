@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import '../l10n/l10n.dart';
 import 'models.dart' show BucketUsage, Member, MyFile;
 
 /// The permission bits, as the API's Go constants (`1 << iota`).
@@ -61,56 +62,60 @@ abstract final class Perm {
 /// A permission as people read it, grouped as the role editor shows them.
 typedef PermissionInfo = ({int bit, String label, String description});
 
-const permissionGroups = <(String, List<PermissionInfo>)>[
+List<(String, List<PermissionInfo>)> get permissionGroups => [
   (
-    'Messages',
+    deviceL10n.permGroupMessages,
     [
-      (bit: Perm.viewChannels, label: 'See rooms', description: 'Read the rooms they’re let into'),
-      (bit: Perm.sendMessages, label: 'Send messages', description: 'Write in text rooms'),
-      (bit: Perm.manageMessages, label: 'Delete others’ messages', description: 'In every room they can see'),
-      (bit: Perm.pinMessages, label: 'Pin messages', description: 'Keep things findable'),
-    ],
-  ),
-  (
-    'Voice',
-    [
-      (bit: Perm.joinVoice, label: 'Join voice', description: 'Come into voice rooms'),
-      (bit: Perm.speakInVoice, label: 'Speak', description: 'Be heard in voice rooms'),
-      (bit: Perm.video, label: 'Camera and screen', description: 'Turn on a camera, share the screen'),
-      (bit: Perm.muteMembers, label: 'Mute members', description: 'Mute and deafen those below their highest role'),
+      (bit: Perm.viewChannels, label: deviceL10n.permSeeRooms, description: deviceL10n.permSeeRoomsDetail),
+      (bit: Perm.sendMessages, label: deviceL10n.permSendMessages, description: deviceL10n.permSendMessagesDetail),
       (
-        bit: Perm.moveMembers,
-        label: 'Move members',
-        description: 'Move those below their highest role to another voice room, or out',
+        bit: Perm.manageMessages,
+        label: deviceL10n.permDeleteOthersMessages,
+        description: deviceL10n.permDeleteOthersMessagesDetail,
       ),
+      (bit: Perm.pinMessages, label: deviceL10n.permPinMessages, description: deviceL10n.permPinMessagesDetail),
     ],
   ),
   (
-    'Members',
+    deviceL10n.permGroupVoice,
     [
-      (bit: Perm.changeNickname, label: 'Change nickname', description: 'Their own name in this Space'),
-      (bit: Perm.createInvites, label: 'Invite people', description: 'Make invite links'),
-      (bit: Perm.manageInvites, label: 'Manage invites', description: 'See and revoke every link'),
-      (bit: Perm.manageRoles, label: 'Manage roles', description: 'Make roles and give them out'),
+      (bit: Perm.joinVoice, label: deviceL10n.permJoinVoice, description: deviceL10n.permJoinVoiceDetail),
+      (bit: Perm.speakInVoice, label: deviceL10n.permSpeak, description: deviceL10n.permSpeakDetail),
+      (bit: Perm.video, label: deviceL10n.permCameraScreen, description: deviceL10n.permCameraScreenDetail),
+      (bit: Perm.muteMembers, label: deviceL10n.permMuteMembers, description: deviceL10n.permMuteMembersDetail),
+      (bit: Perm.moveMembers, label: deviceL10n.permMoveMembers, description: deviceL10n.permMoveMembersDetail),
+    ],
+  ),
+  (
+    deviceL10n.permGroupMembers,
+    [
       (
-        bit: Perm.kickMembers,
-        label: 'Kick members',
-        description: 'Remove those below their highest role; they can come back',
+        bit: Perm.changeNickname,
+        label: deviceL10n.permChangeNickname,
+        description: deviceL10n.permChangeNicknameDetail,
       ),
-      (bit: Perm.banMembers, label: 'Ban members', description: 'Keep those below their highest role out'),
+      (bit: Perm.createInvites, label: deviceL10n.permInvitePeople, description: deviceL10n.permInvitePeopleDetail),
+      (bit: Perm.manageInvites, label: deviceL10n.permManageInvites, description: deviceL10n.permManageInvitesDetail),
+      (bit: Perm.manageRoles, label: deviceL10n.permManageRoles, description: deviceL10n.permManageRolesDetail),
+      (bit: Perm.kickMembers, label: deviceL10n.permKickMembers, description: deviceL10n.permKickMembersDetail),
+      (bit: Perm.banMembers, label: deviceL10n.permBanMembers, description: deviceL10n.permBanMembersDetail),
     ],
   ),
   (
-    'Space',
+    deviceL10n.permGroupSpace,
     [
-      (bit: Perm.manageChannels, label: 'Manage rooms', description: 'Create, rename, move, delete'),
-      (bit: Perm.manageEmojis, label: 'Manage emojis', description: 'Upload, rename, delete'),
-      (bit: Perm.manageStickers, label: 'Manage stickers', description: 'Upload, rename, delete'),
-      (bit: Perm.manageWebhooks, label: 'Manage webhooks', description: 'Let other apps post'),
-      (bit: Perm.manageBots, label: 'Manage bots', description: 'Add and remove bots'),
-      (bit: Perm.manageAttachments, label: 'Manage files', description: 'Delete anyone’s uploads'),
-      (bit: Perm.manageBuckets, label: 'Manage storage', description: 'Where the Space’s files are kept'),
-      (bit: Perm.administrator, label: 'Administrator', description: 'Every permission, in every room'),
+      (bit: Perm.manageChannels, label: deviceL10n.permManageRooms, description: deviceL10n.permManageRoomsDetail),
+      (bit: Perm.manageEmojis, label: deviceL10n.permManageEmojis, description: deviceL10n.permUploadRenameDelete),
+      (bit: Perm.manageStickers, label: deviceL10n.permManageStickers, description: deviceL10n.permUploadRenameDelete),
+      (
+        bit: Perm.manageWebhooks,
+        label: deviceL10n.permManageWebhooks,
+        description: deviceL10n.permManageWebhooksDetail,
+      ),
+      (bit: Perm.manageBots, label: deviceL10n.permManageBots, description: deviceL10n.permManageBotsDetail),
+      (bit: Perm.manageAttachments, label: deviceL10n.permManageFiles, description: deviceL10n.permManageFilesDetail),
+      (bit: Perm.manageBuckets, label: deviceL10n.permManageStorage, description: deviceL10n.permManageStorageDetail),
+      (bit: Perm.administrator, label: deviceL10n.permAdministrator, description: deviceL10n.permAdministratorDetail),
     ],
   ),
 ];
@@ -155,10 +160,10 @@ class SpaceProfile {
 
   /// What the header says about the user.
   String get standing => owner
-      ? 'you own it'
+      ? deviceL10n.spaceStandingOwner
       : Perm.has(perms, Perm.administrator)
-      ? 'you are an admin'
-      : 'you help run it';
+      ? deviceL10n.spaceStandingAdmin
+      : deviceL10n.spaceStandingHelper;
 }
 
 /// A role, highest first in a list.

@@ -1,16 +1,21 @@
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
+
 /// The app's icons on the home screen, to pick between in Appearance. Android's
 /// only so far: an activity-alias each, by these names (LauncherIcon.kt).
 enum LauncherIcon {
-  violet('Violet', 'assets/logo/app-icon-colored.svg'),
-  black('Black', 'assets/logo/app-icon-rounded.svg');
+  violet('assets/logo/app-icon-colored.svg'),
+  black('assets/logo/app-icon-rounded.svg');
 
-  final String label;
+  String get label => switch (this) {
+    violet => deviceL10n.settingsIconViolet,
+    black => deviceL10n.settingsIconBlack,
+  };
 
   /// The icon as a picture, to pick it by.
   final String asset;
-  const LauncherIcon(this.label, this.asset);
+  const LauncherIcon(this.asset);
 
   static const _channel = MethodChannel('chat.duvet/icon');
 

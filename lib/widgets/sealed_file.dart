@@ -13,6 +13,7 @@ import '../e2e/conventions.dart' show sniffPrefix, thumbnailDrawn, waveformSampl
 import '../e2e/decrypted_files.dart';
 import '../e2e/files.dart';
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'media.dart';
 import 'media_actions.dart';
@@ -128,21 +129,23 @@ class _SealedFileViewState extends State<SealedFileView> {
   String _typeOut(FileReady ready) => drawnBy(ready.type) == DrawnIn.save ? 'application/octet-stream' : ready.type;
 
   Future<void> _save(FileReady ready) async {
+    final l10n = context.l10n;
     try {
       final saved = await MediaActions.instance.saveFile(ready.path, _file.name, _typeOut(ready));
-      if (saved) _toast('Saved ${_file.name}');
+      if (saved) _toast(l10n.mediaSavedNamed(_file.name));
     } catch (_) {
-      _toast('Couldn’t save the file');
+      _toast(l10n.mediaSaveFailed);
     }
   }
 
   Future<void> _share(FileReady ready) async {
+    final l10n = context.l10n;
     try {
       // From a copy under its cleaned name, as the folder's are named by a hash (task 19's review, M1).
       final copy = await _files.aside('share', _file.name, from: ready.path);
       await MediaActions.instance.shareFile(copy.path, _file.name, _typeOut(ready));
     } catch (_) {
-      _toast('Couldn’t share the file');
+      _toast(l10n.mediaShareFailed);
     }
   }
 
@@ -241,7 +244,7 @@ class _SealedFileViewState extends State<SealedFileView> {
       container: true,
       image: true,
       button: true,
-      label: _spoiler ? 'Spoiler, Photo, ${_file.name}' : 'Photo, ${_file.name}',
+      label: _spoiler ? context.l10n.mediaSpoilerPhotoLabel(_file.name) : context.l10n.mediaPhotoLabel(_file.name),
       excludeSemantics: true,
       onTap: _spoiler ? () => setState(() => _revealed = true) : () => openImageViewer(context, [copy]),
       child: GestureDetector(
@@ -276,10 +279,10 @@ class _SealedFileViewState extends State<SealedFileView> {
     final loading = state is FileLoading ? state : null;
     final asks = _spoiler || loading == null;
     final label = _spoiler
-        ? 'Spoiler, Photo, ${_file.name}'
+        ? context.l10n.mediaSpoilerPhotoLabel(_file.name)
         : loading != null
         ? '${Notice.fileProgress.fill({'percent': '${(loading.progress * 100).floor()}'})}, ${_file.name}'
-        : 'Photo, ${_file.name}. ${Notice.fileShow.text}';
+        : context.l10n.mediaPhotoLabelAction(_file.name, Notice.fileShow.said);
     void tap() {
       if (_spoiler) return setState(() => _revealed = true);
       if (loading == null) _open(auto: false);
@@ -340,7 +343,7 @@ class _SealedFileViewState extends State<SealedFileView> {
     final ready = state is FileReady ? state : null;
     final label = loading != null
         ? '${Notice.fileProgress.fill({'percent': '${(loading.progress * 100).floor()}'})}, ${_file.name}'
-        : 'Video, ${_file.name}. ${Notice.filePlay.text}';
+        : context.l10n.mediaVideoLabelAction(_file.name, Notice.filePlay.said);
     void tap() {
       if (_spoiler) return setState(() => _revealed = true);
       if (ready != null) return _play(ready);
@@ -390,9 +393,9 @@ class _SealedFileViewState extends State<SealedFileView> {
     // Only a download that failed asks again: other bytes, too many, or none the core opens are final.
     final again = failed?.reason == FileFailure.download;
     final status = switch (state) {
-      FileFailed(reason: FileFailure.hash) => Notice.fileAltered.text,
-      FileFailed(reason: FileFailure.download) => Notice.fileDownloadFailed.text,
-      FileFailed() => Notice.fileUnavailable.text,
+      FileFailed(reason: FileFailure.hash) => Notice.fileAltered.said,
+      FileFailed(reason: FileFailure.download) => Notice.fileDownloadFailed.said,
+      FileFailed() => Notice.fileUnavailable.said,
       FileLoading(:final progress) => Notice.fileProgress.fill({'percent': '${(progress * 100).floor()}'}),
       FileReady() => _size(ready!.size),
       _ => _size(_file.size),
@@ -471,7 +474,7 @@ class _SealedFileViewState extends State<SealedFileView> {
         label: Notice.fileSaveNamed.fill({'name': _file.name}),
         onTap: () => _save(ready),
       ),
-      _Action(icon: FLucideIcons.share2, label: 'Share ${_file.name}', onTap: () => _share(ready)),
+      _Action(icon: FLucideIcons.share2, label: context.l10n.mediaShareNamed(_file.name), onTap: () => _share(ready)),
     ],
   );
 

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../l10n/l10n.dart';
 import 'models.dart';
 
 /// What the app keeps to open without the network: who's signed in, the
@@ -637,7 +638,7 @@ ChatMessage messageFromJson(Map<String, Object?> j) => ChatMessage(
   isComponentsV2: j['isComponentsV2'] as bool? ?? false,
   interaction: switch (j['interaction']) {
     final Map<String, Object?> i => MessageInteraction(
-      userName: i['userName'] as String? ?? 'Someone',
+      userName: i['userName'] as String? ?? deviceL10n.commonSomeone,
       userAvatarUrl: i['userAvatarUrl'] as String?,
       command: i['command'] as String?,
       interactedMessageId: i['interactedMessageId'] as String?,
