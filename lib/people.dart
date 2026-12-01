@@ -33,12 +33,13 @@ import 'widgets/message_content.dart';
 import 'widgets/role_name.dart';
 import 'widgets/rows.dart';
 import 'widgets/sheets.dart' show LoadingSkeleton, placeholderRows;
+import 'l10n/l10n.dart';
 
 /// What a presence reads as; nothing when it isn't known.
 String presenceText(Presence? p) => switch (p) {
-  Presence.online => 'Online',
-  Presence.doNotDisturb => 'Do not disturb',
-  Presence.offline => 'Offline',
+  Presence.online => deviceL10n.peoplePresenceOnline,
+  Presence.doNotDisturb => deviceL10n.peoplePresenceDnd,
+  Presence.offline => deviceL10n.peoplePresenceOffline,
   null => '',
 };
 
@@ -53,9 +54,9 @@ Future<bool> removeBotAsking(
   final name = bot.displayName;
   final sure = await confirmDestructive(
     context,
-    title: 'Remove $name from $spaceName?',
-    body: 'It leaves the Space and loses its roles. It can be added again later.',
-    action: 'Remove from Space',
+    title: context.l10n.peopleRemoveBotTitle(name, spaceName),
+    body: context.l10n.peopleRemoveBotBody,
+    action: context.l10n.peopleRemoveFromSpace,
   );
   if (!sure || !context.mounted) return false;
   try {
@@ -65,7 +66,7 @@ Future<bool> removeBotAsking(
     if (context.mounted) {
       showFToast(
         context: context,
-        title: Text(e is ActionFailed ? e.message : 'Couldn’t remove $name'),
+        title: Text(e is ActionFailed ? e.message : context.l10n.peopleRemoveFailed(name)),
         duration: const Duration(seconds: 3),
       );
     }
@@ -117,34 +118,32 @@ List<Widget> memberAdminButtons(
     SizedBox(height: gap),
     if (transfer)
       DuvetButton(
-        label: 'Transfer ownership',
+        label: context.l10n.settingsTeamTransfer,
         icon: FLucideIcons.crown,
         expand: true,
         onPressed: () async {
           final sure = await confirmDestructive(
             context,
-            title: 'Transfer $spaceName to $name?',
-            body:
-                'They become its owner. You stay a member with your roles, and only they can delete the Space or '
-                'hand it on.',
-            action: 'Transfer',
+            title: context.l10n.peopleTransferSpaceTitle(spaceName, name),
+            body: context.l10n.peopleTransferSpaceBody,
+            action: context.l10n.devTransfer,
           );
           if (sure &&
               context.mounted &&
               await adminTry(
                 context,
-                'Couldn’t transfer $spaceName',
+                context.l10n.peopleTransferSpaceFailed(spaceName),
                 () => repository.transferSpace(spaceId, member.userId),
               ) &&
               context.mounted) {
-            adminToast(context, '$name owns $spaceName now');
+            adminToast(context, context.l10n.spaceTransferDone(name, spaceName));
           }
         },
       ),
     if (transfer && (kick || ban)) const SizedBox(height: 12),
     if (kick)
       DuvetButton(
-        label: 'Kick from Space',
+        label: context.l10n.modKickFromSpace,
         icon: FLucideIcons.userMinus,
         variant: ButtonVariant.destructive,
         expand: true,
@@ -153,14 +152,14 @@ List<Widget> memberAdminButtons(
             : () async {
                 final sure = await confirmDestructive(
                   context,
-                  title: 'Kick $name from $spaceName?',
-                  body: 'They leave the Space and lose their roles. They can join again with an invite.',
-                  action: 'Kick',
+                  title: context.l10n.modKickTitle(name, spaceName),
+                  body: context.l10n.modKickBody,
+                  action: context.l10n.modKickConfirmButton,
                 );
                 if (sure && context.mounted) {
                   await remove(
-                    'Kicked $name from $spaceName',
-                    'Couldn’t kick $name',
+                    context.l10n.modKicked(name, spaceName),
+                    context.l10n.modKickFailed(name),
                     () => repository.kick(spaceId, member.userId),
                   );
                 }
@@ -169,18 +168,18 @@ List<Widget> memberAdminButtons(
     if (kick && ban) const SizedBox(height: 12),
     if (ban)
       DuvetButton(
-        label: banned ? 'Banned' : 'Ban from Space',
+        label: banned ? context.l10n.modBanned : context.l10n.modBanFromSpace,
         icon: FLucideIcons.ban,
         variant: ButtonVariant.destructive,
         expand: true,
         onPressed: banned
             ? null
             : () async {
-                final reason = await _askBanReason(context, title: 'Ban $name from $spaceName?');
+                final reason = await _askBanReason(context, title: context.l10n.modBanTitle(name, spaceName));
                 if (reason != null && context.mounted) {
                   await remove(
-                    'Banned $name from $spaceName',
-                    'Couldn’t ban $name',
+                    context.l10n.modBannedFrom(name, spaceName),
+                    context.l10n.modBanFailed(name),
                     () => repository.ban(spaceId, member.userId, reason: reason),
                   );
                 }
@@ -203,14 +202,11 @@ Future<String?> _askBanReason(BuildContext context, {required String title}) {
         children: [
           Text(title, style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
           const SizedBox(height: 12),
-          Text(
-            'They leave the Space, lose their roles and can’t join again while banned.',
-            style: DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground),
-          ),
+          Text(context.l10n.modBanBody, style: DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground)),
           const SizedBox(height: 16),
           DuvetTextField(
-            label: 'Reason',
-            hint: 'Optional',
+            label: context.l10n.modReason,
+            hint: context.l10n.commonOptional,
             maxLines: 3,
             keyboardType: TextInputType.multiline,
             // As the API keeps it.
@@ -219,13 +215,13 @@ Future<String?> _askBanReason(BuildContext context, {required String title}) {
           ),
           const SizedBox(height: 24),
           DuvetButton(
-            label: 'Ban',
+            label: context.l10n.modBanConfirm,
             variant: ButtonVariant.destructive,
             expand: true,
             onPressed: () => Navigator.of(context).pop(reason.trim()),
           ),
           const SizedBox(height: 12),
-          DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop()),
+          DuvetButton(label: context.l10n.commonCancel, expand: true, onPressed: () => Navigator.of(context).pop()),
         ],
       ),
     ),
@@ -234,8 +230,12 @@ Future<String?> _askBanReason(BuildContext context, {required String title}) {
 
 /// What Duvet staff set on someone, as the API numbers them (the desktop's FLAGS and BADGES), with what each does.
 typedef _Mark = ({int bit, String name, String detail});
-const _userFlags = <_Mark>[(bit: staffFlag, name: 'Staff', detail: 'Sets anyone’s flags and badges')];
-const _userBadges = <_Mark>[(bit: 1 << 0, name: 'Silly', detail: 'A badge on their profile')];
+List<_Mark> get _userFlags => [
+  (bit: staffFlag, name: deviceL10n.shellFlagStaff, detail: deviceL10n.peopleFlagStaffDetail),
+];
+List<_Mark> get _userBadges => [
+  (bit: 1 << 0, name: deviceL10n.shellBadgeSilly, detail: deviceL10n.peopleBadgeSillyDetail),
+];
 
 /// Duvet staff's editor of [member]'s flags and badges (mobile#188): a switch each, from what the API has now, saved
 /// together.
@@ -243,7 +243,7 @@ Future<void> _editFlags(BuildContext context, Member member) {
   final repository = context.repository;
   return showGlassDialogSheet<void>(
     context,
-    label: 'Edit flags and badges',
+    label: context.l10n.peopleFlagsTitle,
     builder: (_) => _FlagsSheet(repository: repository, member: member),
   );
 }
@@ -293,7 +293,7 @@ class _FlagsSheetState extends State<_FlagsSheet> {
     final name = widget.member.displayName;
     final saved = await adminTry(
       context,
-      'Couldn’t save $name’s flags and badges',
+      context.l10n.peopleFlagsSaveFailed(name),
       () => widget.repository.setUserFlags(widget.member.userId, flags: _flags, badges: _badges),
     );
     if (!mounted) return;
@@ -302,7 +302,7 @@ class _FlagsSheetState extends State<_FlagsSheet> {
       return;
     }
     // Before the sheet closes: the toaster sits above it.
-    adminToast(context, 'Saved $name’s flags and badges');
+    adminToast(context, context.l10n.peopleFlagsSaved(name));
     navigator.pop();
   }
 
@@ -327,8 +327,8 @@ class _FlagsSheetState extends State<_FlagsSheet> {
       ),
     ];
     final switches = [
-      ...section('Flags', _userFlags, _flags, (v) => _flags = v),
-      ...section('Badges', _userBadges, _badges, (v) => _badges = v),
+      ...section(context.l10n.peopleFlags, _userFlags, _flags, (v) => _flags = v),
+      ...section(context.l10n.peopleFlagsBadges, _userBadges, _badges, (v) => _badges = v),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -336,7 +336,7 @@ class _FlagsSheetState extends State<_FlagsSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Edit flags and badges', style: DuvetType.title.copyWith(color: colors.foreground)),
+          Text(context.l10n.peopleFlagsTitle, style: DuvetType.title.copyWith(color: colors.foreground)),
           const SizedBox(height: 4),
           Text(
             [m.displayName, if (m.username.isNotEmpty) '@${m.username}'].join(' · '),
@@ -348,20 +348,20 @@ class _FlagsSheetState extends State<_FlagsSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Couldn’t load their flags and badges',
+                    context.l10n.peopleFlagsLoadFailed,
                     style: DuvetType.snippet.copyWith(color: colors.destructive),
                   ),
                 ),
-                TextAction(label: 'Try again', onPressed: _load),
+                TextAction(label: context.l10n.commonTryAgain, onPressed: _load),
               ],
             ),
           ] else if (was == null)
-            LoadingSkeleton(label: 'Loading their flags and badges', children: switches)
+            LoadingSkeleton(label: context.l10n.peopleFlagsLoading, children: switches)
           else
             ...switches,
           const SizedBox(height: 24),
           DuvetButton(
-            label: 'Save',
+            label: context.l10n.commonSave,
             variant: ButtonVariant.primary,
             expand: true,
             busy: _saving,
@@ -386,7 +386,7 @@ Future<MemberAction?> showProfileSheet(
   bool canShareHistory = false,
 }) => showGlassSheet<MemberAction>(
   context,
-  label: '${member.displayName}’s profile',
+  label: context.l10n.peopleProfileOf(member.displayName),
   initialSize: 0.72,
   builder: (context, scroll) => _Profile(
     member: member,
@@ -485,7 +485,7 @@ class _ProfileState extends State<_Profile> {
       if (mounted) {
         showFToast(
           context: context,
-          title: Text(e is ActionFailed ? e.message : 'Couldn’t open a conversation'),
+          title: Text(e is ActionFailed ? e.message : context.l10n.peopleOpenConversationFailedShort),
           duration: const Duration(seconds: 3),
         );
       }
@@ -500,7 +500,7 @@ class _ProfileState extends State<_Profile> {
       if (mounted) {
         showFToast(
           context: context,
-          title: const Text('Couldn’t send the request'),
+          title: Text(context.l10n.peopleRequestSendFailed),
           duration: const Duration(seconds: 3),
         );
       }
@@ -517,7 +517,7 @@ class _ProfileState extends State<_Profile> {
       if (mounted) {
         showFToast(
           context: context,
-          title: const Text('Couldn’t accept the request'),
+          title: Text(context.l10n.shellNowAcceptRequestFailed),
           duration: const Duration(seconds: 3),
         );
       }
@@ -621,7 +621,7 @@ class _ProfileState extends State<_Profile> {
                           child: Semantics(
                             // Its own node, not merged into the card's text.
                             container: gone,
-                            label: gone ? 'Not in this Space' : null,
+                            label: gone ? context.l10n.peopleNotInSpace : null,
                             child: ExcludeSemantics(
                               // Grey once they've left, been kicked or banned.
                               child: gone
@@ -712,7 +712,7 @@ class _ProfileState extends State<_Profile> {
                         children: [
                           Expanded(
                             child: DuvetButton(
-                              label: 'Message',
+                              label: context.l10n.peopleMessage,
                               icon: FLucideIcons.messageCircle,
                               variant: ButtonVariant.primary,
                               expand: true,
@@ -724,7 +724,7 @@ class _ProfileState extends State<_Profile> {
                           if (widget.canMention) ...[
                             const SizedBox(width: 8),
                             _SquareButton(
-                              label: 'Mention ${m.displayName}',
+                              label: context.l10n.chatMentionNamed(m.displayName),
                               icon: FLucideIcons.atSign,
                               onPressed: () => Navigator.of(context).pop(MemberAction.mention),
                             ),
@@ -733,7 +733,7 @@ class _ProfileState extends State<_Profile> {
                           if (!m.isBot && repository.canVerify(m.userId)) ...[
                             const SizedBox(width: 8),
                             _SquareButton(
-                              label: Notice.verifyNumber.text,
+                              label: Notice.verifyNumber.said,
                               icon: FLucideIcons.shield,
                               onPressed: () => openSafetyNumber(context, repository, m.userId, m.displayName),
                             ),
@@ -742,12 +742,12 @@ class _ProfileState extends State<_Profile> {
                             const SizedBox(width: 8),
                             _SquareButton(
                               label: isFriend
-                                  ? 'Friends'
+                                  ? context.l10n.peopleFriends
                                   : asking != null
-                                  ? 'Accept request'
+                                  ? context.l10n.peopleProfileAccept
                                   : pending
-                                  ? 'Friend request sent'
-                                  : 'Add friend',
+                                  ? context.l10n.peopleFriendRequestSent
+                                  : context.l10n.peopleFriendsAdd,
                               icon: isFriend
                                   ? FLucideIcons.userCheck
                                   : pending && asking == null
@@ -767,7 +767,7 @@ class _ProfileState extends State<_Profile> {
                       if (widget.canShareHistory && !m.isBot) ...[
                         const SizedBox(height: 8),
                         DuvetButton(
-                          label: Notice.shareHistory.text,
+                          label: Notice.shareHistory.said,
                           icon: FLucideIcons.history,
                           expand: true,
                           onPressed: () => Navigator.of(context).pop(MemberAction.shareHistory),
@@ -786,7 +786,7 @@ class _ProfileState extends State<_Profile> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _Label('About'),
+                          _Label(context.l10n.peopleProfileAbout),
                           const SizedBox(height: 8),
                           if (m.bio case final bio?)
                             // With the messages' markdown, as the desktop's About me.
@@ -802,12 +802,15 @@ class _ProfileState extends State<_Profile> {
                               style: DuvetType.body.copyWith(color: colors.foreground),
                             )
                           else
-                            Text('Nothing here yet.', style: DuvetType.body.copyWith(color: colors.mutedForeground)),
+                            Text(
+                              context.l10n.peopleNothingHereYet,
+                              style: DuvetType.body.copyWith(color: colors.mutedForeground),
+                            ),
                           if (repository.activities.value[m.userId] case final doing? when doing.isNotEmpty)
                             ProfileActivities(doing, divider: divider),
                           if (roles.isNotEmpty || assignsRoles) ...[
                             divider,
-                            _Label('Roles in ${spaceName ?? 'this Space'}'),
+                            _Label(context.l10n.peopleRolesIn(spaceName ?? context.l10n.chatThisSpace)),
                             const SizedBox(height: 8),
                             Wrap(
                               spacing: 8,
@@ -830,7 +833,7 @@ class _ProfileState extends State<_Profile> {
                                       onTap: managesRoleAt(repository, spaceId, r.position)
                                           ? () => adminTry(
                                               context,
-                                              'Couldn’t change ${m.displayName}’s roles',
+                                              context.l10n.peopleRolesChangeFailed(m.displayName),
                                               () => repository.setRole(
                                                 spaceId,
                                                 r.id,
@@ -849,7 +852,7 @@ class _ProfileState extends State<_Profile> {
                           ],
                           if (!me && mutual > 0) ...[
                             divider,
-                            _Label('Mutual Spaces'),
+                            _Label(context.l10n.peopleMutualSpaces),
                             const SizedBox(height: 8),
                             Text('$mutual', style: DuvetType.body.copyWith(color: colors.foreground)),
                           ],
@@ -859,11 +862,11 @@ class _ProfileState extends State<_Profile> {
                     if (removable) ...[
                       const SizedBox(height: 16),
                       DuvetButton(
-                        label: 'Remove from Space',
+                        label: context.l10n.peopleRemoveFromSpace,
                         icon: FLucideIcons.userMinus,
                         variant: ButtonVariant.destructive,
                         expand: true,
-                        onPressed: () => _removeBot(widget.spaceId!, spaceName ?? 'this Space'),
+                        onPressed: () => _removeBot(widget.spaceId!, spaceName ?? context.l10n.chatThisSpace),
                       ),
                     ],
                     if (spaceId != null)
@@ -871,7 +874,7 @@ class _ProfileState extends State<_Profile> {
                         context,
                         spaceId: spaceId,
                         member: m,
-                        spaceName: spaceName ?? 'this Space',
+                        spaceName: spaceName ?? context.l10n.chatThisSpace,
                         gap: 16,
                         onGone: Navigator.of(context).pop,
                         // A ban lifted and the person back in: no longer shown banned.
@@ -881,7 +884,7 @@ class _ProfileState extends State<_Profile> {
                     if (repository.profile.value?.staff ?? false) ...[
                       const SizedBox(height: 16),
                       DuvetButton(
-                        label: 'Edit flags and badges',
+                        label: context.l10n.peopleFlagsTitle,
                         icon: FLucideIcons.badgeCheck,
                         expand: true,
                         onPressed: () => _editFlags(context, m),
@@ -991,7 +994,7 @@ class _ProfileActivitiesState extends State<ProfileActivities> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         widget.divider,
-        _Label(shown.length == 1 ? 'Activity' : 'Activities'),
+        _Label(shown.length == 1 ? context.l10n.peopleActivity : context.l10n.peopleActivities),
         for (final a in shown) ...[
           const SizedBox(height: 8),
           if (isSpotify(a))
@@ -1009,7 +1012,7 @@ class _ProfileActivitiesState extends State<ProfileActivities> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    line('Listening to Spotify', muted.copyWith(fontWeight: FontWeight.w600)),
+                    line(context.l10n.callActivitySpotifyListening, muted.copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -1023,7 +1026,7 @@ class _ProfileActivitiesState extends State<ProfileActivities> {
                               Semantics(
                                 container: true,
                                 link: true,
-                                label: 'Find $song on Spotify',
+                                label: context.l10n.peopleFindOnSpotify(song),
                                 excludeSemantics: true,
                                 onTap: find,
                                 child: GestureDetector(
@@ -1031,8 +1034,8 @@ class _ProfileActivitiesState extends State<ProfileActivities> {
                                   child: line(song, DuvetType.label.copyWith(color: colors.foreground)),
                                 ),
                               ),
-                              if (a.state case final artist?) line('by $artist', muted),
-                              if (a.assets?.largeText case final album?) line('on $album', muted),
+                              if (a.state case final artist?) line(context.l10n.peopleByArtist(artist), muted),
+                              if (a.assets?.largeText case final album?) line(context.l10n.peopleOnAlbum(album), muted),
                             ],
                           ),
                         ),
@@ -1041,7 +1044,7 @@ class _ProfileActivitiesState extends State<ProfileActivities> {
                     if (length > Duration.zero) ...[
                       const SizedBox(height: 6),
                       Semantics(
-                        label: '${playbackTime(elapsed)} of ${playbackTime(length)}',
+                        label: context.l10n.mediaTimeOf(playbackTime(elapsed), playbackTime(length)),
                         excludeSemantics: true,
                         child: Row(
                           children: [
@@ -1113,7 +1116,7 @@ class _ProfileActivitiesState extends State<ProfileActivities> {
                       if (a.details case final details?) line(details, muted.copyWith(color: colors.foreground)),
                       if (a.state case final state?) line(state, muted),
                       if (a.timestamps?.start case final start?)
-                        line('${playbackTime(now.difference(at(start)))} elapsed', muted),
+                        line(context.l10n.peopleElapsed(playbackTime(now.difference(at(start)))), muted),
                     ],
                   ),
                 ),
@@ -1444,7 +1447,7 @@ class _FriendsPageState extends State<FriendsPage> {
     final person = repository.people.where((p) => p.username.toLowerCase() == name).firstOrNull;
     final userId = person?.userId ?? (isDuvetId(typed) ? typed : null);
     if (userId == null) {
-      setState(() => _addError = 'No one called @$name shares a Space or a chat with you');
+      setState(() => _addError = context.l10n.peopleNoOneCalled(name));
       return;
     }
     try {
@@ -1454,12 +1457,14 @@ class _FriendsPageState extends State<FriendsPage> {
       if (mounted) {
         showFToast(
           context: context,
-          title: Text(person == null ? 'Friend request sent' : 'Asked ${person.displayName}'),
+          title: Text(
+            person == null ? context.l10n.peopleFriendRequestSent : context.l10n.peopleAskedNamed(person.displayName),
+          ),
           duration: const Duration(seconds: 3),
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _addError = e is ActionFailed ? e.message : 'Couldn’t send the request');
+      if (mounted) setState(() => _addError = e is ActionFailed ? e.message : context.l10n.peopleRequestSendFailed);
     }
   }
 
@@ -1525,16 +1530,16 @@ class _FriendsPageState extends State<FriendsPage> {
                           Expanded(
                             child: SearchField(
                               controller: _add,
-                              hint: 'Add a friend by user ID or username',
+                              hint: context.l10n.peopleAddFriendHint,
                               onChanged: (_) {
                                 if (_addError != null) setState(() => _addError = null);
                               },
                             ),
                           ),
-                          TextAction(label: 'Add', onPressed: _addFriend),
+                          TextAction(label: context.l10n.commonAdd, onPressed: _addFriend),
                           IconAction(
                             icon: FLucideIcons.scanQrCode,
-                            label: 'Scan a friend’s code',
+                            label: context.l10n.peopleScanFriendCode,
                             onPressed: () => _openCode(scan: true),
                           ),
                         ],
@@ -1555,18 +1560,18 @@ class _FriendsPageState extends State<FriendsPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Friends add you by your code or your user ID.',
+                              context.l10n.peopleAddYouHint,
                               style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                             ),
                           ),
-                          TextAction(label: 'Your code', onPressed: _openCode),
+                          TextAction(label: context.l10n.peopleYourCode, onPressed: _openCode),
                           TextAction(
-                            label: 'Copy your ID',
+                            label: context.l10n.peopleCopyYourId,
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: repository.profile.value!.id));
                               showFToast(
                                 context: context,
-                                title: const Text('ID copied'),
+                                title: Text(context.l10n.peopleIdCopied),
                                 duration: const Duration(seconds: 3),
                               );
                             },
@@ -1583,9 +1588,9 @@ class _FriendsPageState extends State<FriendsPage> {
                         child: Row(
                           children: [
                             for (final (t, label) in [
-                              (_FriendsTab.all, 'All ${f.friends.length}'),
-                              (_FriendsTab.pending, 'Pending ${f.incoming.length}'),
-                              (_FriendsTab.sent, 'Sent ${f.outgoing.length}'),
+                              (_FriendsTab.all, context.l10n.peopleTabAll(f.friends.length)),
+                              (_FriendsTab.pending, context.l10n.peopleTabPending(f.incoming.length)),
+                              (_FriendsTab.sent, context.l10n.peopleTabSent(f.outgoing.length)),
                             ]) ...[
                               if (t != _FriendsTab.all) const SizedBox(width: 24),
                               Semantics(
@@ -1615,57 +1620,63 @@ class _FriendsPageState extends State<FriendsPage> {
                     ),
                     if (_loading && f.friends.isEmpty && f.incoming.isEmpty)
                       LoadingSkeleton(
-                        label: 'Loading friends',
+                        label: context.l10n.peopleFriendsLoading,
                         children: [const Overline('Lorem ipsum'), ...placeholderRows(avatar: 48)],
                       ),
                     if (_tab != _FriendsTab.sent && f.incoming.isNotEmpty) ...[
-                      const Overline('Wants to be friends'),
+                      Overline(context.l10n.shellNowWantsFriends),
                       for (final r in f.incoming)
                         _RequestRow(
                           request: r,
-                          meta: 'Asked ${shortTime(r.at)}',
+                          meta: context.l10n.peopleRequestAskedAt(shortTime(r.at)),
                           actions: [
                             IconAction(
                               icon: FLucideIcons.x,
-                              label: 'Decline ${r.person.displayName}',
+                              label: context.l10n.peopleDeclineNamed(r.person.displayName),
                               color: colors.mutedForeground,
-                              onPressed: () =>
-                                  _act(() => repository.rejectFriendRequest(r.id), 'Couldn’t decline the request'),
+                              onPressed: () => _act(
+                                () => repository.rejectFriendRequest(r.id),
+                                context.l10n.shellNowDeclineRequestFailed,
+                              ),
                             ),
                             const SizedBox(width: 4),
                             DuvetButton(
-                              label: 'Accept',
-                              onPressed: () =>
-                                  _act(() => repository.acceptFriendRequest(r.id), 'Couldn’t accept the request'),
+                              label: context.l10n.callAccept,
+                              onPressed: () => _act(
+                                () => repository.acceptFriendRequest(r.id),
+                                context.l10n.shellNowAcceptRequestFailed,
+                              ),
                             ),
                           ],
                         ),
                     ],
                     if (_tab != _FriendsTab.pending && f.outgoing.isNotEmpty) ...[
-                      const Overline('You asked'),
+                      Overline(context.l10n.peopleYouAsked),
                       for (final r in f.outgoing)
                         _RequestRow(
                           request: r,
-                          meta: 'Sent ${shortTime(r.at)}',
+                          meta: context.l10n.peopleRequestSentAt(shortTime(r.at)),
                           actions: [
                             TextAction(
-                              label: 'Cancel request',
-                              onPressed: () =>
-                                  _act(() => repository.rejectFriendRequest(r.id), 'Couldn’t cancel the request'),
+                              label: context.l10n.peopleCancelRequest,
+                              onPressed: () => _act(
+                                () => repository.rejectFriendRequest(r.id),
+                                context.l10n.peopleCancelRequestFailed,
+                              ),
                             ),
                           ],
                         ),
                     ],
                     if (_tab == _FriendsTab.all) ...[
                       if (online.isNotEmpty) ...[
-                        Overline('Online — ${online.length}'),
+                        Overline(context.l10n.peopleOnlineCount(online.length)),
                         for (final m in online) friendRow(m),
                       ],
                       if (offline.isNotEmpty) ...[
-                        Overline('Offline — ${offline.length}'),
+                        Overline(context.l10n.peopleOfflineCount(offline.length)),
                         for (final m in offline) friendRow(m),
                       ],
-                      if (!_loading && f.friends.isEmpty) const ListNote('No friends yet'),
+                      if (!_loading && f.friends.isEmpty) ListNote(context.l10n.peopleNoFriendsYet),
                     ],
                   ],
                 ),
@@ -1674,7 +1685,10 @@ class _FriendsPageState extends State<FriendsPage> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: GlassTopBar(title: const Text('Friends'), onBack: () => Navigator.of(context).maybePop()),
+                child: GlassTopBar(
+                  title: Text(context.l10n.peopleFriends),
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
               ),
             ],
           );
@@ -1686,28 +1700,37 @@ class _FriendsPageState extends State<FriendsPage> {
   Future<void> _confirmUnfriend(Member m) async {
     final sure = await showGlassDialogSheet<bool>(
       context,
-      label: 'Remove ${m.displayName}?',
+      label: context.l10n.e2eDeviceRemoveTitle(m.displayName),
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Remove ${m.displayName}?', style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+            Text(
+              context.l10n.e2eDeviceRemoveTitle(m.displayName),
+              style: DuvetType.title.copyWith(color: context.theme.colors.foreground),
+            ),
             const SizedBox(height: 24),
             DuvetButton(
-              label: 'Remove friend',
+              label: context.l10n.peopleFriendsRemove,
               variant: ButtonVariant.destructive,
               expand: true,
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),
     );
-    if (sure == true && mounted) await _act(() => context.repository.unfriend(m.userId), 'Couldn’t remove them');
+    if (sure == true && mounted) {
+      await _act(() => context.repository.unfriend(m.userId), context.l10n.devRemoveMemberFailed);
+    }
   }
 }
 
@@ -1829,7 +1852,7 @@ class _NewConversationPageState extends State<NewConversationPage> {
       if (mounted) {
         showFToast(
           context: context,
-          title: Text(e is ActionFailed ? e.message : 'Couldn’t start the conversation'),
+          title: Text(e is ActionFailed ? e.message : context.l10n.peopleStartConversationFailed),
           duration: const Duration(seconds: 3),
         );
       }
@@ -1877,14 +1900,14 @@ class _NewConversationPageState extends State<NewConversationPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'To',
+                          context.l10n.peopleNewConversationTo,
                           style: DuvetType.caption.copyWith(color: colors.foreground, fontWeight: FontWeight.w500),
                         ),
                         for (final p in _picked)
                           Semantics(
                             container: true,
                             button: true,
-                            label: 'Remove ${p.displayName}',
+                            label: context.l10n.chatFileRemove(p.displayName),
                             excludeSemantics: true,
                             onTap: () => _toggle(p),
                             child: GestureDetector(
@@ -1919,7 +1942,7 @@ class _NewConversationPageState extends State<NewConversationPage> {
                             cursorColor: tokens.accentText,
                             style: DuvetType.body.copyWith(color: colors.foreground),
                             decoration: InputDecoration.collapsed(
-                              hintText: _picked.isEmpty ? 'Name or username' : '',
+                              hintText: _picked.isEmpty ? context.l10n.peopleNameOrUsername : '',
                               hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
                             ),
                           ),
@@ -1931,9 +1954,9 @@ class _NewConversationPageState extends State<NewConversationPage> {
                 if (group)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: DuvetTextField(label: 'Group name · optional', controller: _name),
+                    child: DuvetTextField(label: context.l10n.peopleGroupNameOptional, controller: _name),
                   ),
-                Overline(q.isEmpty ? 'Friends' : 'Matching “${_query.text.trim()}”'),
+                Overline(q.isEmpty ? context.l10n.peopleFriends : context.l10n.peopleMatching(_query.text.trim())),
                 for (final m in people)
                   PersonRow(
                     member: m,
@@ -1943,7 +1966,8 @@ class _NewConversationPageState extends State<NewConversationPage> {
                     verticalPadding: 12,
                     onTap: () => _toggle(m),
                   ),
-                if (people.isEmpty) ListNote(q.isEmpty ? 'No friends added yet' : 'No one found'),
+                if (people.isEmpty)
+                  ListNote(q.isEmpty ? context.l10n.peopleNoFriendsAdded : context.l10n.peopleNoOneFound),
               ],
             ),
           ),
@@ -1952,8 +1976,8 @@ class _NewConversationPageState extends State<NewConversationPage> {
             left: 0,
             right: 0,
             child: GlassTopBar(
-              title: const Text('New conversation'),
-              leading: TextAction(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
+              title: Text(context.l10n.peopleNewConversation),
+              leading: TextAction(label: context.l10n.commonCancel, onPressed: () => Navigator.of(context).pop()),
             ),
           ),
           Positioned(
@@ -1965,7 +1989,9 @@ class _NewConversationPageState extends State<NewConversationPage> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + padding.bottom),
                 child: DuvetButton(
-                  label: group ? 'Start group with ${_picked.length} people' : 'Start conversation',
+                  label: group
+                      ? context.l10n.peopleStartGroupWith(_picked.length)
+                      : context.l10n.peopleStartConversation,
                   variant: ButtonVariant.primary,
                   expand: true,
                   busy: _starting,
@@ -2033,11 +2059,14 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
   Future<void> _rename(ConversationSummary group) async {
     final picked = await showGlassDialogSheet<String>(
       context,
-      label: 'Rename group',
+      label: context.l10n.peopleGroupRenameMenu,
       builder: (context) => _RenameSheet(initial: group.name ?? ''),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
-    await _act(() => context.repository.renameConversation(widget.conversationId, picked), 'Couldn’t rename the group');
+    await _act(
+      () => context.repository.renameConversation(widget.conversationId, picked),
+      context.l10n.peopleGroupRenameFailed,
+    );
   }
 
   Future<void> _addPeople() async {
@@ -2047,7 +2076,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
     final full = here.length >= maxGroupMembers;
     final picked = await showGlassSheet<Member>(
       context,
-      label: 'Add people',
+      label: context.l10n.peopleGroupAddPeople,
       // The friends as they come: the page's load may not have answered yet.
       builder: (context, scroll) => ValueListenableBuilder(
         valueListenable: repository.friends,
@@ -2060,8 +2089,8 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
           return ListView(
             controller: scroll,
             children: [
-              const SheetTitle(title: 'Add people'),
-              if (full) ListNote(Notice.groupFull.text),
+              SheetTitle(title: context.l10n.peopleGroupAddPeople),
+              if (full) ListNote(Notice.groupFull.said),
               for (final m in candidates)
                 ListRow(
                   leading: UserAvatar(name: m.displayName, url: m.avatarUrl, size: 48),
@@ -2071,7 +2100,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                   bannerOffline: isOffline(context.repository.presence.value[m.userId]),
                   onTap: full ? null : () => Navigator.of(context).pop(m),
                 ),
-              if (candidates.isEmpty) const ListNote('No friends available to add'),
+              if (candidates.isEmpty) ListNote(context.l10n.peopleNoFriendsToAdd),
             ],
           );
         },
@@ -2080,30 +2109,37 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
     if (picked == null || !mounted) return;
     await _act(
       () => repository.addToConversation(widget.conversationId, picked.userId),
-      'Couldn’t add ${picked.displayName}',
+      context.l10n.peopleAddFailed(picked.displayName),
     );
   }
 
   Future<void> _leave() async {
     final sure = await showGlassDialogSheet<bool>(
       context,
-      label: 'Leave the group?',
+      label: context.l10n.peopleGroupLeaveConfirm,
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Leave the group?', style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+            Text(
+              context.l10n.peopleGroupLeaveConfirm,
+              style: DuvetType.title.copyWith(color: context.theme.colors.foreground),
+            ),
             const SizedBox(height: 24),
             DuvetButton(
-              label: 'Leave group',
+              label: context.l10n.peopleGroupLeaveAction,
               variant: ButtonVariant.destructive,
               expand: true,
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),
@@ -2117,7 +2153,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
       if (mounted) {
         showFToast(
           context: context,
-          title: Text(e is ActionFailed ? e.message : 'Couldn’t leave'),
+          title: Text(e is ActionFailed ? e.message : context.l10n.shellLeaveFailed),
           duration: const Duration(seconds: 3),
         );
       }
@@ -2137,7 +2173,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
         final group = conversations.where((c) => c.id == widget.conversationId).firstOrNull;
         final owner = group != null && group.ownerId == me;
         final title = Text(
-          group?.title ?? 'Group',
+          group?.title ?? context.l10n.peopleConversationGroupFallback,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: DuvetType.title.copyWith(color: colors.foreground),
@@ -2157,7 +2193,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                       child: owner
                           ? Semantics(
                               button: true,
-                              label: 'Rename group, ${group.title}',
+                              label: context.l10n.peopleRenameGroupLabel(group.title),
                               excludeSemantics: true,
                               onTap: () => _rename(group),
                               child: GestureDetector(
@@ -2177,11 +2213,11 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                     const SizedBox(height: 4),
                     Center(
                       child: Text(
-                        'Group · ${_members.length} people',
+                        context.l10n.peopleGroupPeopleCount(_members.length),
                         style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                       ),
                     ),
-                    const Overline('People'),
+                    Overline(context.l10n.searchPeople),
                     Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
@@ -2193,7 +2229,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                         children: [
                           if (owner)
                             GlassRow(
-                              label: 'Add people',
+                              label: context.l10n.peopleGroupAddPeople,
                               leading: Icon(FLucideIcons.userPlus, color: tokens.accentText),
                               selected: true,
                               onPressed: _addPeople,
@@ -2218,11 +2254,11 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                                 if (owner && m.userId != me)
                                   IconAction(
                                     icon: FLucideIcons.userMinus,
-                                    label: 'Remove ${m.displayName}',
+                                    label: context.l10n.chatFileRemove(m.displayName),
                                     color: colors.mutedForeground,
                                     onPressed: () => _act(
                                       () => repository.removeFromConversation(widget.conversationId, m.userId),
-                                      'Couldn’t remove ${m.displayName}',
+                                      context.l10n.peopleRemoveFailed(m.displayName),
                                     ),
                                   ),
                               ],
@@ -2232,7 +2268,7 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                     ),
                     const SizedBox(height: 24),
                     DuvetButton(
-                      label: 'Leave group',
+                      label: context.l10n.peopleGroupLeaveAction,
                       icon: FLucideIcons.logOut,
                       variant: ButtonVariant.destructive,
                       expand: true,
@@ -2245,7 +2281,10 @@ class _GroupInfoPageState extends State<GroupInfoPage> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: GlassTopBar(title: const Text('Group info'), onBack: () => Navigator.of(context).maybePop()),
+                child: GlassTopBar(
+                  title: Text(context.l10n.chatGroupInfo),
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
               ),
             ],
           ),
@@ -2280,12 +2319,15 @@ class _RenameSheetState extends State<_RenameSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Rename group', style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+        Text(
+          context.l10n.peopleGroupRenameMenu,
+          style: DuvetType.title.copyWith(color: context.theme.colors.foreground),
+        ),
         const SizedBox(height: 16),
-        DuvetTextField(label: 'Name', controller: _name, autofocus: true),
+        DuvetTextField(label: context.l10n.commonName, controller: _name, autofocus: true),
         const SizedBox(height: 16),
         DuvetButton(
-          label: 'Save',
+          label: context.l10n.commonSave,
           variant: ButtonVariant.primary,
           expand: true,
           onPressed: () => Navigator.of(context).pop(_name.text.trim()),

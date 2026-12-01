@@ -18,16 +18,18 @@ class _ComposerStrip extends StatelessWidget {
     final colors = context.theme.colors;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final reply = this.reply;
+    // Around the name, wherever the language puts it.
+    final replyingTo = context.l10n.chatReplyingTo('\u0000').split('\u0000');
     final Widget? strip = editing
         ? _strip(
             context,
             key: const ValueKey('edit'),
             icon: FLucideIcons.pencil,
             text: TextSpan(
-              text: 'Editing message',
+              text: context.l10n.chatEditingMessage,
               style: TextStyle(color: colors.foreground, fontWeight: FontWeight.w500),
             ),
-            closeLabel: 'Cancel editing',
+            closeLabel: context.l10n.chatCancelEditing,
           )
         : reply == null
         ? null
@@ -36,15 +38,16 @@ class _ComposerStrip extends StatelessWidget {
             key: ValueKey(reply.messageId),
             text: TextSpan(
               children: [
-                const TextSpan(text: 'Replying to '),
+                TextSpan(text: replyingTo.first),
                 TextSpan(
                   text: reply.authorName,
                   style: TextStyle(color: colors.foreground, fontWeight: FontWeight.w500),
                 ),
+                if (replyingTo.last.isNotEmpty) TextSpan(text: replyingTo.last),
                 if (reply.content.isNotEmpty) TextSpan(text: ' — ${reply.content}'),
               ],
             ),
-            closeLabel: 'Cancel reply',
+            closeLabel: context.l10n.chatReplyCancel,
             trailing: onToggleMention == null ? null : _mentionToggle(context, reply),
           );
     return AnimatedSize(
@@ -124,7 +127,7 @@ class _ComposerStrip extends StatelessWidget {
       container: true,
       button: true,
       toggled: on,
-      label: 'Mention ${reply.authorName}',
+      label: context.l10n.chatMentionNamed(reply.authorName),
       excludeSemantics: true,
       onTap: onToggleMention,
       child: GestureDetector(
@@ -214,7 +217,7 @@ class _ComposerField extends StatelessWidget {
               Builder(
                 builder: (anchor) => IconAction(
                   icon: FLucideIcons.plus,
-                  label: 'Add photos, a sticker or a mention',
+                  label: context.l10n.chatAddMenuLabel,
                   color: colors.mutedForeground,
                   onPressed: editing ? null : () => onAttach(anchor),
                 ),
@@ -243,7 +246,7 @@ class _ComposerField extends StatelessWidget {
               ),
               IconAction(
                 icon: FLucideIcons.smilePlus,
-                label: 'Emoji and stickers',
+                label: context.l10n.mediaPickerLabel,
                 color: colors.mutedForeground,
                 onPressed: onEmoji,
               ),
@@ -279,10 +282,10 @@ class _SendButton extends StatelessWidget {
       button: true,
       enabled: enabled || voice,
       label: editing
-          ? 'Save edit'
+          ? context.l10n.chatSaveEdit
           : voice
-          ? 'Voice note, touch and hold to record'
-          : 'Send',
+          ? context.l10n.chatVoiceNoteHold
+          : context.l10n.chatSend,
       excludeSemantics: true,
       onTap: enabled ? onPressed : null,
       child: Pressable(
@@ -353,9 +356,7 @@ class _RecordingField extends StatelessWidget {
       container: true,
       liveRegion: true,
       explicitChildNodes: true,
-      label: locked
-          ? 'Recording voice note, $seconds seconds'
-          : 'Recording voice note, $seconds seconds. Release to send, slide left to cancel, slide up to lock',
+      label: locked ? context.l10n.chatRecordingSeconds(seconds) : context.l10n.chatRecordingSecondsHint(seconds),
       child: Container(
         decoration: BoxDecoration(
           color: colors.card,
@@ -398,14 +399,14 @@ class _RecordingField extends StatelessWidget {
                   // The mic's opposite, in red: this one throws the recording away.
                   IconAction(
                     icon: FLucideIcons.micOff,
-                    label: 'Cancel recording',
+                    label: context.l10n.chatRecordingCancel,
                     color: colors.destructive,
                     onPressed: onCancel,
                   ),
                   Semantics(
                     container: true,
                     button: true,
-                    label: 'Send voice note',
+                    label: context.l10n.chatRecordingSend,
                     excludeSemantics: true,
                     onTap: onSend,
                     child: _SendButton(enabled: true, editing: false, onPressed: onSend),
@@ -438,7 +439,7 @@ class _RecordingHint extends StatelessWidget {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                'Slide to cancel · release to send · up to lock',
+                context.l10n.chatRecordingSlideHint,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: DuvetType.caption.copyWith(color: colors.mutedForeground),
@@ -536,7 +537,8 @@ class _AttachmentTray extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       image: true,
-                      label: '${f.isSpoiler ? 'Spoiler, ' : ''}${_kind(f.contentType)}, ${f.displayName}',
+                      label:
+                          '${f.isSpoiler ? '${context.l10n.mediaSpoiler}, ' : ''}${_kind(f.contentType)}, ${f.displayName}',
                       excludeSemantics: true,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
@@ -571,7 +573,7 @@ class _AttachmentTray extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       button: true,
-                      label: 'Remove ${f.displayName}',
+                      label: context.l10n.chatFileRemove(f.displayName),
                       excludeSemantics: true,
                       onTap: () => onRemove(f),
                       child: GestureDetector(
@@ -608,7 +610,7 @@ class _AttachmentTray extends StatelessWidget {
                       container: true,
                       button: true,
                       toggled: f.isSpoiler,
-                      label: 'Mark ${f.displayName} as spoiler',
+                      label: context.l10n.chatFileSpoilerLabel(f.displayName),
                       excludeSemantics: true,
                       onTap: () => onToggleSpoiler(f),
                       child: GestureDetector(
@@ -651,12 +653,12 @@ class _AttachmentTray extends StatelessWidget {
   }
 
   static String _kind(String type) => type == 'image/gif' || type == 'image/apng'
-      ? 'GIF'
+      ? deviceL10n.mediaKindGif
       : isPictureType(type)
-      ? 'Photo'
+      ? deviceL10n.mediaKindPhoto
       : type.startsWith('video/')
-      ? 'Video'
-      : 'File';
+      ? deviceL10n.mediaKindVideo
+      : deviceL10n.mediaKindFile;
 }
 
 class _TrayBadge extends StatelessWidget {
@@ -737,7 +739,7 @@ class _KeyChangeNotice extends StatelessWidget {
                       Transform.translate(
                         // Its label lines up with the sentence: the action's own padding is 8.
                         offset: const Offset(-8, 0),
-                        child: TextAction(label: Notice.verifyNumber.text, onPressed: onVerify),
+                        child: TextAction(label: Notice.verifyNumber.said, onPressed: onVerify),
                       ),
                     ],
                   ),

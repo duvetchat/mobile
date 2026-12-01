@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../data/scope.dart';
 import '../e2e/engine.dart';
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../space_admin.dart' show confirmDestructive;
 import '../theme.dart';
 import '../widgets/chrome.dart';
@@ -23,9 +24,7 @@ import 'recovery_key.dart';
 final downloadPage = Uri.parse('https://duvet.chat/download');
 
 /// What starting over asks first, as the desktop asks it.
-const startOverQuestion =
-    "Delete this device's encrypted conversations and their keys, and set it up again as a new device? Your other "
-    'devices keep theirs.';
+String get startOverQuestion => deviceL10n.e2eStartOverConfirm;
 
 /// A state's words, and what the person can do in it.
 typedef _Bar = ({String text, String? action, Future<void> Function(BuildContext context)? run});
@@ -82,52 +81,48 @@ class _EncryptionBannerState extends State<EncryptionBanner> {
     // The key's page has the screen: a first device's, a change of keys' (Task 25), or starting over's (Task 27).
     EngineStage.firstDevice || EngineStage.ready || EngineStage.newDevice when state.recoveryKey != null => null,
     EngineStage.firstDevice when state.finishing => (
-      text: 'Finish setting up end-to-end encryption for your direct messages.',
-      action: 'Finish',
+      text: context.l10n.e2eFirstDeviceFinish,
+      action: context.l10n.e2eFinish,
       run: _setUp,
     ),
-    EngineStage.firstDevice => (
-      text: 'Set up end-to-end encryption for your direct messages.',
-      action: 'Set up',
-      run: _setUp,
-    ),
+    EngineStage.firstDevice => (text: context.l10n.e2eFirstDevice, action: context.l10n.e2eSetUp, run: _setUp),
     // A new device whose setup waits for the person's Finish (Task 27): its first list, naming the devices it leaves
     // out, or starting over's key, made before the app closed.
     EngineStage.newDevice when state.setup?.way == SetupWay.finishing => (
       text: state.setup!.leavingOut.isEmpty ? finishSetupText : leavesOut(state.setup!.leavingOut),
-      action: 'Finish',
+      action: context.l10n.e2eFinish,
       run: (context) => context.repository.deviceSetup.finishSetup(),
     ),
     EngineStage.newDevice when state.setup?.way == SetupWay.reset => (
       text: resetFinishText,
-      action: 'Finish',
+      action: context.l10n.e2eFinish,
       run: (context) => context.repository.deviceSetup.finishSetup(),
     ),
     // Started again as a new device: the user's devices changed while it was being set up (review 27's M3).
-    EngineStage.newDevice when state.listChanged => (text: setupAgain, action: 'Set up', run: openDeviceSetup),
-    // Its setup's page: the recovery key, another device's approval, or starting over.
-    EngineStage.newDevice => (
-      text: 'Set up this device to read your encrypted conversations.',
-      action: 'Set up',
+    EngineStage.newDevice when state.listChanged => (
+      text: setupAgain,
+      action: context.l10n.e2eSetUp,
       run: openDeviceSetup,
     ),
+    // Its setup's page: the recovery key, another device's approval, or starting over.
+    EngineStage.newDevice => (text: context.l10n.e2eNewDevice, action: context.l10n.e2eSetUp, run: openDeviceSetup),
     EngineStage.removed => (
-      text: Notice.removedDevice.text,
-      action: 'Set up again',
-      run: (context) => _startOver(context, 'Set up again'),
+      text: Notice.removedDevice.said,
+      action: context.l10n.e2eSetUpAgain,
+      run: (context) => _startOver(context, context.l10n.e2eSetUpAgain),
     ),
-    EngineStage.locked => (text: Notice.lockedPhone.text, action: null, run: null),
-    EngineStage.unsupported => (text: Notice.noE2eHere.text, action: null, run: null),
+    EngineStage.locked => (text: Notice.lockedPhone.said, action: null, run: null),
+    EngineStage.unsupported => (text: Notice.noE2eHere.said, action: null, run: null),
     EngineStage.failed when state.lostKey => (
-      text: "Your encrypted conversations can't be opened on this device: its key is gone.",
-      action: Notice.deleteDevice.text,
-      run: (context) => _startOver(context, Notice.deleteDevice.text),
+      text: context.l10n.e2eLostKey,
+      action: Notice.deleteDevice.said,
+      run: (context) => _startOver(context, Notice.deleteDevice.said),
     ),
-    EngineStage.failed => (text: "Encrypted conversations couldn't open on this device.", action: null, run: null),
-    EngineStage.update when state.minimum == null => (text: Notice.noE2eHere.text, action: null, run: null),
+    EngineStage.failed => (text: context.l10n.e2eFailed, action: null, run: null),
+    EngineStage.update when state.minimum == null => (text: Notice.noE2eHere.said, action: null, run: null),
     EngineStage.update => (
-      text: Notice.update.text,
-      action: 'Download',
+      text: Notice.update.said,
+      action: context.l10n.e2eDownload,
       run: (_) => launchUrl(downloadPage, mode: LaunchMode.externalApplication),
     ),
     // A change of the security keys that can't finish (review 24's I1): without the devices another device took off,
@@ -140,17 +135,21 @@ class _EncryptionBannerState extends State<EncryptionBanner> {
     ),
     EngineStage.ready when state.stuck => (
       text: stuckText(state),
-      action: Notice.deleteDevice.text,
+      action: Notice.deleteDevice.said,
       run: (context) => deleteThisDevice(context),
     ),
     // After a change of keys that left devices out: one of them may hold the keys (e2e#49). Asked as Settings asks it,
     // naming each device it takes off beside it (N-M6 of step 4's closing re-review).
-    EngineStage.ready when state.keysAgain => (text: keysAgainText, action: 'Change keys', run: _changeKeys),
+    EngineStage.ready when state.keysAgain => (
+      text: keysAgainText,
+      action: context.l10n.e2eChangeKeysAction,
+      run: _changeKeys,
+    ),
     // A change of the security keys put off, or cut by the app's close before its upload (Task 25): Finish runs the
     // same change again, whose recovery key's page the state then brings up.
     EngineStage.ready when state.rotating && state.recoveryKey == null => (
-      text: 'Finish changing your security keys.',
-      action: 'Finish',
+      text: context.l10n.e2eRotationFinish,
+      action: context.l10n.e2eFinish,
       run: (context) => context.repository.changeKeys(),
     ),
     EngineStage.starting || EngineStage.ready => null,
@@ -208,7 +207,7 @@ class _EncryptionBannerState extends State<EncryptionBanner> {
         }
         // Another server key than the one this device first saw, while it's served (Ruling 32).
         if (bar == null && repository.serverKeyChanged.value) {
-          bar = (text: Notice.serverKeyChanged.text, action: null, run: null);
+          bar = (text: Notice.serverKeyChanged.said, action: null, run: null);
           key = Notice.serverKeyChanged;
         }
         if (bar == null || _hiddenFor == key) return const SizedBox.shrink();
@@ -341,7 +340,7 @@ class _Strip extends StatelessWidget {
                 ),
               ),
               if (action case final action?) TextAction(label: action, onPressed: onAction),
-              IconAction(icon: FLucideIcons.x, label: 'Dismiss', onPressed: onHide),
+              IconAction(icon: FLucideIcons.x, label: context.l10n.commonDismiss, onPressed: onHide),
             ],
           ),
         ),

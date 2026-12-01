@@ -10,6 +10,7 @@ import 'package:flutter_background/flutter_background.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:permission_handler/permission_handler.dart';
 
+import '../l10n/l10n.dart';
 import 'voice_engine.dart';
 
 /// [VoiceEngine] over flutter_webrtc, with flutter_background's foreground
@@ -350,7 +351,7 @@ class WebRtcVoiceEngine implements VoiceEngine {
       final ready = await FlutterBackground.initialize(
         androidConfig: FlutterBackgroundAndroidConfig(
           notificationTitle: title,
-          notificationText: 'Tap to return to Duvet',
+          notificationText: deviceL10n.callTapToReturn,
           notificationImportance: AndroidNotificationImportance.normal,
           notificationIcon: const AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
           // Battery optimizations stay as they are: the service and its wake

@@ -8,6 +8,7 @@ import 'package:forui/forui.dart';
 import 'package:webview_flutter/webview_flutter.dart' show WebViewWidget;
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'chrome.dart';
 import 'media.dart' show videoBackdrop;
@@ -208,7 +209,7 @@ class _YouTubeFullScreenState extends State<_YouTubeFullScreen> {
               left: 8,
               child: Semantics(
                 button: true,
-                label: 'Exit full screen',
+                label: context.l10n.callExitFullScreen,
                 excludeSemantics: true,
                 onTap: _close,
                 child: GestureDetector(
@@ -274,7 +275,7 @@ class _YouTubeDockState extends State<YouTubeDock> {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final session = _session;
-    final title = widget.video.title ?? 'YouTube video';
+    final title = widget.video.title ?? context.l10n.windowYoutubePlayer;
     return GlassChrome(
       top: false,
       child: SizedBox(
@@ -341,14 +342,14 @@ class _YouTubeDockState extends State<YouTubeDock> {
                     buildWhen: (o, n) => o.playerState != n.playerState,
                     builder: (context, _) => IconAction(
                       icon: session.playing ? FLucideIcons.pause : FLucideIcons.play,
-                      label: session.playing ? 'Pause' : 'Play',
+                      label: session.playing ? context.l10n.mediaPause : context.l10n.mediaPlay,
                       onPressed: session.playing ? session.controller.pauseVideo : session.controller.playVideo,
                     ),
                   ),
-                  IconAction(icon: FLucideIcons.maximize, label: 'Full screen', onPressed: _expand),
+                  IconAction(icon: FLucideIcons.maximize, label: context.l10n.callFullScreen, onPressed: _expand),
                   IconAction(
                     icon: FLucideIcons.x,
-                    label: 'Stop and close',
+                    label: context.l10n.mediaStopAndClose,
                     onPressed: () => dockedYouTube.value = null,
                   ),
                   const SizedBox(width: 8),

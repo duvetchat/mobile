@@ -1,4 +1,5 @@
 import 'models.dart';
+import '../l10n/l10n.dart';
 
 /// Which of its sentences a call notice says to whoever reads it, as the
 /// desktop has them:
@@ -26,11 +27,12 @@ CallNoticeCase callNoticeCase(CallNotice call, String callerId, String? me) {
 /// then in whole minutes, and from an hour in hours and minutes.
 String callDuration(Duration d) {
   final minutes = d.inMinutes;
-  if (minutes < 1) return 'a few seconds';
-  String count(int n, String unit) => '$n $unit${n == 1 ? '' : 's'}';
-  if (minutes < 60) return count(minutes, 'minute');
-  final hours = count(minutes ~/ 60, 'hour');
-  return minutes % 60 == 0 ? hours : '$hours ${count(minutes % 60, 'minute')}';
+  final l10n = deviceL10n;
+  if (minutes < 1) return l10n.chatCallDurationSeconds;
+  if (minutes < 60) return l10n.chatCallDurationMinutes(minutes);
+  return minutes % 60 == 0
+      ? l10n.chatCallDurationHours(minutes ~/ 60)
+      : l10n.chatCallDurationHoursMinutes(minutes ~/ 60, minutes % 60);
 }
 
 /// A call notice's sentence for its reader: [before], then the caller's
@@ -47,23 +49,24 @@ CallNoticeLine? callNoticeLine(ChatMessage m, String? me) {
   if (call == null || callerId == null) return null;
   final name = m.authorName;
   final lasted = callDuration(call.duration);
+  final l10n = deviceL10n;
   return switch (callNoticeCase(call, callerId, me)) {
-    CallNoticeCase.joined when callerId == me => (
-      missed: false,
-      before: 'You started a call that lasted $lasted.',
-      name: '',
-      after: '',
-    ),
-    CallNoticeCase.joined => (missed: false, before: '', name: name, after: ' started a call that lasted $lasted.'),
-    CallNoticeCase.missed => (
-      missed: true,
-      before: 'You missed a call from ',
-      name: name,
-      after: ' that lasted $lasted.',
-    ),
-    CallNoticeCase.unanswered => (missed: false, before: 'You started a call. No one answered.', name: '', after: ''),
-    CallNoticeCase.missedUnanswered => (missed: true, before: 'You missed a call from ', name: name, after: '.'),
+    CallNoticeCase.joined when callerId == me => _around(false, l10n.chatCallNoticeYouStarted(lasted)),
+    CallNoticeCase.joined => _around(false, l10n.chatCallNoticeStarted(_name, lasted), name),
+    CallNoticeCase.missed => _around(true, l10n.chatCallNoticeMissed(_name, lasted), name),
+    CallNoticeCase.unanswered => _around(false, l10n.chatCallNoticeYouUnanswered),
+    CallNoticeCase.missedUnanswered => _around(true, l10n.chatCallNoticeMissedUnanswered(_name), name),
   };
+}
+
+/// Where a sentence's {name} goes, which [_around] fills: a mark no name holds.
+const _name = '\u0000';
+
+/// [sentence] as a call notice's line, its caller's [name] where its {name} was, wherever the language puts it.
+CallNoticeLine _around(bool missed, String sentence, [String name = '']) {
+  final at = sentence.indexOf(_name);
+  if (at < 0) return (missed: missed, before: sentence, name: '', after: '');
+  return (missed: missed, before: sentence.substring(0, at), name: name, after: sentence.substring(at + 1));
 }
 
 /// Whether [me] saw the call, as the API counts it for its notice: they were

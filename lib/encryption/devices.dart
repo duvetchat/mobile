@@ -11,6 +11,7 @@ import '../data/scope.dart';
 import '../e2e/engine.dart';
 import '../e2e/host.dart' show CoreError;
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../space_admin.dart' show AdminPage, AdminPanel, confirmDestructive;
 import '../theme.dart';
 import '../widgets/glass.dart';
@@ -25,44 +26,31 @@ bool hasDeviceData(EngineState state) =>
 /// What deleting this device's data asks, as the desktop asks it: a device not set up; one on the list, which stays
 /// there until another of the user's devices removes it, as the API takes no list without the session's own device
 /// (decision 13); and the only one, whose history goes without the recovery key.
-const deleteDeviceQuestion = "Delete this device's encrypted conversations and their keys, and sign out?";
+String get deleteDeviceQuestion => deviceL10n.e2eDeleteDeviceConfirm;
 // Every listed device's names the recovery key, beside others too: one whose data went stays listed, and the client
 // can't tell such a phantom from a device that holds the history (review 24's I2).
-const deleteListedDeviceQuestion =
-    "Delete this device's encrypted conversations and their keys, and sign out? Without your recovery key, their "
-    'history is lost unless another of your devices still holds it. This device stays on your device list until you '
-    'remove it on another device.';
+String get deleteListedDeviceQuestion => deviceL10n.e2eDeleteListedDeviceConfirm;
 
 /// A change of keys that can't finish (review 24's I1), and its two ways out: another device's change of keys, whose
 /// transfer the core takes over the change that waits (duvetchat/e2e#49), or this device's data deleted and set up
 /// again.
-const rotationStuck =
-    "This change of your security keys can't finish: another of your devices changed your devices or keys meanwhile, "
-    "and the recovery key it showed won't work. Change your security keys on another of your devices, or delete this "
-    "device's data and set it up again.";
+String get rotationStuck => deviceL10n.e2eRotationStuck;
 
 /// A change of keys that can't finish with the devices another device took off meanwhile ([gone], by the start of
 /// their IDs, as their names went with them), which it finishes without on the person's yes (duvetchat/e2e#49): its
 /// recovery key stays the same.
-String rotationGone(List<String> gone) =>
-    "This change of your security keys can't finish with ${_listed([for (final id in gone) _idStart(id)])}, which "
-    'another of your devices took off your account meanwhile. Finish it without them: the recovery key it showed still '
-    'works.';
+String rotationGone(List<String> gone) => deviceL10n.e2eRotationGone(_listed([for (final id in gone) _idStart(id)]));
 
 /// Its action.
-const finishWithout = 'Finish without them';
+String get finishWithout => deviceL10n.e2eFinishWithout;
 
 /// A change of keys another device's made impossible for good: that one kept a device this one takes off, and the
 /// core refuses its keys (`removed_device_listed`, duvetchat/e2e#49).
-const rotationRelisted =
-    "Another of your devices changed your security keys and kept a device you removed here, so this device can't "
-    "take them. To use encrypted conversations here again, delete this device's data and set it up again.";
+String get rotationRelisted => deviceL10n.e2eRotationRelisted;
 
 /// After a change of keys that left devices out ([finishWithout]): one of them may still hold the keys, if the API
 /// worked with whoever has it (duvetchat/e2e#49).
-const keysAgainText =
-    "A device that left your account may still hold your security keys: change them once more, so it can't read "
-    "what's sent from now on.";
+String get keysAgainText => deviceL10n.e2eKeysAgain;
 
 String _idStart(String id) => id.length > 8 ? id.substring(0, 8) : id;
 
@@ -72,20 +60,19 @@ String _idStart(String id) => id.length > 8 ? id.substring(0, 8) : id;
 /// desktop's words, only when nothing is known.
 String knownName(String id, KnownDevice? known) {
   final (first, last) = (known?.first, known?.last.name);
-  final about = [?first?.client, if (first?.added case final at?) 'added ${fullDate(at.toLocal())}'];
+  final l10n = deviceL10n;
+  final about = [?first?.client, if (first?.added case final at?) l10n.e2eDeviceAddedOn(fullDate(at.toLocal()))];
   final named = switch ((first?.name, about)) {
-    (null, []) => 'the device whose ID starts with ${_idStart(id)}',
+    (null, []) => l10n.e2eDeviceById(_idStart(id)),
     (final String name, []) => name,
-    (final name, _) => '${name ?? 'a device'} (${about.join(', ')})',
+    (final name, _) => '${name ?? l10n.e2eDeviceUnnamed} (${about.join(', ')})',
   };
-  return last == null || last == first?.name ? named : '$named (listed later as $last)';
+  return last == null || last == first?.name ? named : l10n.e2eDeviceRenamed(named, last);
 }
 
 String _listed(List<String> names) =>
-    names.length < 2 ? names.join() : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-const deleteOnlyDeviceQuestion =
-    'This is your only device with your encrypted conversations: without your recovery key, their history is lost. '
-    'Delete them and their keys, and sign out?';
+    names.length < 2 ? names.join() : deviceL10n.commonListAnd(names.take(names.length - 1).join(', '), names.last);
+String get deleteOnlyDeviceQuestion => deviceL10n.e2eDeleteOnlyDeviceConfirm;
 
 /// What a removal or a change of keys that failed says: while a device this one approved sets up, why it waits (Task
 /// 27); the API's refusal of a list naming a device this one approved that never finished (task 26's I1), and the
@@ -94,20 +81,20 @@ const deleteOnlyDeviceQuestion =
 String devicesRefusal(Object error) => switch (error) {
   CoreError(code: 'approval_waits') => approvalWaits,
   // More devices would leave the list than the confirmation named: nothing went, and the next one names them.
-  CoreError(code: 'devices_changed') => 'Your devices changed meanwhile. Try again.',
+  CoreError(code: 'devices_changed') => deviceL10n.e2eDevicesChangedMeanwhile,
   duvet.DuvetApiException(statusCode: 400, :final body?) when body.contains('has no certificate of this identity') =>
     deviceUnfinished,
   CoreError(code: 'bad_command', field: 'certificates') => deviceUnfinished,
-  _ => "Couldn't change your devices. Check your connection, then try again.",
+  _ => deviceL10n.e2eDeviceActionFailed,
 };
 
 /// What Settings says of the encrypted backup (Task 33), in the desktop's words: how far a new device's restore went, a
 /// pause and why, that it's up to date, or else days going up.
 String backupLine(BackupShown backup) => switch (backup.stage) {
   BackupStage.restoring => Notice.backupRestoring.fill({'done': '${backup.done}', 'total': '${backup.total}'}),
-  BackupStage.paused => (backup.pause == BackupPause.full ? Notice.backupPaused : Notice.backupTooLarge).text,
-  BackupStage.upToDate => Notice.backupUpToDate.text,
-  BackupStage.uploading => Notice.backupUploading.text,
+  BackupStage.paused => (backup.pause == BackupPause.full ? Notice.backupPaused : Notice.backupTooLarge).said,
+  BackupStage.upToDate => Notice.backupUpToDate.said,
+  BackupStage.uploading => Notice.backupUploading.said,
 };
 
 /// What a change of keys that can't finish says, by why (duvetchat/e2e#49).
@@ -127,13 +114,13 @@ Future<void> deleteThisDevice(BuildContext context, [List<duvet.Device>? devices
   if (!context.mounted) return;
   final sure = await confirmDestructive(
     context,
-    title: Notice.deleteDevice.text,
+    title: Notice.deleteDevice.said,
     body: known == null || onlyDevice(known)
         ? deleteOnlyDeviceQuestion
         : known.any((d) => d.current && d.listed)
         ? deleteListedDeviceQuestion
         : deleteDeviceQuestion,
-    action: 'Delete',
+    action: context.l10n.commonDelete,
   );
   if (!sure) return;
   try {
@@ -141,7 +128,7 @@ Future<void> deleteThisDevice(BuildContext context, [List<duvet.Device>? devices
     navigator.popUntil((route) => route.isFirst);
   } catch (error) {
     debugPrint("e2e: this device's data wasn't deleted: ${error.runtimeType}");
-    if (context.mounted) _toast(context, "Couldn't delete this device's data. Try again.");
+    if (context.mounted) _toast(context, context.l10n.e2eDeleteDataFailed);
   }
 }
 
@@ -163,15 +150,13 @@ Future<({String text, List<String> named})> devicesAlongWith(
       devices?.where((d) => d.id == id).firstOrNull?.name ?? knownName(id, repository.knownDevice(id));
   String listed(List<String> ids) => switch ([for (final id in ids) nameOf(id)]) {
     [final one] => one,
-    final names => '${names.take(names.length - 1).join(', ')} and ${names.last}',
+    final names => deviceL10n.commonListAnd(names.take(names.length - 1).join(', '), names.last),
   };
   final (:unsent, :unregistered) = along;
   return (
     text: [
-      if (unsent.isNotEmpty) " This also removes ${listed(unsent)}, whose earlier removal didn't finish.",
-      if (unregistered.isNotEmpty)
-        " Duvet no longer lists ${listed(unregistered)}. If you didn't remove "
-            "${unregistered.length == 1 ? 'it' : 'them'} or change your password, cancel.",
+      if (unsent.isNotEmpty) ' ${deviceL10n.e2eDeviceRemoveAlong(listed(unsent))}',
+      if (unregistered.isNotEmpty) ' ${deviceL10n.e2eDeviceRemoveAway(unregistered.length, listed(unregistered))}',
     ].join(),
     named: [...unsent, ...unregistered],
   );
@@ -187,11 +172,9 @@ Future<List<String>?> confirmChangeKeys(BuildContext context, [List<duvet.Device
   if (!context.mounted) return null;
   final sure = await confirmDestructive(
     context,
-    title: 'Change security keys?',
-    body:
-        'Make new security keys and a new recovery key for your account? Your contacts will see that your keys '
-        'changed.${along.text}',
-    action: 'Change keys',
+    title: context.l10n.e2eChangeKeysTitle,
+    body: '${context.l10n.e2eChangeKeysConfirm}${along.text}',
+    action: context.l10n.e2eChangeKeysAction,
     destructive: false,
   );
   return sure ? along.named : null;
@@ -204,11 +187,11 @@ Future<void> signOut(BuildContext context) async {
   final data = hasDeviceData(repository.encryption.value);
   final choice = await _choose(
     context,
-    title: 'Sign out?',
-    body: data ? 'Your encrypted conversations stay on this device for when you sign in again.' : null,
+    title: context.l10n.settingsSignOutTitle,
+    body: data ? context.l10n.settingsSignOutText : null,
     choices: [
-      ('Sign out', _SignOut.only, ButtonVariant.primary),
-      if (data) (Notice.deleteDevice.text, _SignOut.deleteData, ButtonVariant.destructive),
+      (context.l10n.settingsSignOut, _SignOut.only, ButtonVariant.primary),
+      if (data) (Notice.deleteDevice.said, _SignOut.deleteData, ButtonVariant.destructive),
     ],
   );
   if (!context.mounted) return;
@@ -250,7 +233,7 @@ Future<T?> _choose<T>(
           DuvetButton(label: label, variant: variant, expand: true, onPressed: () => Navigator.of(context).pop(value)),
           const SizedBox(height: 12),
         ],
-        DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop()),
+        DuvetButton(label: context.l10n.commonCancel, expand: true, onPressed: () => Navigator.of(context).pop()),
       ],
     ),
   ),
@@ -262,7 +245,12 @@ void _toast(BuildContext context, String text) =>
 /// When a device was last seen, by day: «Last seen today», «Last seen Monday, 20 October».
 String lastSeen(DateTime at, [DateTime? now]) {
   final day = dayLabel(at.toLocal(), now ?? clock.now());
-  return 'Last seen ${day == 'Today' || day == 'Yesterday' ? day.toLowerCase() : day}';
+  final l10n = deviceL10n;
+  return switch (day) {
+    _ when day == l10n.dateToday => l10n.e2eLastSeenToday,
+    _ when day == l10n.dateYesterday => l10n.e2eLastSeenYesterday,
+    _ => l10n.e2eLastSeenOn(day),
+  };
 }
 
 /// Settings → Devices (PLAN-E2E-CLIENTES.md, Task 25; decisions 13 and 52), the desktop's DevicesSettings: the user's
@@ -339,18 +327,11 @@ class _DevicesPageState extends State<DevicesPage> {
     if (!mounted) return;
     final choice = await _choose(
       context,
-      title: 'Remove ${device.name}?',
-      body:
-          (device.listed
-              ? "It's signed out, and reads none of your encrypted conversations from now on. If it was lost or "
-                    "stolen, change your security keys too: with new keys, whoever has it can't add devices to your "
-                    "account or read what's sent from now on. You'll save a new recovery key, and your contacts see "
-                    'that your keys changed.'
-              : "It's signed out, and reads none of your encrypted conversations from now on.") +
-          along.text,
+      title: context.l10n.e2eDeviceRemoveTitle(device.name),
+      body: (device.listed ? context.l10n.e2eDeviceRemoveListedText : context.l10n.e2eDeviceRemoveText) + along.text,
       choices: [
-        ('Remove', _Removal.remove, ButtonVariant.destructive),
-        if (device.listed) ('Remove and change keys', _Removal.changeKeys, ButtonVariant.destructive),
+        (context.l10n.e2eRemove, _Removal.remove, ButtonVariant.destructive),
+        if (device.listed) (context.l10n.e2eRemoveAndChangeKeys, _Removal.changeKeys, ButtonVariant.destructive),
       ],
     );
     if (choice == null || !mounted) return;
@@ -381,12 +362,12 @@ class _DevicesPageState extends State<DevicesPage> {
       final data = hasDeviceData(state);
       final without = state.stuck && state.gone.isNotEmpty && !_busy;
       return AdminPage(
-        title: 'Devices',
+        title: context.l10n.e2eDevices,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
             child: Text(
-              "Each place you're signed in to Duvet. Those on your device list read your encrypted conversations.",
+              context.l10n.e2eDevicesLead,
               style: DuvetType.caption.copyWith(color: context.theme.colors.mutedForeground),
             ),
           ),
@@ -394,11 +375,11 @@ class _DevicesPageState extends State<DevicesPage> {
             _failed
                 ? Column(
                     children: [
-                      const ListNote("Couldn't load your devices."),
-                      TextAction(label: 'Try again', onPressed: _load),
+                      ListNote(context.l10n.e2eDevicesFailed),
+                      TextAction(label: context.l10n.commonTryAgain, onPressed: _load),
                     ],
                   )
-                : const ListNote('Loading your devices…')
+                : ListNote(context.l10n.e2eDevicesLoading)
           else
             AdminPanel(
               children: [
@@ -451,11 +432,12 @@ class _DevicesPageState extends State<DevicesPage> {
                       ).push(MaterialPageRoute<void>(builder: (_) => ScanDevicePage(context.repository))),
                     ),
                   ),
-                if (ready) GlassRow(icon: FLucideIcons.keyRound, label: 'Change security keys', onPressed: _changeKeys),
+                if (ready)
+                  GlassRow(icon: FLucideIcons.keyRound, label: context.l10n.e2eChangeKeys, onPressed: _changeKeys),
                 if (finish)
                   GlassRow(
                     icon: FLucideIcons.keyRound,
-                    label: 'Finish changing your security keys',
+                    label: context.l10n.e2eFinishKeys,
                     onPressed: () => _act(context.repository.changeKeys),
                   ),
                 if (state.stuck && state.gone.isNotEmpty && !_busy)
@@ -466,7 +448,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   ),
                 if (data)
                   GlassRow(
-                    label: Notice.deleteDevice.text,
+                    label: Notice.deleteDevice.said,
                     destructive: true,
                     onPressed: () {
                       if (!_busy) unawaited(deleteThisDevice(context, devices));
@@ -494,9 +476,9 @@ class _DeviceRow extends StatelessWidget {
     final colors = context.theme.colors;
     final phone = device.client.startsWith('android/') || device.client.startsWith('ios/');
     final marks = [
-      if (device.current) (text: 'This device', color: context.duvet.accentText),
-      if (inactiveDevice(device)) (text: Notice.inactiveDevice.text, color: colors.error),
-      if (!device.listed) (text: 'Not set up', color: colors.mutedForeground),
+      if (device.current) (text: context.l10n.e2eThisDevice, color: context.duvet.accentText),
+      if (inactiveDevice(device)) (text: Notice.inactiveDevice.said, color: colors.error),
+      if (!device.listed) (text: context.l10n.e2eDeviceNotSetUp, color: colors.mutedForeground),
     ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -525,11 +507,11 @@ class _DeviceRow extends StatelessWidget {
           ),
           if (onRemove case final remove?)
             Semantics(
-              label: 'Remove ${device.name}',
+              label: context.l10n.e2eDeviceRemoveNamed(device.name),
               button: true,
               excludeSemantics: true,
               onTap: remove,
-              child: TextAction(label: 'Remove', onPressed: remove, color: colors.error),
+              child: TextAction(label: context.l10n.e2eRemove, onPressed: remove, color: colors.error),
             ),
         ],
       ),
@@ -562,7 +544,7 @@ class _BackupRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(Notice.backup.text, style: DuvetType.rowTitle.copyWith(fontSize: 15, color: colors.foreground)),
+                  Text(Notice.backup.said, style: DuvetType.rowTitle.copyWith(fontSize: 15, color: colors.foreground)),
                   Text(
                     backupLine(backup),
                     style: DuvetType.caption.copyWith(

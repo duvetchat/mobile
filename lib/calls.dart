@@ -18,6 +18,7 @@ import 'widgets/duvet_mascot.dart';
 import 'widgets/depth.dart';
 import 'widgets/rows.dart';
 import 'widgets/voice_video.dart';
+import 'l10n/l10n.dart';
 
 /// Opens the call screen of [conversationId]'s call.
 Future<void> openCall(BuildContext context, String conversationId) => Navigator.of(
@@ -66,14 +67,14 @@ String callClock(Duration d) {
 
 /// A call's state in words: calling, connecting, or how long it's been.
 String callStatus(VoiceController voice, ActiveCall call, DateTime now) {
-  if (call.phase == CallPhase.ringing) return 'Incoming call';
-  if (call.phase == CallPhase.calling) return 'Calling…';
+  if (call.phase == CallPhase.ringing) return deviceL10n.callIncoming;
+  if (call.phase == CallPhase.calling) return deviceL10n.callCalling;
   return switch (voice.target == CallVoice(call.conversationId) ? voice.link : null) {
     VoiceLink.connected => callClock(now.difference(call.connectedAt ?? now)),
-    VoiceLink.waiting => 'Waiting for Duvet…',
-    VoiceLink.reconnecting => 'Reconnecting…',
-    null => 'Not connected',
-    _ => 'Connecting…',
+    VoiceLink.waiting => deviceL10n.callWaitingForDuvet,
+    VoiceLink.reconnecting => deviceL10n.callStatusReconnecting,
+    null => deviceL10n.callNotConnected,
+    _ => deviceL10n.callStatusConnecting,
   };
 }
 
@@ -199,7 +200,7 @@ class _CallScreenState extends State<CallScreen> {
                     builder: (_) {
                       final now = status();
                       return Semantics(
-                        label: 'Call with $title, $now',
+                        label: context.l10n.callWithLabel(title, now),
                         excludeSemantics: true,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -221,8 +222,8 @@ class _CallScreenState extends State<CallScreen> {
                     ? VoiceControls(
                         voice: voice,
                         onLeave: voice.hangUp,
-                        leaveLabel: 'Hang up',
-                        leaveSemanticLabel: 'Hang up the call',
+                        leaveLabel: context.l10n.callHangUp,
+                        leaveSemanticLabel: context.l10n.callHangUpLabel,
                       )
                     : GlassChrome(
                         top: false,
@@ -231,8 +232,12 @@ class _CallScreenState extends State<CallScreen> {
                           child: Center(
                             child: VoiceButton(
                               icon: FLucideIcons.phoneOff,
-                              label: call.phase == CallPhase.calling ? 'Cancel' : 'Hang up',
-                              semanticLabel: call.phase == CallPhase.calling ? 'Cancel the call' : 'Hang up the call',
+                              label: call.phase == CallPhase.calling
+                                  ? context.l10n.commonCancel
+                                  : context.l10n.callHangUp,
+                              semanticLabel: call.phase == CallPhase.calling
+                                  ? context.l10n.callCancelLabel
+                                  : context.l10n.callHangUpLabel,
                               destructive: true,
                               onPressed: voice.hangUp,
                             ),
@@ -347,8 +352,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                     header: true,
                     liveRegion: true,
                     label: group
-                        ? '${call.initiatorName} is calling ${summary!.title}'
-                        : 'Incoming call from ${call.initiatorName}',
+                        ? context.l10n.callIsCallingGroup(call.initiatorName, summary!.title)
+                        : context.l10n.callIncomingFrom(call.initiatorName),
                     excludeSemantics: true,
                     child: Column(
                       children: [
@@ -362,7 +367,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          group ? 'Calling ${summary!.title}' : 'Incoming call',
+                          group ? context.l10n.callCallingGroup(summary!.title) : context.l10n.callIncoming,
                           style: DuvetType.body.copyWith(color: colors.mutedForeground),
                         ),
                       ],
@@ -374,16 +379,16 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                     children: [
                       _AnswerButton(
                         icon: FLucideIcons.phoneOff,
-                        label: 'Decline',
-                        semanticLabel: 'Decline the call',
+                        label: context.l10n.callDecline,
+                        semanticLabel: context.l10n.callDeclineLabel,
                         color: colors.destructive,
                         ink: colors.destructiveForeground,
                         onPressed: voice.declineCall,
                       ),
                       _AnswerButton(
                         icon: FLucideIcons.phone,
-                        label: 'Accept',
-                        semanticLabel: 'Accept the call',
+                        label: context.l10n.callAccept,
+                        semanticLabel: context.l10n.callAcceptLabel,
                         color: Duvet.accent,
                         ink: colors.primaryForeground,
                         onPressed: voice.acceptCall,
@@ -487,12 +492,12 @@ class _VoiceBarState extends State<VoiceBar> with _Ticking {
       case RoomVoice(:final spaceId, :final roomId):
         final space = repository.spaces.value.where((s) => s.id == spaceId).firstOrNull;
         final room = space?.rooms.where((r) => r.id == roomId).firstOrNull;
-        title = '${room?.name ?? 'Voice'}${space == null ? '' : ' · ${space.name}'}';
+        title = '${room?.name ?? context.l10n.callVoiceFallback}${space == null ? '' : ' · ${space.name}'}';
         status = switch (voice.link) {
-          VoiceLink.connected => voice.muted ? 'In voice · muted' : 'In voice',
-          VoiceLink.waiting => 'Waiting for Duvet…',
-          VoiceLink.reconnecting => 'Reconnecting…',
-          _ => 'Connecting…',
+          VoiceLink.connected => voice.muted ? context.l10n.callInVoiceMuted : context.l10n.callInVoice,
+          VoiceLink.waiting => context.l10n.callWaitingForDuvet,
+          VoiceLink.reconnecting => context.l10n.callStatusReconnecting,
+          _ => context.l10n.callStatusConnecting,
         };
         open = () {
           if (room != null) openVoiceRoom(context, room);
@@ -520,7 +525,9 @@ class _VoiceBarState extends State<VoiceBar> with _Ticking {
               child: Semantics(
                 container: true,
                 button: true,
-                label: '${isCall ? 'Call with' : 'Voice in'} $title, $caption. Open',
+                label: (isCall
+                    ? context.l10n.callBarCallLabel(title, caption)
+                    : context.l10n.callBarVoiceLabel(title, caption)),
                 excludeSemantics: true,
                 onTap: open,
                 child: Pressable(
@@ -569,12 +576,12 @@ class _VoiceBarState extends State<VoiceBar> with _Ticking {
             if (target != null)
               IconAction(
                 icon: voice.muted ? FLucideIcons.micOff : FLucideIcons.mic,
-                label: voice.muted ? 'Unmute' : 'Mute',
+                label: voice.muted ? context.l10n.callUnmute : context.l10n.callMute,
                 onPressed: voice.toggleMute,
               ),
             IconAction(
               icon: FLucideIcons.phoneOff,
-              label: isCall ? 'Hang up' : 'Leave voice',
+              label: isCall ? context.l10n.callHangUp : context.l10n.settingsSoundLeaveVoice,
               color: colors.destructive,
               onPressed: voice.leave,
             ),
@@ -670,14 +677,14 @@ class CallHistoryList extends StatelessWidget {
 
   static String describe(CallRecord c) => switch (c.outcome) {
     CallOutcome.answered => [
-      c.outgoing ? 'Outgoing' : 'Incoming',
+      c.outgoing ? deviceL10n.callOutgoing : deviceL10n.callIncomingShort,
       if (c.duration case final d?) callClock(d),
     ].join(' · '),
-    CallOutcome.missed => 'Missed call',
-    CallOutcome.declined => 'Declined',
-    CallOutcome.cancelled => 'Cancelled',
-    CallOutcome.unanswered => 'No answer',
-    CallOutcome.failed => 'Couldn’t connect',
+    CallOutcome.missed => deviceL10n.callMissed,
+    CallOutcome.declined => deviceL10n.callDeclined,
+    CallOutcome.cancelled => deviceL10n.callCancelled,
+    CallOutcome.unanswered => deviceL10n.callNoAnswer,
+    CallOutcome.failed => deviceL10n.callStatusFailed,
   };
 
   @override
@@ -690,9 +697,9 @@ class CallHistoryList extends StatelessWidget {
         final calls = voice.history.calls.value;
         final summaries = {for (final c in repository.conversations.value) c.id: c};
         if (calls.isEmpty) {
-          return const SliverFillRemaining(
+          return SliverFillRemaining(
             hasScrollBody: false,
-            child: EmptyState(mascot: MascotState.empty, text: 'No calls yet'),
+            child: EmptyState(mascot: MascotState.empty, text: context.l10n.callHistoryEmpty),
           );
         }
         return SliverPadding(
@@ -761,7 +768,7 @@ class _CallRow extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: IconAction(icon: FLucideIcons.phone, label: 'Call $title', onPressed: onCall),
+          child: IconAction(icon: FLucideIcons.phone, label: context.l10n.callNamed(title), onPressed: onCall),
         ),
       ],
     );
@@ -788,12 +795,12 @@ class CallBanner extends StatelessWidget {
     final mine = voice.call?.conversationId == conversationId && voice.call?.phase != CallPhase.ringing;
     final elsewhere = callingElsewhere(voice, conversationId);
     final text = mine
-        ? 'You’re in this call'
+        ? context.l10n.callYouAreInThisCall
         : elsewhere
-        ? 'Calling from another device'
+        ? context.l10n.peopleConversationCallingElsewhere
         : voice.participants(conversationId).isEmpty
-        ? 'Call in progress'
-        : 'Call in progress · ${voiceSnippet(context.repository, voice, conversationId)}';
+        ? context.l10n.callInProgress
+        : context.l10n.callInProgressWith(voiceSnippet(context.repository, voice, conversationId));
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
     return Container(
       height: 36,
@@ -818,7 +825,7 @@ class CallBanner extends StatelessWidget {
             // it joins at the first answer.
             if (!elsewhere)
               TextAction(
-                label: mine ? 'Open' : 'Join',
+                label: mine ? context.l10n.commonOpen : context.l10n.commonJoin,
                 onPressed: () => mine ? openCall(context, conversationId) : callConversation(context, conversationId),
               ),
           ],

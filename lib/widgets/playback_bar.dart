@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'chrome.dart';
 import 'media.dart';
@@ -74,10 +75,10 @@ class MediaPlaybackBar extends StatelessWidget {
                       ),
                       IconAction(
                         icon: state.playing ? FLucideIcons.pause : FLucideIcons.play,
-                        label: state.playing ? 'Pause' : 'Play',
+                        label: state.playing ? context.l10n.mediaPause : context.l10n.mediaPlay,
                         onPressed: state.playing ? playback.pause : playback.resume,
                       ),
-                      IconAction(icon: FLucideIcons.x, label: 'Stop and close', onPressed: playback.stop),
+                      IconAction(icon: FLucideIcons.x, label: context.l10n.mediaStopAndClose, onPressed: playback.stop),
                       const SizedBox(width: 8),
                     ],
                   ),

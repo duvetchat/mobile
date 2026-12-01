@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'rows.dart' show DuvetTextField;
 
@@ -93,7 +94,7 @@ class _ColorPickState extends State<ColorPick> {
 
   void _typed(String text, {bool done = false}) {
     final rgb = parseHex(text);
-    setState(() => _error = rgb == null && (done || text.length >= 7) ? 'Use #RRGGBB, as #30A46C' : null);
+    setState(() => _error = rgb == null && (done || text.length >= 7) ? context.l10n.settingsColorHexFormat : null);
     if (rgb != null && rgb != widget.value) _pick(rgb);
   }
 
@@ -146,7 +147,7 @@ class _ColorPickState extends State<ColorPick> {
                 rgb == null ? widget.noneIcon : null,
               ),
             _swatch(
-              _custom ? 'Custom color, ${hexOf(value!)}' : 'Custom color',
+              _custom ? context.l10n.settingsCustomColorNamed(hexOf(value!)) : context.l10n.settingsCustomColor,
               _custom,
               () => setState(() => _open = !_open),
               _custom ? widget.fill(value) : colors.secondary,
@@ -173,7 +174,7 @@ class _ColorPickState extends State<ColorPick> {
           ),
           const SizedBox(height: 16),
           DuvetTextField(
-            label: 'Hex code',
+            label: context.l10n.settingsHexCode,
             hint: '#30A46C',
             controller: _hex,
             error: _error,

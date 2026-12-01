@@ -8,6 +8,7 @@ import 'theme.dart';
 import 'widgets/chrome.dart';
 import 'widgets/duvet_mascot.dart';
 import 'widgets/rows.dart';
+import 'l10n/l10n.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -30,10 +31,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    final l10n = context.l10n;
     final email = _email.text.trim();
     final password = _password.text;
     if (email.isEmpty || password.isEmpty) {
-      setState(() => _error = 'Enter your email and password.');
+      setState(() => _error = l10n.authEnterEmailAndPassword);
       return;
     }
     setState(() {
@@ -46,11 +48,11 @@ class _LoginScreenState extends State<LoginScreen> {
       // Signed in: the app replaces Welcome underneath; this form goes too.
       navigator.popUntil((r) => r.isFirst);
     } on DuvetAuthException {
-      _fail('That email and password don’t match.');
+      _fail(l10n.authSignInMismatch);
     } on DuvetApiException catch (e) {
-      _fail(e.statusCode == 429 ? 'Too many tries. Wait a moment.' : 'Couldn’t sign in (${e.statusCode}).');
+      _fail(e.statusCode == 429 ? l10n.authSignInTooManyTries : l10n.authSignInFailedStatus(e.statusCode));
     } on Exception {
-      _fail('Couldn’t reach Duvet. Check your connection.');
+      _fail(l10n.errorCantReachDuvet);
     }
   }
 
@@ -90,14 +92,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         Semantics(
                           header: true,
                           child: Text(
-                            'Sign in to Duvet',
+                            context.l10n.authSignInToDuvet,
                             textAlign: TextAlign.center,
                             style: DuvetType.largeTitle.copyWith(color: colors.foreground),
                           ),
                         ),
                         const SizedBox(height: 32),
                         DuvetTextField(
-                          label: 'Email',
+                          label: context.l10n.authEmailLabel,
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
@@ -105,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 16),
                         DuvetTextField(
-                          label: 'Password',
+                          label: context.l10n.authPasswordLabel,
                           controller: _password,
                           obscure: true,
                           textInputAction: TextInputAction.done,
@@ -115,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextAction(
-                            label: 'Forgot password?',
+                            label: context.l10n.authForgotLink,
                             onPressed: () => _push(const ForgotPasswordScreen()),
                           ),
                         ),
@@ -128,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                         const SizedBox(height: 16),
                         DuvetButton(
-                          label: 'Sign in',
+                          label: context.l10n.authSignIn,
                           variant: ButtonVariant.primary,
                           expand: true,
                           busy: _busy,
@@ -139,8 +141,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           alignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text('New to Duvet?', style: DuvetType.snippet.copyWith(color: colors.mutedForeground)),
-                            TextAction(label: 'Create an account', onPressed: () => _swap(const SignUpScreen())),
+                            Text(
+                              context.l10n.authSignInNew,
+                              style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
+                            ),
+                            TextAction(
+                              label: context.l10n.authSignInCreateAccount,
+                              onPressed: () => _swap(const SignUpScreen()),
+                            ),
                           ],
                         ),
                       ],
@@ -157,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
               left: 8,
               child: IconAction(
                 icon: FLucideIcons.chevronLeft,
-                label: 'Back',
+                label: context.l10n.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),

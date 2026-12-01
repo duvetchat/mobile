@@ -3,14 +3,15 @@ import 'package:forui/forui.dart';
 
 import '../data/models.dart';
 import '../data/scope.dart';
+import '../l10n/l10n.dart';
 import '../space_admin.dart';
 import 'glass.dart';
 
 /// The levels by name, as the desktop's menus have them.
-const levelNames = {
-  NotificationLevel.all: 'All messages',
-  NotificationLevel.mentions: 'Only mentions',
-  NotificationLevel.nothing: 'Nothing',
+Map<NotificationLevel, String> get levelNames => {
+  NotificationLevel.all: deviceL10n.shellNotifyAll,
+  NotificationLevel.mentions: deviceL10n.shellNotifyMentions,
+  NotificationLevel.nothing: deviceL10n.shellNotifyNothing,
 };
 
 /// A place's Notifications menu, under [anchor]: every message, only mentions or nothing, and for a Space or a room its
@@ -36,13 +37,14 @@ Future<void> showNotificationMenu(
         icon: level == chosen ? FLucideIcons.check : icon,
         label: label,
         value: (level: level),
-        hint: level == chosen ? 'Selected' : null,
+        hint: level == chosen ? anchor.l10n.commonSelected : null,
       );
   final picked = await showGlassMenu(
     anchor,
-    label: 'Notifications',
+    label: anchor.l10n.shellNotificationsMenu,
     items: [
-      if (inherited != null) item(FLucideIcons.rotateCcw, 'Default (${levelNames[inherited]})', null),
+      if (inherited != null)
+        item(FLucideIcons.rotateCcw, anchor.l10n.shellNotifyDefaultLevel(levelNames[inherited]!), null),
       item(FLucideIcons.bell, levelNames[NotificationLevel.all]!, NotificationLevel.all),
       item(FLucideIcons.atSign, levelNames[NotificationLevel.mentions]!, NotificationLevel.mentions),
       item(FLucideIcons.bellOff, levelNames[NotificationLevel.nothing]!, NotificationLevel.nothing),
@@ -55,6 +57,6 @@ Future<void> showNotificationMenu(
     await repository.setNotificationLevel(targetId, target, picked.level);
   } catch (e) {
     debugPrint('notification level: $e');
-    if (anchor.mounted) adminToast(anchor, e is ActionFailed ? e.message : 'Couldn’t change the notifications');
+    if (anchor.mounted) adminToast(anchor, e is ActionFailed ? e.message : anchor.l10n.shellNotifyChangeFailed);
   }
 }

@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../e2e/engine.dart' show HistoryOffer, SharedHistory, shareRanges;
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/depth.dart';
@@ -24,7 +25,7 @@ Future<String?> showShareHistorySheet(
   required Member member,
 }) => showGlassDialogSheet<String>(
   context,
-  label: Notice.shareHistory.text,
+  label: Notice.shareHistory.said,
   builder: (context) => _ShareHistorySheet(repository: repository, conversationId: conversationId, member: member),
 );
 
@@ -59,7 +60,7 @@ class _ShareHistorySheetState extends State<_ShareHistorySheet> {
       final shared = await widget.repository.shareHistory(widget.conversationId, widget.member.userId, _range);
       if (mounted) Navigator.of(context).pop(sharedSaid(shared, widget.member.displayName, _range));
     } catch (e) {
-      if (mounted) setState(() => _refused = e is ActionFailed ? e.message : Notice.shareHistoryFailed.text);
+      if (mounted) setState(() => _refused = e is ActionFailed ? e.message : Notice.shareHistoryFailed.said);
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -113,14 +114,18 @@ class _ShareHistorySheetState extends State<_ShareHistorySheet> {
             ],
             const SizedBox(height: 24),
             DuvetButton(
-              label: _sharing ? Notice.shareHistorySharing.text : Notice.shareHistorySend.text,
+              label: _sharing ? Notice.shareHistorySharing.said : Notice.shareHistorySend.said,
               icon: FLucideIcons.history,
               variant: ButtonVariant.primary,
               expand: true,
               onPressed: _sharing ? null : _share,
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: _sharing ? null : () => Navigator.of(context).pop()),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: _sharing ? null : () => Navigator.of(context).pop(),
+            ),
           ],
         ),
       ),
@@ -132,7 +137,7 @@ class _ShareHistorySheetState extends State<_ShareHistorySheet> {
 /// says it in the chat once its keys went; or that it was cut to its newest messages, from when they get every one.
 String sharedSaid(SharedHistory shared, String name, String range) => shared.truncated
     ? Notice.shareHistoryTruncated.fill({'name': name, 'date': fullDate(shared.start.toLocal())})
-    : Notice.shared.fill({'a': 'You', 'range': rangeText(range), 'b': name});
+    : deviceL10n.e2eYouShared(rangeText(range), name);
 
 /// A share of the conversation's history that another member made for this device, over its message box until the
 /// person adds it or dismisses it (PLAN-E2E-CLIENTES.md, Task 31; R2 of the core's review): who shared how far back,
@@ -179,7 +184,7 @@ class _SharedHistoryOfferBarState extends State<SharedHistoryOfferBar> {
     try {
       await widget.onAdd(offer);
     } catch (e) {
-      if (mounted) setState(() => _failed = e is ActionFailed ? e.message : Notice.sharedAddFailed.text);
+      if (mounted) setState(() => _failed = e is ActionFailed ? e.message : Notice.sharedAddFailed.said);
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -216,10 +221,10 @@ class _SharedHistoryOfferBarState extends State<SharedHistoryOfferBar> {
                     ),
                   ),
                 ),
-                TextAction(label: Notice.sharedAdd.text, onPressed: _adding ? null : () => _add(offer)),
+                TextAction(label: Notice.sharedAdd.said, onPressed: _adding ? null : () => _add(offer)),
                 IconAction(
                   icon: FLucideIcons.x,
-                  label: 'Dismiss',
+                  label: context.l10n.commonDismiss,
                   onPressed: _adding ? null : () => unawaited(widget.onDismiss(offer)),
                 ),
               ],

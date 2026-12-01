@@ -3,9 +3,11 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../data/images.dart';
 import '../data/models.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'avatar.dart';
 import 'custom_status.dart';
@@ -85,7 +87,7 @@ class ListRow extends StatelessWidget {
     final colors = context.theme.colors;
     final tokens = context.duvet;
     final secondary = colors.mutedForeground;
-    final detail = [if (mentions > 0) mentions == 1 ? '1 mention' : '$mentions mentions', ?this.detail].join(', ');
+    final detail = [if (mentions > 0) context.l10n.chatMentionCount(mentions), ?this.detail].join(', ');
     final name = selected ? tokens.accentText : colors.foreground;
     final compact = leading == null && snippet == null && mentions == 0;
     final label = [
@@ -286,8 +288,8 @@ class CategoryHeader extends StatelessWidget {
       header: true,
       button: true,
       expanded: !collapsed,
-      label: news ? '$name, unread rooms' : name,
-      onTapHint: collapsed ? 'Expand' : 'Collapse',
+      label: news ? context.l10n.shellSpaceUnreadRooms(name) : name,
+      onTapHint: collapsed ? context.l10n.commonExpand : context.l10n.commonCollapse,
       onTap: onToggle,
       excludeSemantics: true,
       child: GestureDetector(
@@ -346,7 +348,7 @@ class UploadNote extends StatelessWidget {
             child: Semantics(
               liveRegion: true,
               child: Text(
-                'Uploading · ${(p * 100).round()}%',
+                context.l10n.chatUploading((p * 100).round()),
                 style: DuvetType.caption.copyWith(color: context.theme.colors.mutedForeground),
               ),
             ),
@@ -503,10 +505,10 @@ class SpaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
-    final online = space.onlineCount == null ? null : '${space.onlineCount} online';
+    final online = space.onlineCount == null ? null : context.l10n.shellOnlineCount(space.onlineCount!);
     return Semantics(
       button: true,
-      label: [space.name, if (unread) 'unread', ?online].join(', '),
+      label: [space.name, if (unread) context.l10n.shellUnreadWord, ?online].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -561,10 +563,10 @@ class SpaceWideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
-    final online = space.onlineCount == null ? null : '${space.onlineCount} online';
+    final online = space.onlineCount == null ? null : context.l10n.shellOnlineCount(space.onlineCount!);
     return Semantics(
       button: true,
-      label: [space.name, if (unread) 'unread', ?online].join(', '),
+      label: [space.name, if (unread) context.l10n.shellUnreadWord, ?online].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -732,8 +734,10 @@ String shortTime(DateTime t, {DateTime? now}) {
   final day = DateTime(t.year, t.month, t.day);
   final days = today.difference(day).inDays;
   if (days == 0) return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1];
+  if (days == 1) return deviceL10n.dateYesterday;
+  if (days < 7) {
+    return _english ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1] : _named('E', t);
+  }
   return '${t.day}/${t.month}${t.year == now.year ? '' : '/${t.year % 100}'}';
 }
 
@@ -743,6 +747,14 @@ const _months = [
 ];
 const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+/// Whether the app speaks English, whose names of days and months are its own: every other language's come from intl.
+bool get _english => deviceLocale.languageCode == 'en';
+
+/// [day]'s name in [pattern] (a day's or a month's, intl's), in the app's language.
+String _named(String pattern, DateTime day) => DateFormat(pattern, deviceLocale.toLanguageTag()).format(day);
+
+String _month(DateTime day) => _english ? _months[day.month - 1] : _named('MMMM', day);
+
 /// A day separator's text: "Today", "Yesterday", "Monday, 20 October", or
 /// with the year when it isn't this one. [now] defaults to [clock]'s, which
 /// tests can pin with `withClock`.
@@ -750,15 +762,15 @@ String dayLabel(DateTime day, [DateTime? now]) {
   now ??= clock.now();
   final today = DateTime(now.year, now.month, now.day);
   final days = today.difference(DateTime(day.year, day.month, day.day)).inDays;
-  if (days == 0) return 'Today';
-  if (days == 1) return 'Yesterday';
-  final date = '${day.day} ${_months[day.month - 1]}';
-  if (day.year != now.year) return '$date ${day.year}';
-  return '${_weekdays[day.weekday - 1]}, $date';
+  final l10n = deviceL10n;
+  if (days == 0) return l10n.dateToday;
+  if (days == 1) return l10n.dateYesterday;
+  if (day.year != now.year) return fullDate(day);
+  return l10n.dateWeekdayDayMonth(_english ? _weekdays[day.weekday - 1] : _named('EEEE', day), day.day, _month(day));
 }
 
 /// A day in full, with its year: "1 December 2026".
-String fullDate(DateTime day) => '${day.day} ${_months[day.month - 1]} ${day.year}';
+String fullDate(DateTime day) => deviceL10n.dateFull(day.day, _month(day), day.year);
 
 /// A quiet line for a list's state: loading, empty.
 class ListNote extends StatelessWidget {
@@ -779,13 +791,13 @@ class ListNote extends StatelessWidget {
 class SearchField extends StatelessWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
-  final String hint;
+  final String? hint;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onTap;
   final bool autofocus;
 
   const SearchField({
-    this.hint = 'Search',
+    this.hint,
     this.controller,
     this.focusNode,
     this.onChanged,
@@ -821,7 +833,7 @@ class SearchField extends StatelessWidget {
                 cursorColor: tokens.accentText,
                 style: DuvetType.body.copyWith(color: colors.foreground),
                 decoration: InputDecoration.collapsed(
-                  hintText: hint,
+                  hintText: hint ?? context.l10n.commonSearch,
                   hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
                 ).copyWith(semanticCounterText: ''),
               ),
@@ -1272,6 +1284,6 @@ class OwnerCrown extends StatelessWidget {
     FLucideIcons.crown,
     size: 14,
     color: context.duvet.crown.withValues(alpha: offline ? 0.6 : 1),
-    semanticLabel: 'Owner',
+    semanticLabel: context.l10n.commonOwner,
   );
 }

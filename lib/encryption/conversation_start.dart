@@ -23,7 +23,7 @@ class ConversationStart extends StatelessWidget {
     final at = cutoverAt;
     final lines = [
       if (legacy && at != null) Notice.cutover.fill({'date': fullDate(at.toLocal())}),
-      if (beforeJoining) Notice.beforeJoining.text,
+      if (beforeJoining) Notice.beforeJoining.said,
     ];
     if (lines.isEmpty) return const SizedBox.shrink();
     final style = DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground);

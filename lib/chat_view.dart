@@ -67,6 +67,7 @@ import 'shell.dart';
 import 'widgets/rows.dart';
 import 'widgets/sheets.dart';
 import 'widgets/skeleton.dart';
+import 'l10n/l10n.dart';
 
 part 'chat/actions.dart';
 part 'chat/bubble.dart';
@@ -705,12 +706,14 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
 
   /// A member of the chat, by the name the app shows them.
   String _memberName(String userId) =>
-      _members.where((m) => m.userId == userId).firstOrNull?.displayName ?? _repository.nameOf(userId) ?? 'Someone';
+      _members.where((m) => m.userId == userId).firstOrNull?.displayName ??
+      _repository.nameOf(userId) ??
+      deviceL10n.commonSomeone;
 
   /// A history share's notice in parts, its names apart: who shared how far back with whom, «You» and «you» for the
   /// reader.
   List<({String text, String? name})> _sharedParts(ChatMessage m, SharedHistoryNotice shared) {
-    final a = m.authorId != null && m.authorId == _me ? 'You' : m.authorName;
+    final a = m.authorId != null && m.authorId == _me ? deviceL10n.commonYou : m.authorName;
     final range = rangeText(shared.range);
     if (shared.toUserId == _me) return Notice.sharedWithYou.parts({'a': a, 'range': range});
     return Notice.shared.parts({'a': a, 'range': range, 'b': _memberName(shared.toUserId)});
@@ -740,7 +743,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         out = await _repository.restartGroup(conversationId, leaving: leaving);
       } on CoreError catch (error) {
         if (error.code != 'rule_violation') rethrow;
-        if (mounted) _toast(Notice.restartRefused.text);
+        if (mounted) _toast(Notice.restartRefused.said);
         return;
       }
       if (out.isEmpty || !mounted) return;
@@ -1081,7 +1084,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       final sealed = widget.target is ConversationTarget;
       // The request's 32 MiB, which no room's words name: a message too large to send, as the rooms' failure says.
       if (sealed && tooLargeToSend([for (final f in _files) f.sizeBytes ?? 0])) {
-        _toast('Too large to send');
+        _toast(deviceL10n.chatTooLargeToSend);
         return;
       }
       final over = [
@@ -1091,8 +1094,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       if (over.isNotEmpty) {
         _toast(
           over.length == 1
-              ? '${over.single.displayName} is over your ${_megabytes(limit!)} upload limit'
-              : '${over.length} files are over your ${_megabytes(limit!)} upload limit',
+              ? deviceL10n.chatFileOverLimit(over.single.displayName, _megabytes(limit!))
+              : deviceL10n.chatFilesOverLimit(over.length, _megabytes(limit!)),
         );
         return;
       }
@@ -1157,7 +1160,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     if (!await _mayGo() || !mounted) return;
     final picked = await gifFile(url, GifSource.instance.bytes);
     if (!mounted) return;
-    if (picked == null) return _toast(Notice.gifFailed.text);
+    if (picked == null) return _toast(Notice.gifFailed.said);
     // Beside the decrypted files, which the engine's start empties: the engine keeps its sealed bytes for a Retry
     // (task 19's review, M5).
     final copy = await DecryptedFiles.instance.aside('gif', picked.name, bytes: picked.bytes);
@@ -1317,7 +1320,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         final i = _entries.indexWhere((e) => e.message.nonce == nonce);
         if (i >= 0) _entries[i] = (message: _entries[i].message, delivery: _Delivery.failed);
       });
-      _announce(e is UploadTooLarge ? 'Too large to send' : 'Message not sent');
+      _announce(e is UploadTooLarge ? deviceL10n.chatTooLargeToSend : deviceL10n.chatNotSent);
       // Why the API refused it, as the desktop shows it.
       _toastWhy(e);
     } finally {
@@ -1356,7 +1359,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         roomNameOf: (id) => directory.roomOf(id)?.name,
       );
     }
-    _announce('Upload cancelled');
+    _announce(deviceL10n.chatUploadCancelled);
   }
 
   Future<void> _retry(_Entry entry) async {
@@ -1400,7 +1403,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         final i = _entries.indexWhere((e) => e.message.id == retried);
         if (i >= 0) _entries[i] = (message: _entries[i].message, delivery: _Delivery.failed);
       });
-      _announce('Message not sent');
+      _announce(deviceL10n.chatNotSent);
       _toastWhy(e);
     }
   }
@@ -1421,7 +1424,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     if (entry.message.nonce case final nonce? when widget.target is ConversationTarget) {
       unawaited(_repository.discard(widget.target, nonce).catchError((Object e) => debugPrint('discard: $e')));
     }
-    _announce('Message deleted');
+    _announce(deviceL10n.chatPreviewDeleted);
   }
 
   // ---------------------------------------------------------------------------
@@ -1456,7 +1459,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     // The recorder would take the microphone and the audio routing (a
     // Bluetooth headset's included) from under the call.
     if (context.voice.inVoice) {
-      _toast('You can’t record while in a call or a voice room');
+      _toast(deviceL10n.chatCantRecordInVoice);
       return;
     }
     final recorder = VoiceRecorder.create();
@@ -1470,7 +1473,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     if (!mounted) return;
     if (!allowed) {
       setState(() => _recorder = null);
-      _toast('Duvet can’t use the microphone');
+      _toast(deviceL10n.chatNoMicrophone);
       return;
     }
     HapticFeedback.mediumImpact();
@@ -1492,7 +1495,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       // The others see "recording…" while it lasts.
       if (++sinceIndicator % 50 == 0) _repository.sendRecording(widget.target);
     });
-    _announce('Recording');
+    _announce(deviceL10n.chatRecording);
   }
 
   Future<void> _stopRecording({required bool send}) async {
@@ -1510,7 +1513,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     unawaited(levels?.cancel());
     if (!send || !long) {
       await recorder.cancel();
-      _announce(send ? 'Too short to send' : 'Recording cancelled');
+      _announce(send ? deviceL10n.chatTooShort : deviceL10n.chatRecordingCancelled);
       return;
     }
     final recording = await recorder.stop();
@@ -1553,7 +1556,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       );
     });
     _focus.requestFocus();
-    _announce('Replying to ${m.authorName}');
+    _announce(deviceL10n.chatReplyingTo(m.authorName));
   }
 
   void _cancelReply() => setState(() => _replyTo = null);
@@ -1618,7 +1621,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       if (mounted && _editing == null && _replyTo == null && _composer.encoded.trim().isEmpty) {
         _startEditing(editing, typed: content);
       }
-      _toast(error is ActionFailed ? 'Couldn’t save your edit. ${error.message}' : 'Couldn’t save your edit');
+      _toast(error is ActionFailed ? deviceL10n.chatEditFailedReason(error.message) : deviceL10n.chatEditFailed);
     }
   }
 
@@ -1689,17 +1692,18 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       }
       setState(() => _entries.removeWhere((e) => e.message.id == m.id));
       if (await deleted) {
-        _announce('Message deleted');
+        _announce(deviceL10n.chatPreviewDeleted);
       } else if (mounted) {
         setState(() => _entries.insert(min(i, _entries.length), removed));
-        _toast('Couldn’t delete the message');
+        _toast(deviceL10n.chatDeleteFailed);
       }
     } finally {
       _deleting.remove(m.id);
     }
   }
 
-  String get _where => widget.target is RoomTarget ? widget.title.replaceFirst('# ', '#') : 'this conversation';
+  String get _where =>
+      widget.target is RoomTarget ? widget.title.replaceFirst('# ', '#') : deviceL10n.chatThisConversation;
 
   Future<void> _toggleReaction(ChatMessage m, String emoji, {String? emojiId}) async {
     final me = _me;
@@ -1714,7 +1718,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     } catch (_) {
       final now = _entries.where((e) => e.message.id == m.id).firstOrNull?.message;
       if (now != null) _replace(now.reacted(emoji, me, add: !add, emojiId: emojiId));
-      _toast('Couldn’t react');
+      _toast(deviceL10n.chatReactFailed);
     }
   }
 
@@ -1753,7 +1757,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final String title;
     if (target case ConversationTarget(:final conversationId)) {
       title =
-          _repository.conversations.value.where((c) => c.id == conversationId).firstOrNull?.title ?? 'Direct message';
+          _repository.conversations.value.where((c) => c.id == conversationId).firstOrNull?.title ??
+          deviceL10n.chatLinkDirectMessage;
     } else {
       final room = _repository.spaces.value.expand((s) => s.rooms).where((r) => r.id == link.roomId).firstOrNull;
       title = '# ${room?.name ?? 'room'}';
@@ -1775,7 +1780,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final space = _repository.spaces.value.where((s) => s.id == spaceId).firstOrNull;
     Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
-        builder: (_) => SpaceDirectory(spaceId: spaceId, name: space?.name ?? 'Space').readable,
+        builder: (_) => SpaceDirectory(spaceId: spaceId, name: space?.name ?? context.l10n.shellSpaceFallback).readable,
       ),
     );
   }
@@ -1832,7 +1837,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       final original = await _repository.fetchMessage(widget.target, messageId);
       if (mounted) await _showOriginalSheet(context, message: original, directory: _directory);
     } catch (_) {
-      _toast('That message is gone');
+      _toast(deviceL10n.chatMessageGone);
     }
   }
 
@@ -1843,15 +1848,15 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   Future<void> _openAttachMenu(BuildContext anchor) async {
     final picked = await showGlassMenu(
       anchor,
-      label: 'Add to message',
+      label: context.l10n.chatAddToMessage,
       items: [
-        const GlassMenuItem(icon: FLucideIcons.images, label: 'Photos & GIFs', value: 'gallery'),
-        const GlassMenuItem(icon: FLucideIcons.camera, label: 'Camera', value: 'camera'),
+        GlassMenuItem(icon: FLucideIcons.images, label: context.l10n.chatAddPhotosGifs, value: 'gallery'),
+        GlassMenuItem(icon: FLucideIcons.camera, label: context.l10n.callCamera, value: 'camera'),
         if (_stickerList.isNotEmpty)
-          const GlassMenuItem(icon: FLucideIcons.sticker, label: 'Sticker', value: 'sticker'),
-        const GlassMenuItem(icon: FLucideIcons.paperclip, label: 'File', value: 'file'),
-        const GlassMenuItem(icon: FLucideIcons.mic, label: 'Voice note', value: 'voice'),
-        const GlassMenuItem(icon: FLucideIcons.atSign, label: 'Mention someone', value: 'mention'),
+          GlassMenuItem(icon: FLucideIcons.sticker, label: context.l10n.chatPreviewSticker, value: 'sticker'),
+        GlassMenuItem(icon: FLucideIcons.paperclip, label: context.l10n.mediaKindFile, value: 'file'),
+        GlassMenuItem(icon: FLucideIcons.mic, label: context.l10n.chatAddVoiceNote, value: 'voice'),
+        GlassMenuItem(icon: FLucideIcons.atSign, label: context.l10n.chatAddMention, value: 'mention'),
       ],
     );
     if (!mounted) return;
@@ -1875,7 +1880,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   Future<void> _pickFiles() async {
     final room = maxFiles - _files.length;
     if (room <= 0) {
-      _toast('A message takes up to $maxFiles files');
+      _toast(deviceL10n.chatMaxFiles(maxFiles));
       return;
     }
     try {
@@ -1884,10 +1889,12 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       final added = picked.take(room).toList();
       _letGo(picked.skip(room));
       setState(() => _files.addAll(added));
-      if (picked.length > room) _toast('Added $room: a message takes up to $maxFiles files');
-      _announce(added.length == 1 ? '${added.single.name} attached' : '${added.length} files attached');
+      if (picked.length > room) _toast(deviceL10n.chatAddedMaxFiles(room, maxFiles));
+      _announce(
+        added.length == 1 ? deviceL10n.chatFileAttached(added.single.name) : deviceL10n.chatFilesAttached(added.length),
+      );
     } on PlatformException {
-      _toast('Couldn’t open your files');
+      _toast(deviceL10n.chatFilesOpenFailed);
     }
   }
 
@@ -1932,7 +1939,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   Future<void> _pick(ImageSource source) async {
     final room = maxFiles - _files.length;
     if (room <= 0) {
-      _toast('A message takes up to $maxFiles files');
+      _toast(deviceL10n.chatMaxFiles(maxFiles));
       return;
     }
     try {
@@ -1943,10 +1950,12 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       final added = picked.take(room).toList();
       _letGo(picked.skip(room));
       setState(() => _files.addAll(added));
-      if (picked.length > room) _toast('Added $room: a message takes up to $maxFiles files');
-      _announce(added.length == 1 ? '${added.single.name} attached' : '${added.length} files attached');
+      if (picked.length > room) _toast(deviceL10n.chatAddedMaxFiles(room, maxFiles));
+      _announce(
+        added.length == 1 ? deviceL10n.chatFileAttached(added.single.name) : deviceL10n.chatFilesAttached(added.length),
+      );
     } on PlatformException catch (e) {
-      _toast(e.code == 'camera_access_denied' ? 'Duvet can’t use the camera' : 'Couldn’t open your photos');
+      _toast(e.code == 'camera_access_denied' ? deviceL10n.chatNoCamera : deviceL10n.chatPhotosOpenFailed);
     }
   }
 
@@ -2035,10 +2044,10 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     _focus.unfocus();
     final video = await showGlassMenu<bool>(
       anchor,
-      label: 'Start a call',
-      items: const [
-        GlassMenuItem(icon: FLucideIcons.phone, label: 'Voice call', value: false),
-        GlassMenuItem(icon: FLucideIcons.video, label: 'Video call', value: true),
+      label: context.l10n.peopleConversationCallMenu,
+      items: [
+        GlassMenuItem(icon: FLucideIcons.phone, label: context.l10n.peopleConversationVoiceCall, value: false),
+        GlassMenuItem(icon: FLucideIcons.video, label: context.l10n.peopleConversationVideoCall, value: true),
       ],
     );
     if (video == null || !mounted || !_canCall) return;
@@ -2106,19 +2115,19 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   /// Under the top bar: the connection's state, and the call going on here.
   Widget? _topBanner() {
     final status = switch (_repository.status.value) {
-      LiveStatus.reconnecting => const ConnectionBanner(
-        text: 'Reconnecting…',
-        detail: 'messages will send when you’re back',
+      LiveStatus.reconnecting => ConnectionBanner(
+        text: context.l10n.callStatusReconnecting,
+        detail: context.l10n.chatSendWhenBack,
       ),
-      LiveStatus.offline => const ConnectionBanner(text: 'Offline', detail: '· showing saved messages'),
+      LiveStatus.offline => ConnectionBanner(text: context.l10n.shellOffline, detail: context.l10n.shellShowingSaved),
       // Connected, yet the latest failed to load: what shows is the page kept.
       _ when _error != null && _entries.isNotEmpty => Semantics(
         button: true,
         child: GestureDetector(
           onTap: _load,
-          child: const ConnectionBanner(
-            text: 'Couldn’t load the latest messages',
-            detail: '· tap to try again',
+          child: ConnectionBanner(
+            text: context.l10n.chatLatestLoadFailed,
+            detail: context.l10n.chatTapToRetry,
             icon: FLucideIcons.refreshCw,
           ),
         ),
@@ -2138,33 +2147,38 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     _focus.unfocus();
     final picked = await showGlassMenu(
       anchor,
-      label: 'Chat options',
+      label: context.l10n.chatOptions,
       items: [
-        if (_isGroup) const GlassMenuItem(icon: FLucideIcons.info, label: 'Group info', value: 'group'),
+        if (_isGroup) GlassMenuItem(icon: FLucideIcons.info, label: context.l10n.chatGroupInfo, value: 'group'),
         if (_inRoomMay(Perm.createInvites))
-          const GlassMenuItem(
+          GlassMenuItem(
             icon: FLucideIcons.userPlus,
-            label: 'Invite people',
+            label: context.l10n.peopleInviteTitle,
             value: 'invite',
-            hint: 'A link to this room',
+            hint: context.l10n.chatLinkToRoom,
           ),
         // Beside the chat where there's room: the item shows and hides them.
         GlassMenuItem(
           icon: FLucideIcons.users,
           label: !_membersBeside
-              ? 'Members'
+              ? context.l10n.peopleMembersTitle
               : PaneScope.maybeOf(context)!.showMembers
-              ? 'Hide members'
-              : 'Show members',
+              ? context.l10n.peopleMembersHide
+              : context.l10n.peopleMembersShow,
           value: 'members',
         ),
-        const GlassMenuItem(icon: FLucideIcons.pin, label: 'Pinned messages', value: 'pins'),
+        GlassMenuItem(icon: FLucideIcons.pin, label: context.l10n.chatPinsTitle, value: 'pins'),
         // Running the room, for those who may: ManageChannels in it.
         if (_inRoomMay(Perm.manageChannels) && _room != null) ...[
-          const GlassMenuItem(icon: FLucideIcons.pencil, label: 'Rename room', value: 'rename'),
-          const GlassMenuItem(icon: FLucideIcons.text, label: 'Edit description', value: 'describe'),
-          const GlassMenuItem(icon: FLucideIcons.shield, label: 'Permissions', value: 'perms'),
-          const GlassMenuItem(icon: FLucideIcons.trash2, label: 'Delete room', value: 'delete', destructive: true),
+          GlassMenuItem(icon: FLucideIcons.pencil, label: context.l10n.chatRenameRoom, value: 'rename'),
+          GlassMenuItem(icon: FLucideIcons.text, label: context.l10n.chatEditDescription, value: 'describe'),
+          GlassMenuItem(icon: FLucideIcons.shield, label: context.l10n.peopleProfilePermissions, value: 'perms'),
+          GlassMenuItem(
+            icon: FLucideIcons.trash2,
+            label: context.l10n.shellRoomDelete,
+            value: 'delete',
+            destructive: true,
+          ),
         ],
       ],
     );
@@ -2208,14 +2222,21 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         final space = repository.spaces.value.where((s) => s.id == target.spaceId).firstOrNull;
         if (space != null) await showInviteSheet(context, space: space, room: room);
       case 'rename':
-        final got = await askName<void>(context, title: 'Rename $label', initial: room.name);
-        if (got == null || !mounted) return;
-        await attempt('Couldn’t rename $label', () => repository.renameRoom(target.spaceId, room.id, got.$1));
-      case 'describe':
-        final got = await askDescription(context, title: 'What $label is for', initial: room.description ?? '');
+        final got = await askName<void>(context, title: context.l10n.commonRenameNamed(label), initial: room.name);
         if (got == null || !mounted) return;
         await attempt(
-          'Couldn’t change what $label is for',
+          context.l10n.chatRenameFailed(label),
+          () => repository.renameRoom(target.spaceId, room.id, got.$1),
+        );
+      case 'describe':
+        final got = await askDescription(
+          context,
+          title: context.l10n.chatWhatRoomIsFor(label),
+          initial: room.description ?? '',
+        );
+        if (got == null || !mounted) return;
+        await attempt(
+          context.l10n.chatDescribeFailed(label),
           () => repository.setRoomDescription(target.spaceId, room.id, got),
         );
       case 'perms':
@@ -2229,9 +2250,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       case 'delete':
         final sure = await confirmDestructive(
           context,
-          title: 'Delete $label?',
-          body: 'Its messages go with it, for everyone. This can’t be undone.',
-          action: 'Delete',
+          title: context.l10n.spaceDeleteNamed(label),
+          body: context.l10n.chatDeleteRoomBody,
+          action: context.l10n.commonDelete,
         );
         if (!sure || !mounted) return;
         try {
@@ -2239,7 +2260,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           // Out of the room that's gone.
           if (mounted) await Navigator.of(context).maybePop();
         } catch (e) {
-          _toast(e is ActionFailed ? e.message : 'Couldn’t delete $label');
+          _toast(e is ActionFailed ? e.message : deviceL10n.chatDeleteNamedFailed(label));
         }
     }
   }
@@ -2275,11 +2296,11 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     _replace(m.copyWith(pinned: pinned));
     try {
       await _repository.pin(widget.target, m.id, pinned: pinned);
-      _announce(pinned ? 'Pinned' : 'Unpinned');
+      _announce(pinned ? deviceL10n.chatPinnedAnnounce : deviceL10n.chatUnpinnedAnnounce);
       return true;
     } catch (e) {
       _replace(m);
-      _toast(e is ActionFailed ? e.message : (pinned ? 'Couldn’t pin the message' : 'Couldn’t unpin the message'));
+      _toast(e is ActionFailed ? e.message : (pinned ? deviceL10n.chatPinFailed : deviceL10n.chatUnpinFailed));
       return false;
     }
   }
@@ -2322,7 +2343,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           final dm = await _repository.directMessage(member.userId);
           if (mounted) openChat(context, dm.target, dm.title);
         } catch (e) {
-          _toast(e is ActionFailed ? e.message : 'Couldn’t open a conversation with ${member.displayName}');
+          _toast(e is ActionFailed ? e.message : deviceL10n.peopleOpenConversationFailed(member.displayName));
         }
       case MemberAction.shareHistory:
         if (widget.target case ConversationTarget(:final conversationId)) {
@@ -2364,7 +2385,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   void _openMention(String userId) => _openProfile(
     _members.where((x) => x.userId == userId).firstOrNull ??
         _repository.people.where((p) => p.userId == userId).firstOrNull ??
-        Member(userId: userId, username: '', alias: _repository.nameOf(userId) ?? 'Someone'),
+        Member(userId: userId, username: '', alias: _repository.nameOf(userId) ?? deviceL10n.commonSomeone),
   );
 
   /// A room mention tapped: that room, unless it's this one.
@@ -2418,27 +2439,42 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final canPin = _canPin;
     final canDelete = mine || _canDeleteOthers;
     final items = [
-      if (sent) const GlassMenuItem(icon: FLucideIcons.reply, label: 'Reply', value: _Action.reply),
+      if (sent) GlassMenuItem(icon: FLucideIcons.reply, label: context.l10n.chatReply, value: _Action.reply),
       if (sent && widget.threadOf == null)
-        const GlassMenuItem(icon: FLucideIcons.messagesSquare, label: 'View thread', value: _Action.thread),
+        GlassMenuItem(icon: FLucideIcons.messagesSquare, label: context.l10n.chatThreadView, value: _Action.thread),
       if (sent && m.reactions.isNotEmpty)
-        const GlassMenuItem(icon: FLucideIcons.smile, label: 'Reactions', value: _Action.reactions),
-      if (readable.isNotEmpty) const GlassMenuItem(icon: FLucideIcons.copy, label: 'Copy text', value: _Action.copy),
-      if (sent) const GlassMenuItem(icon: FLucideIcons.link, label: 'Copy link', value: _Action.copyLink),
+        GlassMenuItem(icon: FLucideIcons.smile, label: context.l10n.chatReactions, value: _Action.reactions),
+      if (readable.isNotEmpty)
+        GlassMenuItem(icon: FLucideIcons.copy, label: context.l10n.chatCopyText, value: _Action.copy),
+      if (sent) GlassMenuItem(icon: FLucideIcons.link, label: context.l10n.commonCopyLink, value: _Action.copyLink),
       if (mine && sent && m.content.isNotEmpty && !m.isSticker)
-        const GlassMenuItem(icon: FLucideIcons.pencil, label: 'Edit', value: _Action.edit),
+        GlassMenuItem(icon: FLucideIcons.pencil, label: context.l10n.commonEdit, value: _Action.edit),
       if (sent && !m.isNotice && canPin)
         m.pinned
-            ? const GlassMenuItem(icon: FLucideIcons.pinOff, label: 'Unpin', value: _Action.unpin)
-            : const GlassMenuItem(icon: FLucideIcons.pin, label: 'Pin', value: _Action.pin),
+            ? GlassMenuItem(icon: FLucideIcons.pinOff, label: context.l10n.shellUnpin, value: _Action.unpin)
+            : GlassMenuItem(icon: FLucideIcons.pin, label: context.l10n.chatPin, value: _Action.pin),
       if (!mine && m.authorId != null && !m.isEphemeral)
-        GlassMenuItem(icon: FLucideIcons.atSign, label: 'Mention ${m.authorName}', value: _Action.mention),
+        GlassMenuItem(
+          icon: FLucideIcons.atSign,
+          label: context.l10n.chatMentionNamed(m.authorName),
+          value: _Action.mention,
+        ),
       if (entry.delivery == _Delivery.failed)
-        const GlassMenuItem(icon: FLucideIcons.rotateCw, label: 'Send again', value: _Action.retry),
+        GlassMenuItem(icon: FLucideIcons.rotateCw, label: context.l10n.chatSendAgain, value: _Action.retry),
       if (canDelete && sent)
-        const GlassMenuItem(icon: FLucideIcons.trash2, label: 'Delete', value: _Action.delete, destructive: true),
+        GlassMenuItem(
+          icon: FLucideIcons.trash2,
+          label: context.l10n.commonDelete,
+          value: _Action.delete,
+          destructive: true,
+        ),
       if (entry.delivery == _Delivery.failed)
-        const GlassMenuItem(icon: FLucideIcons.trash2, label: 'Delete', value: _Action.discard, destructive: true),
+        GlassMenuItem(
+          icon: FLucideIcons.trash2,
+          label: context.l10n.commonDelete,
+          value: _Action.discard,
+          destructive: true,
+        ),
     ];
     if (items.isEmpty && !sent) return;
     final box = anchor.findRenderObject() as RenderBox?;
@@ -2481,10 +2517,10 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         _startReply(m);
       case (_Action.copy, _):
         await Clipboard.setData(ClipboardData(text: readable));
-        _toast('Copied');
+        _toast(deviceL10n.commonCopied);
       case (_Action.copyLink, _):
         await Clipboard.setData(ClipboardData(text: messageLink(widget.target, m.id)));
-        _toast('Link copied');
+        _toast(deviceL10n.commonLinkCopied);
       case (_Action.edit, _):
         _startEditing(m);
       case (_Action.mention, _):
@@ -2561,24 +2597,26 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   Future<void> _noticeActions(BuildContext anchor, ChatMessage m) async {
     final picked = await showGlassMenu(
       anchor,
-      label: 'Notice options',
-      items: const [GlassMenuItem(icon: FLucideIcons.trash2, label: 'Delete', value: true, destructive: true)],
+      label: context.l10n.chatNoticeOptions,
+      items: [
+        GlassMenuItem(icon: FLucideIcons.trash2, label: context.l10n.commonDelete, value: true, destructive: true),
+      ],
     );
     if (picked != true || !mounted) return;
     final sure = await confirmDestructive(
       context,
-      title: 'Delete this notice?',
+      title: context.l10n.chatDeleteNoticeTitle,
       body: m.call != null || m.sharedHistory != null
-          ? 'It goes for everyone in the conversation.'
-          : 'The message stays pinned.',
-      action: 'Delete',
+          ? context.l10n.chatDeleteNoticeConversation
+          : context.l10n.chatDeleteNoticeRoom,
+      action: context.l10n.commonDelete,
     );
     if (!sure || !mounted) return;
     try {
       await _repository.delete(widget.target, m.id);
       if (mounted) setState(() => _entries = [..._entries]..removeWhere((e) => e.message.id == m.id));
     } catch (e) {
-      _toast(e is ActionFailed ? e.message : 'Couldn’t delete the notice');
+      _toast(e is ActionFailed ? e.message : deviceL10n.chatDeleteNoticeFailed);
     }
   }
 
@@ -2588,8 +2626,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
 
   String get _spaceName {
     final target = widget.target;
-    if (target is! RoomTarget) return 'this conversation';
-    return _repository.spaces.value.where((s) => s.id == target.spaceId).firstOrNull?.name ?? 'this Space';
+    if (target is! RoomTarget) return deviceL10n.chatThisConversation;
+    return _repository.spaces.value.where((s) => s.id == target.spaceId).firstOrNull?.name ?? deviceL10n.chatThisSpace;
   }
 
   /// What a select offers: its options, or this chat's people, rooms or
@@ -2603,7 +2641,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final people = [for (final m in _members) option(m.displayName, m.userId, '@${m.username}')];
     final target = widget.target;
     final roles = target is RoomTarget
-        ? [for (final r in _repository.spaceRoles(target.spaceId)) option('@${r.name}', r.id, 'Role')]
+        ? [for (final r in _repository.spaceRoles(target.spaceId)) option('@${r.name}', r.id, context.l10n.botKindRole)]
         : <ComponentOption>[];
     return switch (select.type) {
       ComponentKind.userSelect => people,
@@ -2644,7 +2682,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     await showBotModal(
       context,
       modal: modal,
-      from: 'From $botName · a bot in $_spaceName',
+      from: context.l10n.botModalFrom(botName, _spaceName),
       choices: _selectChoices,
       directory: _directory,
     );
@@ -2658,7 +2696,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       // The button is done once the bot answers; its modal is on its own.
       unawaited(_openModal(modal, m.authorName));
     } catch (e) {
-      _toast(e is ActionFailed ? e.message : 'This interaction failed');
+      _toast(e is ActionFailed ? e.message : deviceL10n.chatInteractionFailed);
     }
   }
 
@@ -2676,7 +2714,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       final modal = await _repository.useCommand(target, command, options);
       await _openModal(modal, command.appName);
     } catch (e) {
-      _toast(e is ActionFailed ? e.message : 'This interaction failed');
+      _toast(e is ActionFailed ? e.message : deviceL10n.chatInteractionFailed);
     }
   }
 
@@ -2702,7 +2740,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           GlassRow(
             label: '/${c.path}',
             detail: [c.appName, if (c.description.isNotEmpty) c.description].join(' · '),
-            hint: 'Double tap to use',
+            hint: context.l10n.chatDoubleTapUse,
             leading: const BotAvatar(),
             onPressed: () => _runCommand(c),
           ),
@@ -2727,7 +2765,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           GlassRow(
             label: m.displayName,
             detail: '@${m.username}',
-            hint: 'Double tap to mention',
+            hint: context.l10n.chatDoubleTapMention,
             leading: ExcludeSemantics(
               child: UserAvatar(name: m.displayName, url: m.avatarUrl, size: 32),
             ),
@@ -2756,8 +2794,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         for (final r in rooms.where((r) => r.name.toLowerCase().contains(needle)).take(10))
           GlassRow(
             label: '#${r.name}',
-            detail: r.kind == RoomKind.voice ? 'Voice room' : null,
-            hint: 'Double tap to mention',
+            detail: r.kind == RoomKind.voice ? context.l10n.chatVoiceRoom : null,
+            hint: context.l10n.chatDoubleTapMention,
             leading: Icon(
               r.kind == RoomKind.voice ? FLucideIcons.volume2 : FLucideIcons.hash,
               size: 24,
@@ -2778,7 +2816,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       for (final e in custom)
         GlassRow(
           label: ':${e.name}:',
-          hint: 'Double tap to insert',
+          hint: context.l10n.chatDoubleTapInsert,
           leading: Image(
             image: cachedImage(e.url, cacheWidth: (28 * MediaQuery.devicePixelRatioOf(context)).round()),
             width: 28,
@@ -2794,7 +2832,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       for (final e in unicode)
         GlassRow(
           label: ':${e.name.replaceAll(' ', '_')}:',
-          hint: 'Double tap to insert ${e.name}',
+          hint: context.l10n.chatDoubleTapInsertNamed(e.name),
           leading: ExcludeSemantics(child: Text(e.emoji, style: DuvetType.emojiStyle(26, height: 1.1))),
           onPressed: () {
             EmojiCatalog.used(e.emoji);
@@ -2887,11 +2925,11 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
             bottom: _composerHeight + 8,
             child: _SuggestionsPanel(
               label: _slash != null
-                  ? 'Commands'
+                  ? context.l10n.chatCommandsLabel
                   : switch (_query?.trigger) {
-                      '@' => 'Mention suggestions',
-                      '#' => 'Room suggestions',
-                      _ => 'Emoji suggestions',
+                      '@' => context.l10n.chatMentionSuggestions,
+                      '#' => context.l10n.chatRoomSuggestions,
+                      _ => context.l10n.chatEmojiSuggestions,
                     },
               children: suggestions,
             ),
@@ -2904,7 +2942,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
               child: Semantics(
                 container: true,
                 button: true,
-                label: 'Jump to the newest messages',
+                label: context.l10n.chatJumpToNewest,
                 excludeSemantics: true,
                 onTap: _toLatest,
                 child: Pressable(
@@ -2949,7 +2987,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                       ? Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('Thread'),
+                            Text(context.l10n.chatThread),
                             Text(
                               widget.title,
                               maxLines: 1,
@@ -3003,7 +3041,11 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                         },
                   onTitle: isRoom && widget.threadOf == null ? _openSwitcher : null,
                   titleLabel: isRoom && widget.threadOf == null
-                      ? ['Channel $_roomName', ?_room?.description, 'switch channel'].join(', ')
+                      ? [
+                          context.l10n.chatRoomTitleLabel(_roomName),
+                          ?_room?.description,
+                          context.l10n.chatSwitchRoom,
+                        ].join(', ')
                       : null,
                   actions: [
                     // One call at a time. Into this conversation's call
@@ -3015,15 +3057,18 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                       Builder(
                         builder: (anchor) => IconAction(
                           icon: FLucideIcons.phone,
-                          label: 'Call',
+                          label: context.l10n.callCall,
                           onPressed: _canCall ? () => _openCallMenu(anchor) : null,
                         ),
                       ),
                     if (widget.threadOf == null)
-                      IconAction(icon: FLucideIcons.search, label: 'Search', onPressed: _openSearch),
+                      IconAction(icon: FLucideIcons.search, label: context.l10n.commonSearch, onPressed: _openSearch),
                     Builder(
-                      builder: (anchor) =>
-                          IconAction(icon: FLucideIcons.ellipsis, label: 'More', onPressed: () => _openMore(anchor)),
+                      builder: (anchor) => IconAction(
+                        icon: FLucideIcons.ellipsis,
+                        label: context.l10n.commonMore,
+                        onPressed: () => _openMore(anchor),
+                      ),
                     ),
                   ],
                   // The connection's state lives in the chrome, never over
@@ -3160,8 +3205,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                                     controller: _composer,
                                     focusNode: _focus,
                                     hint: widget.threadOf != null
-                                        ? 'Reply in thread'
-                                        : 'Message ${widget.title.replaceFirst('# ', '#')}',
+                                        ? context.l10n.chatThreadPlaceholder
+                                        : context.l10n.chatMessagePlaceholder(widget.title.replaceFirst('# ', '#')),
                                     canSend: _couldSend = _canSend,
                                     editing: _editing != null,
                                     onAttach: _openAttachMenu,
@@ -3296,8 +3341,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     if (_error != null && _entries.isEmpty) {
       return EmptyState(
         mascot: MascotState.oops,
-        text: 'Couldn’t load messages',
-        action: DuvetButton(label: 'Try again', onPressed: _load),
+        text: context.l10n.chatMessagesLoadFailed,
+        action: DuvetButton(label: context.l10n.commonTryAgain, onPressed: _load),
       );
     }
     if (_loading && _entries.isEmpty) return const SizedBox.shrink();
@@ -3307,13 +3352,13 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         final start = _start;
         final empty = EmptyState(
           mascot: MascotState.underDuvet,
-          text: 'Just you and ${widget.title}',
+          text: context.l10n.chatJustYouAnd(widget.title),
           action: Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              for (final line in const ['Hi!', 'How’s it going?'])
+              for (final line in [context.l10n.chatStartHi, context.l10n.chatStartHowsItGoing])
                 DuvetChip(label: line, selected: false, action: true, onTap: () => _startWith(line)),
             ],
           ),
@@ -3328,7 +3373,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                 ],
               );
       }
-      return const EmptyState(mascot: MascotState.empty, text: 'No messages yet. Say hi!');
+      return EmptyState(mascot: MascotState.empty, text: context.l10n.chatNoMessagesYet);
     }
     final items = _items(flat: AppearanceScope.maybeOf(context)?.messageLayout == MessageLayout.flat);
     final count = items.length + (_loadingOlder ? 1 : 0);
@@ -3365,12 +3410,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
               _Day(:final day) => _DaySeparator(day: day),
               _NewMessages(:final count) => _NewMessagesDivider(
                 key: _dividerKey,
-                text: count == 1 ? '1 new message' : '$count new messages',
+                text: context.l10n.chatNewMessageCount(count),
               ),
-              _Replies(:final count) => _NewMessagesDivider(
-                text: count == 1 ? '1 reply' : '$count replies',
-                quiet: true,
-              ),
+              _Replies(:final count) => _NewMessagesDivider(text: context.l10n.chatReplyCount(count), quiet: true),
               _Message(:final entry, :final first, :final last) =>
                 entry.message.isNotice
                     ? switch ((callNoticeLine(entry.message, _me), entry.message.sharedHistory)) {

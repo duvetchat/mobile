@@ -33,6 +33,7 @@ import 'licenses.dart';
 // The core's gate needs dart:io and isolates, which the web build lacks.
 import 'e2e/app_host_web.dart' if (dart.library.io) 'e2e/app_host.dart';
 import 'e2e/push_decrypt.dart';
+import 'l10n/l10n.dart';
 import 'encryption/change_refusals.dart';
 import 'encryption/devices.dart' show DeviceNotices;
 import 'mention_notices.dart';
@@ -76,9 +77,9 @@ Future<void> main() async {
   unawaited(
     AudioService.init(
       builder: () => VoiceNoteHandler.instance,
-      config: const AudioServiceConfig(
+      config: AudioServiceConfig(
         androidNotificationChannelId: 'chat.duvet.playback',
-        androidNotificationChannelName: 'Voice messages',
+        androidNotificationChannelName: deviceL10n.pushChannelVoiceMessages,
         androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
       ),
       cacheManager: pictureStore,
@@ -444,14 +445,17 @@ class _DuvetAppState extends State<DuvetApp> {
               navigatorObservers: [_shell.rootObserver],
               debugShowCheckedModeBanner: false,
               scrollBehavior: const DuvetScrollBehavior(),
-              // forui's list brings material_ui's and cupertino_ui's localizations; the framework's widgets
-              // (TextField first) read their own, which only English has without these, and fail to build.
+              // The app's own words (lib/l10n), in English and Spanish: the system's language picks them, as no
+              // setting in the app does. forui's list brings material_ui's and cupertino_ui's localizations; the
+              // framework's widgets (TextField first) read their own, which only English has without these, and fail
+              // to build.
               localizationsDelegates: const [
+                AppLocalizations.delegate,
                 ...FLocalizations.localizationsDelegates,
                 GlobalMaterialLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              supportedLocales: FLocalizations.supportedLocales,
+              supportedLocales: AppLocalizations.supportedLocales,
               theme: Duvet.material(brightness),
               // The system bars' icons follow the theme. A screen under them that sets its own (the image
               // viewer's) wins while it's up; without this, theirs would stay once it's gone, as Flutter keeps
@@ -596,15 +600,15 @@ class _Unreachable extends StatelessWidget {
           children: [
             Icon(FLucideIcons.wifiOff, size: 32, color: colors.mutedForeground),
             const SizedBox(height: 12),
-            Text('Couldn’t reach Duvet', style: DuvetType.body.copyWith(color: colors.mutedForeground)),
+            Text(context.l10n.errorCantReachDuvetShort, style: DuvetType.body.copyWith(color: colors.mutedForeground)),
             const SizedBox(height: 16),
-            FButton(onPress: onRetry, mainAxisSize: MainAxisSize.min, child: const Text('Try again')),
+            FButton(onPress: onRetry, mainAxisSize: MainAxisSize.min, child: Text(context.l10n.commonTryAgain)),
             const SizedBox(height: 8),
             FButton(
               variant: .ghost,
               onPress: onSignIn,
               mainAxisSize: MainAxisSize.min,
-              child: const Text('Sign in instead'),
+              child: Text(context.l10n.authSignInInstead),
             ),
           ],
         ),
@@ -711,11 +715,11 @@ class _HomeTabsState extends State<HomeTabs> {
     });
   }
 
-  static const _items = <TabItem>[
-    (icon: FLucideIcons.messageCircle, label: 'Chats'),
-    (icon: FLucideIcons.layoutGrid, label: 'Spaces'),
-    (icon: FLucideIcons.phone, label: 'Calls'),
-    (icon: FLucideIcons.user, label: 'You'),
+  static List<TabItem> get _items => [
+    (icon: FLucideIcons.messageCircle, label: deviceL10n.shellChats),
+    (icon: FLucideIcons.layoutGrid, label: deviceL10n.shellSpaces),
+    (icon: FLucideIcons.phone, label: deviceL10n.shellCalls),
+    (icon: FLucideIcons.user, label: deviceL10n.shellYou),
   ];
 
   void _select(int i) {

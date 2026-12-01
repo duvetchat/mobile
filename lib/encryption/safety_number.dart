@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../e2e/engine.dart' show SafetyNumber;
 import '../e2e/host.dart' show CoreError;
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/rows.dart';
@@ -20,26 +21,21 @@ import 'qr.dart';
 // VerifiedMark and askBeforeSend, and the scan only Android has (Ruling 21). The words beyond the shared notices are
 // Android's, the desktop's where it has them.
 
-String safetyCompare(String name) =>
-    "Compare these numbers with the ones on $name's device, in person or on a call, or scan the code their phone "
-    'shows.';
-String safetyDigits(String name) => 'Security number with $name';
-String safetyQrLabel(String name) => 'A code of your security number with $name';
-const safetyLoading = 'Loading the security number…';
-String safetyNone(String name) =>
-    "$name hasn't set up encrypted conversations yet, so there's no security number to compare.";
-const safetyFailed = "Couldn't load the security number. Check your connection, then try again.";
-String safetyChanged(String name) =>
-    "$name's security number changed: compare the new one before you mark them verified.";
-const scanTheirCode = 'Scan their code';
-const scanAgain = 'Scan again';
-String scanLine(String name) => "Point the camera at the code on $name's phone.";
-String codesDontMatch(String name) =>
-    "These codes don't match: this isn't your security number with $name. Compare the numbers, or scan again.";
-const notASecurityCode = "That isn't a security number's code.";
-const scanFailed = "Couldn't check that code. Check your connection, then try again.";
-const cameraUnavailable = "Duvet can't use the camera here. Compare the numbers instead.";
-const closeNotice = 'Close this notice';
+String safetyCompare(String name) => deviceL10n.e2eSafetyCompareScan(name);
+String safetyDigits(String name) => deviceL10n.e2eSafetyDigits(name);
+String safetyQrLabel(String name) => deviceL10n.e2eSafetyQrLabel(name);
+String get safetyLoading => deviceL10n.e2eSafetyLoading;
+String safetyNone(String name) => deviceL10n.e2eSafetyNone(name);
+String get safetyFailed => deviceL10n.e2eSafetyFailed;
+String safetyChanged(String name) => deviceL10n.e2eSafetyChanged(name);
+String get scanTheirCode => deviceL10n.e2eSafetyScanTheirCode;
+String get scanAgain => deviceL10n.e2eScanAgain;
+String scanLine(String name) => deviceL10n.e2eSafetyScanLine(name);
+String codesDontMatch(String name) => deviceL10n.e2eSafetyCodesDontMatch(name);
+String get notASecurityCode => deviceL10n.e2eSafetyNotACode;
+String get scanFailed => deviceL10n.e2eSafetyScanFailed;
+String get cameraUnavailable => deviceL10n.e2eSafetyCameraUnavailable;
+String get closeNotice => deviceL10n.e2eCloseNotice;
 
 /// What waits for the person's yes says, naming whom it waits for: the strong notice's words.
 String heldFor(List<String> names) => Notice.keyChangedVerified.fill({'name': peopleNamed(names)});
@@ -53,7 +49,7 @@ class VerifiedMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: Notice.verified.text,
+    label: Notice.verified.said,
     child: ExcludeSemantics(
       child: Icon(FLucideIcons.shieldCheck, size: size, color: context.duvet.live),
     ),
@@ -73,7 +69,7 @@ Future<void> openSafetyNumber(BuildContext context, ChatRepository repository, S
 Future<bool> confirmSendAnyway(BuildContext context, List<String> names) async =>
     await showGlassDialogSheet<bool>(
       context,
-      label: Notice.sendAnyway.text,
+      label: Notice.sendAnyway.said,
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(
@@ -83,13 +79,17 @@ Future<bool> confirmSendAnyway(BuildContext context, List<String> names) async =
             Text(heldFor(names), style: DuvetType.body.copyWith(color: context.theme.colors.foreground)),
             const SizedBox(height: 24),
             DuvetButton(
-              label: Notice.sendAnyway.text,
+              label: Notice.sendAnyway.said,
               variant: ButtonVariant.primary,
               expand: true,
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),
@@ -230,7 +230,7 @@ class _SafetyNumberPageState extends State<SafetyNumberPage> {
       appBar: AppBar(
         backgroundColor: colors.background,
         foregroundColor: colors.foreground,
-        title: Text(Notice.verifyNumber.text, style: DuvetType.title.copyWith(color: colors.foreground)),
+        title: Text(Notice.verifyNumber.said, style: DuvetType.title.copyWith(color: colors.foreground)),
       ),
       body: SafeArea(
         child: ValueListenableBuilder(
@@ -291,12 +291,12 @@ class _SafetyNumberPageState extends State<SafetyNumberPage> {
                       children: [
                         const ExcludeSemantics(child: VerifiedMark()),
                         const SizedBox(width: 8),
-                        Text(Notice.verified.text, style: DuvetType.label.copyWith(color: context.duvet.live)),
+                        Text(Notice.verified.said, style: DuvetType.label.copyWith(color: context.duvet.live)),
                       ],
                     )
                   else
                     DuvetButton(
-                      label: Notice.markVerified.text,
+                      label: Notice.markVerified.said,
                       variant: ButtonVariant.primary,
                       expand: true,
                       busy: _busy && !_scanning,

@@ -33,6 +33,7 @@ import 'recent_chats.dart' as recent show previewOf;
 import 'repository.dart';
 import 'session_store.dart';
 import 'voice_signaling.dart';
+import '../l10n/l10n.dart';
 
 // Someone who joined a Space, with their user ID, or left it (null).
 typedef _MemberMove = ({String memberId, String? userId});
@@ -1154,7 +1155,7 @@ class DuvetRepository implements ChatRepository {
 
   @override
   Future<void> removeDevice(String deviceId, {bool changeKeys = false, List<String> named = const []}) async =>
-      (_engine ?? (throw ActionFailed(Notice.notReady.text))).removeDevice(
+      (_engine ?? (throw ActionFailed(Notice.notReady.said))).removeDevice(
         deviceId,
         changeKeys: changeKeys,
         named: named,
@@ -1162,20 +1163,20 @@ class DuvetRepository implements ChatRepository {
 
   @override
   Future<void> changeKeys({List<String> named = const []}) async =>
-      (_engine ?? (throw ActionFailed(Notice.notReady.text))).changeKeys(named: named);
+      (_engine ?? (throw ActionFailed(Notice.notReady.said))).changeKeys(named: named);
 
   @override
   DeviceSetupActions get deviceSetup => _engine ?? const _NoSetup();
 
   @override
-  Future<void> finishKeysWithout() async => (_engine ?? (throw ActionFailed(Notice.notReady.text))).finishKeysWithout();
+  Future<void> finishKeysWithout() async => (_engine ?? (throw ActionFailed(Notice.notReady.said))).finishKeysWithout();
 
   /// The engine deletes this device's data, then the session ends as a sign-out ends it (decision 13), and the folder
   /// of files it decrypted is emptied whole, the copies set aside to share and share_plus's of them too
   /// (lib/e2e/decrypted_files.dart).
   @override
   Future<void> removeThisDevice() async {
-    await (_engine ?? (throw ActionFailed(Notice.notReady.text))).removeThisDevice();
+    await (_engine ?? (throw ActionFailed(Notice.notReady.said))).removeThisDevice();
     await logOut();
     await DecryptedFiles.instance.emptyAtStart().catchError(
       (Object error) => debugPrint("e2e: this device's decrypted files weren't emptied: $error"),
@@ -1241,15 +1242,15 @@ class DuvetRepository implements ChatRepository {
 
   @override
   Future<SafetyNumber> safetyNumber(String userId) =>
-      (_engine ?? (throw ActionFailed(Notice.notReady.text))).safetyNumber(userId);
+      (_engine ?? (throw ActionFailed(Notice.notReady.said))).safetyNumber(userId);
 
   @override
   Future<bool> verifyContact(String userId, String digits) =>
-      (_engine ?? (throw ActionFailed(Notice.notReady.text))).verifyContact(userId, digits);
+      (_engine ?? (throw ActionFailed(Notice.notReady.said))).verifyContact(userId, digits);
 
   @override
   Future<bool> verifyScanned(String userId, String qr) =>
-      (_engine ?? (throw ActionFailed(Notice.notReady.text))).verifyScanned(userId, qr);
+      (_engine ?? (throw ActionFailed(Notice.notReady.said))).verifyScanned(userId, qr);
 
   @override
   Future<Map<String, KeyChange>> keyChangesIn(String conversationId) async =>
@@ -1268,35 +1269,35 @@ class DuvetRepository implements ChatRepository {
   @override
   Future<SharedHistory> shareHistory(String conversationId, String userId, String range) async {
     final engine = _engine;
-    if (engine == null || engine.state.value.stage != EngineStage.ready) throw ActionFailed(Notice.notReady.text);
+    if (engine == null || engine.state.value.stage != EngineStage.ready) throw ActionFailed(Notice.notReady.said);
     try {
       return await engine.shareHistory(conversationId, userId, range);
     } on NoDeviceToShareWith {
-      throw ActionFailed(Notice.shareHistoryNoDevice.fill({'name': nameOf(userId) ?? 'Someone'}));
+      throw ActionFailed(Notice.shareHistoryNoDevice.fill({'name': nameOf(userId) ?? deviceL10n.commonSomeone}));
     } on ShareLimit catch (e) {
       // The API's ten an hour, and when one frees: its Retry-After, a minute at least, in whole minutes, as the
       // desktop says it.
       final minutes = (e.wait.inSeconds + 59) ~/ 60;
-      throw ActionFailed(Notice.shareHistoryLimit.fill({'when': minutes == 1 ? 'in 1 minute' : 'in $minutes minutes'}));
+      throw ActionFailed(Notice.shareHistoryLimit.fill({'when': deviceL10n.e2eShareLimitWhen(minutes)}));
     } on duvet.DuvetApiException catch (e) {
       debugPrint("e2e: a conversation's history wasn't shared: ${e.statusCode}");
-      throw ActionFailed(Notice.shareHistoryFailed.text);
+      throw ActionFailed(Notice.shareHistoryFailed.said);
     } catch (e) {
       if (e is ActionFailed) rethrow;
       debugPrint("e2e: a conversation's history wasn't shared: ${e.runtimeType}");
-      throw ActionFailed(Notice.shareHistoryFailed.text);
+      throw ActionFailed(Notice.shareHistoryFailed.said);
     }
   }
 
   @override
   Future<void> takeHistoryOffer(String conversationId, String shareId) async {
     final engine = _engine;
-    if (engine == null) throw ActionFailed(Notice.notReady.text);
+    if (engine == null) throw ActionFailed(Notice.notReady.said);
     try {
       await engine.takeHistoryOffer(shareId);
     } catch (e) {
       debugPrint("e2e: a shared history wasn't added: ${e.runtimeType}");
-      throw ActionFailed(Notice.sharedAddFailed.text);
+      throw ActionFailed(Notice.sharedAddFailed.said);
     }
   }
 
@@ -1572,7 +1573,7 @@ class DuvetRepository implements ChatRepository {
     return readFrom(rows, held, nameOf: _sharerName, applied: applied, joined: _engine?.joinedSeq(conversationId));
   }
 
-  String _sharerName(String userId) => nameOf(userId) ?? 'Someone';
+  String _sharerName(String userId) => nameOf(userId) ?? deviceL10n.commonSomeone;
 
   /// [message], a conversation's as the API has it, under the nonce the person sent it with when it's theirs and was
   /// made again under another: the chat knows it by that one, live, on a page, a catch-up or a fetch (I1 of task 17's
@@ -1637,7 +1638,7 @@ class DuvetRepository implements ChatRepository {
                   content: original.content,
                   mentionAuthor: mentionReplied ?? false,
                 ),
-                null => MessageReply(messageId: id, authorName: 'Someone', content: ''),
+                null => MessageReply(messageId: id, authorName: deviceL10n.commonSomeone, content: ''),
               },
               null => null,
             },
@@ -1661,7 +1662,7 @@ class DuvetRepository implements ChatRepository {
     void Function(int sent, int total)? onProgress,
     Future<void>? cancel,
   }) async {
-    final engine = _engine ?? (throw ActionFailed(Notice.notReady.text));
+    final engine = _engine ?? (throw ActionFailed(Notice.notReady.said));
     if (files.isNotEmpty) {
       final sizes = [for (final f in files) f.bytes.length];
       if (tooLargeToSend(sizes, fileLimit: await _sealedLimit())) throw const UploadTooLarge();
@@ -1697,11 +1698,11 @@ class DuvetRepository implements ChatRepository {
     final state = _engine?.conversationState(conversationId);
     final owner = {'owner': nameOf(state?.owner ?? '') ?? ''};
     return switch (state?.name) {
-      ConversationNotice.blocked => Notice.blocked.text,
+      ConversationNotice.blocked => Notice.blocked.said,
       ConversationNotice.waitOwner => Notice.waitOwner.fill(owner),
-      ConversationNotice.waitRejoin => Notice.waitRejoin.text,
-      ConversationNotice.membersChanged || ConversationNotice.groupDiffers => Notice.membersChanged.text,
-      ConversationNotice.noDevice || null => Notice.notReady.text,
+      ConversationNotice.waitRejoin => Notice.waitRejoin.said,
+      ConversationNotice.membersChanged || ConversationNotice.groupDiffers => Notice.membersChanged.said,
+      ConversationNotice.noDevice || null => Notice.notReady.said,
     };
   }
 
@@ -1716,17 +1717,17 @@ class DuvetRepository implements ChatRepository {
     try {
       sent = await send();
     } on duvet.DuvetPausedException {
-      throw ActionFailed(Notice.paused.text);
+      throw ActionFailed(Notice.paused.said);
     } on duvet.DuvetUpdateRequiredException {
-      throw ActionFailed(Notice.update.text);
+      throw ActionFailed(Notice.update.said);
     } on CoreError catch (error) {
-      if (error.code == 'too_large') throw ActionFailed(Notice.tooLong.text);
+      if (error.code == 'too_large') throw ActionFailed(Notice.tooLong.said);
       // A verified contact's changed key (`key_changed`, with whom) goes on as it is: the chat says it in their names.
       rethrow;
     } on TooManyWaiting {
-      throw ActionFailed(Notice.tooManyWaiting.text);
+      throw ActionFailed(Notice.tooManyWaiting.said);
     } on FilesGone {
-      throw ActionFailed(Notice.filesGone.text);
+      throw ActionFailed(Notice.filesGone.said);
     } on UploadCancelled {
       rethrow;
     } on StateError {
@@ -1768,7 +1769,7 @@ class DuvetRepository implements ChatRepository {
   /// for the engine to take it (made and shown here) or refuse it, never for its request's answer; refused while the
   /// group can't take it, it says why in the words the conversation's bar uses, as a send does.
   Future<ChatMessage> _editEncrypted(String conversationId, String messageId, String content) async {
-    final engine = _engine ?? (throw ActionFailed(Notice.notReady.text));
+    final engine = _engine ?? (throw ActionFailed(Notice.notReady.said));
     final taken = Completer<void>();
     final sent = engine.editMessage(conversationId, messageId, content, taken: taken.complete);
     try {
@@ -1836,7 +1837,7 @@ class DuvetRepository implements ChatRepository {
     if (target is! ConversationTarget) {
       throw ArgumentError.value(target, 'target', 'only a conversation has messages waiting');
     }
-    final engine = _engine ?? (throw ActionFailed(Notice.notReady.text));
+    final engine = _engine ?? (throw ActionFailed(Notice.notReady.said));
     return _sentMessage(target.conversationId, nonce, () => engine.resendMessage(target.conversationId, nonce));
   }
 
@@ -2767,13 +2768,15 @@ class DuvetRepository implements ChatRepository {
       RoomTarget(:final spaceId, :final roomId) => () {
         final space = spaces.value.where((s) => s.id == spaceId).firstOrNull;
         final room = space?.rooms.where((r) => r.id == roomId).firstOrNull;
-        return room == null ? null : (title: '# ${room.name}', where: 'in #${room.name} · ${space!.name}');
+        return room == null ? null : (title: '# ${room.name}', where: deviceL10n.chatWhereRoom(room.name, space!.name));
       }(),
       ConversationTarget(:final conversationId) => () {
         final conversation = conversations.value.where((c) => c.id == conversationId).firstOrNull;
         return (
-          title: conversation?.title ?? 'Direct message',
-          where: conversation != null && conversation.isGroup ? 'in ${conversation.title}' : 'in a direct message',
+          title: conversation?.title ?? deviceL10n.chatLinkDirectMessage,
+          where: conversation != null && conversation.isGroup
+              ? deviceL10n.chatWhereGroup(conversation.title)
+              : deviceL10n.chatWhereDm,
         );
       }(),
     };
@@ -3411,8 +3414,11 @@ class DuvetRepository implements ChatRepository {
     return ConversationSummary(
       id: c.id,
       title: c.isGroup
-          ? (c.name ?? (others.isEmpty ? 'Group' : others.map((m) => m.displayName).join(', ')))
-          : (others.isEmpty ? 'Direct message' : others.first.displayName),
+          ? (c.name ??
+                (others.isEmpty
+                    ? deviceL10n.peopleConversationGroupFallback
+                    : others.map((m) => m.displayName).join(', ')))
+          : (others.isEmpty ? deviceL10n.chatLinkDirectMessage : others.first.displayName),
       isGroup: c.isGroup,
       avatarUrl: c.isGroup ? null : others.firstOrNull?.avatarUrl,
       otherUserId: c.isGroup ? null : others.firstOrNull?.userId,
@@ -4042,8 +4048,8 @@ class DuvetRepository implements ChatRepository {
       final request = onDevice.page(conversationId: id, limit: conversationResults, offset: q.offset);
       return _foundOnDevice(q, request, most: conversationResults);
     }
-    if (!apiTakes(text: q.text, has: q.has)) throw ActionFailed(Notice.searchSplit.text);
-    if (_engine?.state.value.stage != EngineStage.ready) throw ActionFailed(Notice.notReady.text);
+    if (!apiTakes(text: q.text, has: q.has)) throw ActionFailed(Notice.searchSplit.said);
+    if (_engine?.state.value.stage != EngineStage.ready) throw ActionFailed(Notice.notReady.said);
     // It takes no words: a text of punctuation alone goes no further than here.
     final params = duvet.MessageSearch(
       authorIds: q.authorIds,
@@ -4067,12 +4073,12 @@ class DuvetRepository implements ChatRepository {
   /// limits: 200 characters, 10 users) says what it refused.
   Future<SearchPage> _foundOnDevice(SearchQuery q, DeviceSearch request, {required int most}) async {
     final engine = _engine;
-    if (engine == null || engine.state.value.stage != EngineStage.ready) throw ActionFailed(Notice.notReady.text);
+    if (engine == null || engine.state.value.stage != EngineStage.ready) throw ActionFailed(Notice.notReady.said);
     final ({List<SearchHit> found, int total, int? next}) page;
     try {
       page = await deviceFinds(engine.search, request, most: most, keep: _deviceHit);
     } on CoreError catch (error) {
-      throw ActionFailed(error.code == 'internal' ? Notice.notReady.text : error.message);
+      throw ActionFailed(error.code == 'internal' ? Notice.notReady.said : error.message);
     }
     final next = page.next;
     return (hits: page.found, total: page.total, next: next == null ? null : q.from(offset: next));
@@ -4098,7 +4104,7 @@ class DuvetRepository implements ChatRepository {
       message: ChatMessage(
         id: id,
         authorId: row.userId,
-        authorName: nameOf(row.userId) ?? (row.userId == me?.id ? me!.displayName : 'Someone'),
+        authorName: nameOf(row.userId) ?? (row.userId == me?.id ? me!.displayName : deviceL10n.commonSomeone),
         authorAvatarUrl: row.userId == conversation.otherUserId
             ? conversation.avatarUrl
             : (row.userId == me?.id ? me?.avatarUrl : null),
@@ -4203,7 +4209,7 @@ class DuvetRepository implements ChatRepository {
     // Unanswered, it may have been made, and trying again would make another.
     final created = await _explained(
       (api) => api.createSpace(name, description: description),
-      unanswered: 'Duvet didn’t answer. Check Spaces before trying again: it may have been made.',
+      unanswered: deviceL10n.shellCreateSpaceUnanswered,
     );
     final id = created.id;
     // Shown at once: the gateway's SPACE_CREATE, with the rest, may come later.
@@ -4233,13 +4239,13 @@ class DuvetRepository implements ChatRepository {
       // from here too.
       if (e.statusCode == 404 && !missing) _forgetSpace(spaceId);
       throw ActionFailed(switch (e.statusCode) {
-        _ when missing => 'This server can’t delete Spaces yet: it needs the latest API',
-        403 => 'Only the Space’s owner can delete it',
-        404 => 'This Space is already gone',
-        _ => 'Couldn’t delete the Space (${e.statusCode})',
+        _ when missing => deviceL10n.spaceDeleteUnsupported,
+        403 => deviceL10n.errorSpaceDeleteOwnerOnly,
+        404 => deviceL10n.spaceAlreadyGone,
+        _ => deviceL10n.spaceDeleteFailedStatus(e.statusCode),
       });
     } on TimeoutException {
-      throw const ActionFailed('Duvet didn’t answer. Check your connection and try again.');
+      throw ActionFailed(deviceL10n.errorNoAnswer);
     }
     // SPACE_DELETE follows; it goes at once.
     _forgetSpace(spaceId);
@@ -4294,9 +4300,9 @@ class DuvetRepository implements ChatRepository {
       // One without the API's reason.
       final room = _spaces[spaceId]?.rooms[roomId]?.name;
       throw ActionFailed(switch (e.statusCode) {
-        403 => 'You can’t invite people${room == null ? '' : ' to #$room'}',
-        400 => 'The server refused the link',
-        _ => 'The server couldn’t make a link (${e.statusCode})',
+        403 => (room == null ? deviceL10n.peopleCantInvite : deviceL10n.peopleCantInviteToRoom(room)),
+        400 => deviceL10n.peopleInviteRefused,
+        _ => deviceL10n.peopleInviteMakeFailedStatus(e.statusCode),
       });
     }
     return '$duvetDomain/invite?code=${Uri.encodeQueryComponent(code)}';
@@ -4317,7 +4323,7 @@ class DuvetRepository implements ChatRepository {
       if (_serverReason(e) case final reason?) throw ActionFailed(reason);
       rethrow;
     } on TimeoutException {
-      throw ActionFailed(unanswered ?? 'Duvet didn’t answer. Check your connection and try again.');
+      throw ActionFailed(unanswered ?? deviceL10n.errorNoAnswer);
     } on http.RequestAbortedException {
       rethrow;
     } on SocketException catch (e) {
@@ -4332,7 +4338,7 @@ class DuvetRepository implements ChatRepository {
   // have gone through says [unanswered] instead.
   static ActionFailed _offline(Object e, String? unanswered) {
     debugPrint('offline: $e');
-    return ActionFailed(unanswered ?? 'No connection. Check it and try again.');
+    return ActionFailed(unanswered ?? deviceL10n.errorNoConnection);
   }
 
   // The `error` of an API error's JSON body, if it has one.
@@ -4463,7 +4469,14 @@ class DuvetRepository implements ChatRepository {
         for (final r in incoming)
           FriendRequestItem(
             id: r.id,
-            person: _person(r.senderId, r.userUsername ?? 'someone', r.userAlias, r.userAvatar, r.userBanner, r.user),
+            person: _person(
+              r.senderId,
+              r.userUsername ?? deviceL10n.commonSomeoneLower,
+              r.userAlias,
+              r.userAvatar,
+              r.userBanner,
+              r.user,
+            ),
             at: r.createdAt.toLocal(),
           ),
       ],
@@ -4473,7 +4486,7 @@ class DuvetRepository implements ChatRepository {
             id: r.id,
             person: _person(
               r.recipientId,
-              r.userUsername ?? 'someone',
+              r.userUsername ?? deviceL10n.commonSomeoneLower,
               r.userAlias,
               r.userAvatar,
               r.userBanner,
@@ -4560,7 +4573,7 @@ class DuvetRepository implements ChatRepository {
   /// the API makes it alone. One past 20 members, its owner among them, is refused before anything is asked.
   @override
   Future<ConversationSummary> createGroup(String name, List<String> userIds) async {
-    if ({...userIds, ?profile.value?.id}.length > maxGroupMembers) throw ActionFailed(Notice.groupFull.text);
+    if ({...userIds, ?profile.value?.id}.length > maxGroupMembers) throw ActionFailed(Notice.groupFull.said);
     final engine = _engine;
     final group = engine == null
         ? await _attempt((api) => api.createGroup(name, userIds))
@@ -4609,7 +4622,7 @@ class DuvetRepository implements ChatRepository {
   /// cap, a change still on its way (its bytes go again on their own), the engine's and the core's own refusals, or
   /// why the conversation takes none now.
   Future<T> _changeMembers<T>(String? conversationId, Future<T> Function() change) async {
-    if (_engine == null) throw ActionFailed(Notice.notReady.text);
+    if (_engine == null) throw ActionFailed(Notice.notReady.said);
     try {
       return await change();
     } on duvet.DuvetApiException catch (e) {
@@ -4617,21 +4630,19 @@ class DuvetRepository implements ChatRepository {
       rethrow;
     } on CoreError catch (error) {
       throw ActionFailed(switch (error) {
-        CoreError(code: 'too_many_members') => Notice.groupFull.text,
-        CoreError(code: 'unanswered' || 'pending_commit') => Notice.changeUnanswered.text,
-        CoreError(code: 'rule_violation') => Notice.restartRefused.text,
-        CoreError(code: 'not_in_group') || CoreError(code: 'not_found', what: 'group') =>
-          "This device isn't in this conversation's group yet. Leave it from another of your devices.",
-        CoreError(code: 'not_found', what: 'conversation') => 'You aren’t in this conversation any more.',
-        CoreError(code: 'not_found', what: 'member') => 'They aren’t in this group any more.',
-        CoreError(code: 'exists') ||
-        CoreError(code: 'bad_command', field: 'user_id') => 'They’re in this group already.',
-        CoreError(code: 'bad_command', field: 'conversation_id') => 'A direct message’s members don’t change.',
-        CoreError(code: 'bad_command') => 'Only the group’s owner changes its members.',
-        _ => Notice.notReady.text,
+        CoreError(code: 'too_many_members') => Notice.groupFull.said,
+        CoreError(code: 'unanswered' || 'pending_commit') => Notice.changeUnanswered.said,
+        CoreError(code: 'rule_violation') => Notice.restartRefused.said,
+        CoreError(code: 'not_in_group') || CoreError(code: 'not_found', what: 'group') => deviceL10n.e2eNotInGroupYet,
+        CoreError(code: 'not_found', what: 'conversation') => deviceL10n.e2eNotInConversation,
+        CoreError(code: 'not_found', what: 'member') => deviceL10n.e2eNotInGroupAnyMore,
+        CoreError(code: 'exists') || CoreError(code: 'bad_command', field: 'user_id') => deviceL10n.e2eAlreadyInGroup,
+        CoreError(code: 'bad_command', field: 'conversation_id') => deviceL10n.e2eDmMembersFixed,
+        CoreError(code: 'bad_command') => deviceL10n.e2eOnlyOwnerChanges,
+        _ => Notice.notReady.said,
       });
     } on StateError {
-      throw ActionFailed(conversationId == null ? Notice.notReady.text : _cannotSendIn(conversationId));
+      throw ActionFailed(conversationId == null ? Notice.notReady.said : _cannotSendIn(conversationId));
     }
   }
 
@@ -4757,33 +4768,29 @@ class DuvetRepository implements ChatRepository {
     // The groups' statements by conversation, as the API's 409s ask for them.
     final statements = <String, String>{};
     for (var round = 0; ; round++) {
-      final missing = await _explained(
-        (api) async {
-          try {
-            await api.deleteAccount(
-              password,
-              statements: [
-                for (final MapEntry(key: id, value: statement) in statements.entries)
-                  duvet.AccountLeaveStatement(conversationId: id, statement: statement),
-              ],
-            );
-            return const <String>[];
-          } on duvet.DuvetAccountOwnsPlacesException catch (e) {
-            throw AccountOwnsPlaces(
-              spaces: [for (final s in e.spaces) (id: s.id, name: s.name)],
-              teams: [for (final t in e.teams) (id: t.id, name: t.name)],
-            );
-          } on duvet.DuvetStatementsNeededException catch (e) {
-            // A group made since the last statements asks again: they're signed twice at most.
-            if (round == 2) {
-              throw const ActionFailed('Your groups changed while your account was being deleted. Try again.');
-            }
-            return e.conversations;
+      final missing = await _explained((api) async {
+        try {
+          await api.deleteAccount(
+            password,
+            statements: [
+              for (final MapEntry(key: id, value: statement) in statements.entries)
+                duvet.AccountLeaveStatement(conversationId: id, statement: statement),
+            ],
+          );
+          return const <String>[];
+        } on duvet.DuvetAccountOwnsPlacesException catch (e) {
+          throw AccountOwnsPlaces(
+            spaces: [for (final s in e.spaces) (id: s.id, name: s.name)],
+            teams: [for (final t in e.teams) (id: t.id, name: t.name)],
+          );
+        } on duvet.DuvetStatementsNeededException catch (e) {
+          // A group made since the last statements asks again: they're signed twice at most.
+          if (round == 2) {
+            throw ActionFailed(deviceL10n.settingsDeleteAccountGroupsChanged);
           }
-        },
-        unanswered:
-            'Duvet didn’t answer, and your account may be deleted already. Check your connection and try again.',
-      );
+          return e.conversations;
+        }
+      }, unanswered: deviceL10n.settingsDeleteAccountUnanswered);
       if (missing.isEmpty) break;
       for (final (id, statement) in await _changeMembers(null, () => _engine!.leaveStatements(missing))) {
         statements[id] = statement;
@@ -4815,7 +4822,7 @@ class DuvetRepository implements ChatRepository {
     _setProfile(me);
     // An API from before bios saves the rest, and answers the bio it had.
     if (about != null && me.custom != about) {
-      throw const ActionFailed('This server can’t save a bio yet: it needs the latest API');
+      throw ActionFailed(deviceL10n.settingsBioUnsupported);
     }
   }
 
@@ -4837,12 +4844,10 @@ class DuvetRepository implements ChatRepository {
     } on duvet.DuvetApiException catch (e) {
       debugPrint('status: $e');
       throw ActionFailed(
-        _routeMissing(e)
-            ? 'This server can’t set a status yet: it needs the latest API'
-            : 'Couldn’t change your status (${e.statusCode})',
+        _routeMissing(e) ? deviceL10n.statusUnsupported : deviceL10n.statusChangeFailedStatus(e.statusCode),
       );
     } on TimeoutException {
-      throw const ActionFailed('Duvet didn’t answer. Check your connection and try again.');
+      throw ActionFailed(deviceL10n.errorNoAnswer);
     }
     _setProfile(me);
     // Shown at once while connected; the gateway's USER_STATUS_UPDATE follows.
@@ -4905,7 +4910,7 @@ class DuvetRepository implements ChatRepository {
               )
             : MyFile(
                 id: a.id,
-                name: names[a.id] ?? Notice.fileEncrypted.text,
+                name: names[a.id] ?? Notice.fileEncrypted.said,
                 contentType: 'application/octet-stream',
                 sizeBytes: a.sizeBytes,
                 createdAt: a.createdAt.toLocal(),
@@ -5413,7 +5418,7 @@ class DuvetRepository implements ChatRepository {
     String? memberIdOf() => _memberUsers[spaceId]?.entries.where((e) => e.value == userId).firstOrNull?.key;
     if (memberIdOf() == null) await _spaceMemberList(spaceId, refresh: true);
     // What the API answers for someone who isn't in the Space.
-    return memberIdOf() ?? (throw const ActionFailed('Member not found'));
+    return memberIdOf() ?? (throw ActionFailed(deviceL10n.peopleMemberNotFound));
   }
 
   @override
@@ -5446,7 +5451,7 @@ class DuvetRepository implements ChatRepository {
             isBot: b.user.isBot,
           ),
           reason: b.reason,
-          bannedBy: nameOf(b.bannedBy) ?? 'Unknown user',
+          bannedBy: nameOf(b.bannedBy) ?? deviceL10n.spaceUnknownUser,
           at: b.createdAt.toLocal(),
         ),
     ]..sort((a, b) => b.at.compareTo(a.at));
@@ -5482,8 +5487,8 @@ class DuvetRepository implements ChatRepository {
         SpaceInvite(
           id: i.id,
           code: i.code,
-          roomName: rooms[i.roomId]?.name ?? 'a room',
-          createdBy: nameOf(i.createdBy) ?? 'Unknown user',
+          roomName: rooms[i.roomId]?.name ?? deviceL10n.chatARoom,
+          createdBy: nameOf(i.createdBy) ?? deviceL10n.spaceUnknownUser,
           createdAt: i.createdAt.toLocal(),
           expiresAt: i.expiresAt?.toLocal(),
         ),
@@ -5818,7 +5823,7 @@ class DuvetRepository implements ChatRepository {
     } on duvet.DuvetApiException catch (e) {
       // Its files would break: the API answers 409 {error, files} and keeps it.
       if (_filesIn(e) case final n? when e.statusCode == 409) {
-        throw ActionFailed('This bucket still holds $n ${n == 1 ? 'file' : 'files'}. Delete them first.');
+        throw ActionFailed(deviceL10n.bucketStillHoldsFiles(n));
       }
       rethrow;
     }
@@ -5852,7 +5857,7 @@ class DuvetRepository implements ChatRepository {
     BotCommand entry(duvet.ApplicationCommand c, BotCommandOption? sub, {String? group}) => BotCommand(
       id: c.id,
       applicationId: c.applicationId,
-      appName: apps[c.applicationId] ?? 'Bot',
+      appName: apps[c.applicationId] ?? deviceL10n.devBot,
       name: c.name,
       description: sub == null || sub.description.isEmpty ? c.description : sub.description,
       options: sub?.options ?? [for (final o in c.options) _optionOf(o)],
@@ -6001,8 +6006,8 @@ class DuvetRepository implements ChatRepository {
     } catch (e) {
       throw ActionFailed(
         e is duvet.DuvetApiException && e.statusCode == 504
-            ? 'The application did not respond'
-            : 'This interaction failed',
+            ? deviceL10n.chatInteractionNoResponse
+            : deviceL10n.chatInteractionFailed,
       );
     }
   }
@@ -6012,7 +6017,7 @@ class DuvetRepository implements ChatRepository {
     final b = await _call((api) => api.getBotUser(userId));
     // The route answers any user: a link to someone else's isn't a bot's
     // invite, which the desktop refuses with this.
-    if (!b.isBot) throw const ActionFailed('This user is not a bot.');
+    if (!b.isBot) throw ActionFailed(deviceL10n.botNotABot);
     return BotInfo(id: b.id, name: b.alias?.isNotEmpty == true ? b.alias! : b.username, avatarUrl: avatarUrl(b.avatar));
   }
 
@@ -6282,14 +6287,12 @@ class DuvetRepository implements ChatRepository {
       // The server only opens DMs between friends.
       if (e.statusCode == 403) {
         final name = nameOf(userId);
-        throw ActionFailed(
-          'You can only message friends. ${name == null ? 'Send them' : 'Send $name'} a friend request first.',
-        );
+        throw ActionFailed((name == null ? deviceL10n.peopleFriendsOnly : deviceL10n.peopleFriendsOnlyNamed(name)));
       }
       if (_refusal(e) case final reason?) throw ActionFailed(reason);
       rethrow;
     } on TimeoutException {
-      throw const ActionFailed('Duvet didn’t answer. Check your connection and try again.');
+      throw ActionFailed(deviceL10n.errorNoAnswer);
     }
     await refreshConversations();
     return conversations.value.where((c) => c.id == conversation.id).firstOrNull ??
@@ -6337,7 +6340,10 @@ class DuvetRepository implements ChatRepository {
     final name = alias ?? nickname ?? m.user?.alias ?? m.user?.username;
     if (authorId != null && name != null) _names[authorId] = name;
     final known = authorId == null ? null : _names[authorId];
-    return _roomMessageNamed(m, name ?? known ?? (m.webhookId != null ? 'Webhook' : 'Unknown'));
+    return _roomMessageNamed(
+      m,
+      name ?? known ?? (m.webhookId != null ? deviceL10n.chatWebhook : deviceL10n.commonUnknown),
+    );
   }
 
   // Each Space's members' nicknames, by user: from the history's
@@ -6479,7 +6485,7 @@ class DuvetRepository implements ChatRepository {
     if (m.seq == null && !_isNotice(m)) return null;
     final name = m.user?.alias ?? m.user?.username;
     if (name != null) _names[m.authorId] = name;
-    return _directMessageNamed(m, name ?? _names[m.authorId] ?? 'Unknown');
+    return _directMessageNamed(m, name ?? _names[m.authorId] ?? deviceL10n.commonUnknown);
   }
 
   /// A pin's, a call's or a shared history's notice (types 2, 3 and 4).
@@ -6502,7 +6508,7 @@ class DuvetRepository implements ChatRepository {
     sharedHistory: switch (m.historyShare) {
       final s? => (
         toUserId: s.toUserId,
-        toName: s.toUserId == profile.value?.id ? 'you' : nameOf(s.toUserId) ?? 'Someone',
+        toName: s.toUserId == profile.value?.id ? null : nameOf(s.toUserId) ?? deviceL10n.commonSomeone,
         range: s.range,
       ),
       null => null,
@@ -6539,7 +6545,7 @@ class DuvetRepository implements ChatRepository {
     return MessageReply(
       messageId: messageId,
       authorId: authorId,
-      authorName: ref?.authorName ?? (authorId == null ? null : nameOf(authorId)) ?? 'Someone',
+      authorName: ref?.authorName ?? (authorId == null ? null : nameOf(authorId)) ?? deviceL10n.commonSomeone,
       content: ref?.content ?? '',
       mentionAuthor: ref?.mentionAuthor ?? false,
     );
@@ -6775,7 +6781,7 @@ class _SessionRest with duvet.RestMethods {
 class _NoSetup implements DeviceSetupActions {
   const _NoSetup();
 
-  Never _none() => throw ActionFailed(Notice.notReady.text);
+  Never _none() => throw ActionFailed(Notice.notReady.said);
 
   @override
   Future<void> recover(String recoveryKey) async => _none();

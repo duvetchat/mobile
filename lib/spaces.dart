@@ -22,6 +22,7 @@ import 'widgets/glass.dart';
 import 'widgets/notification_menu.dart';
 import 'widgets/rows.dart';
 import 'widgets/sheets.dart' show LoadingSkeleton, placeholderNames;
+import 'l10n/l10n.dart';
 
 /// An invite's code from what was pasted: a link, or the code itself.
 String? inviteCodeOf(String input) {
@@ -36,14 +37,14 @@ String? inviteCodeOf(String input) {
 Future<void> showJoinSheet(BuildContext context, {String? code}) async {
   final spaceId = await showGlassDialogSheet<String>(
     context,
-    label: 'Join a Space',
+    label: context.l10n.peopleJoinTitle,
     builder: (context) => _Join(initial: code),
   );
   if (spaceId == null || !context.mounted) return;
   final space = context.repository.spaces.value.where((s) => s.id == spaceId).firstOrNull;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
-      builder: (_) => SpaceDirectory(spaceId: spaceId, name: space?.name ?? 'Space'),
+      builder: (_) => SpaceDirectory(spaceId: spaceId, name: space?.name ?? context.l10n.shellSpaceFallback),
     ),
   );
 }
@@ -114,7 +115,7 @@ class _JoinState extends State<_Join> {
       if (mounted) Navigator.of(context).pop(spaceId);
     } catch (e) {
       // The API's reason, as the desktop shows it.
-      if (mounted) setState(() => _error = e is ActionFailed ? e.message : 'Couldn’t join the Space');
+      if (mounted) setState(() => _error = e is ActionFailed ? e.message : context.l10n.peopleJoinSpaceFailed);
     } finally {
       if (mounted) setState(() => _joining = false);
     }
@@ -132,19 +133,19 @@ class _JoinState extends State<_Join> {
         children: [
           Semantics(
             header: true,
-            child: Text('Join a Space', style: DuvetType.title.copyWith(color: colors.foreground)),
+            child: Text(context.l10n.peopleJoinTitle, style: DuvetType.title.copyWith(color: colors.foreground)),
           ),
           const SizedBox(height: 16),
           DuvetTextField(
-            label: 'Invite link or code',
+            label: context.l10n.peopleInviteLinkOrCode,
             controller: _link,
             hint: 'duvet.chat/invite/…',
             autofocus: widget.initial == null,
             keyboardType: TextInputType.url,
             onChanged: _changed,
             onSubmitted: (_) => _look(),
-            error: _link.text.trim().isNotEmpty && _code == null ? 'That isn’t an invite link' : null,
-            trailing: TextAction(label: 'Paste', onPressed: _paste),
+            error: _link.text.trim().isNotEmpty && _code == null ? context.l10n.peopleNotAnInviteLink : null,
+            trailing: TextAction(label: context.l10n.commonPaste, onPressed: _paste),
           ),
           if (_preview != null)
             FutureBuilder(
@@ -159,7 +160,7 @@ class _JoinState extends State<_Join> {
                     padding: const EdgeInsets.only(top: 16),
                     child: ListNote(switch (snapshot.error) {
                       final ActionFailed f => f.message,
-                      _ => 'This invite has expired',
+                      _ => context.l10n.peopleInviteExpired,
                     }),
                   );
                 }
@@ -169,7 +170,7 @@ class _JoinState extends State<_Join> {
                   Semantics(
                     container: true,
                     label:
-                        '${invite.spaceName}, ${invite.memberCount} members${invite.description.isEmpty ? '' : '. ${invite.description}'}',
+                        '${context.l10n.peopleInviteSpaceLabel(invite.spaceName, invite.memberCount)}${invite.description.isEmpty ? '' : '. ${invite.description}'}',
                     excludeSemantics: true,
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
@@ -192,7 +193,7 @@ class _JoinState extends State<_Join> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            invite.memberCount == 1 ? '1 member' : '${invite.memberCount} members',
+                            context.l10n.peopleMemberCount(invite.memberCount),
                             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                           ),
                           if (invite.description.isNotEmpty) ...[
@@ -209,7 +210,9 @@ class _JoinState extends State<_Join> {
                   ),
                   const SizedBox(height: 16),
                   DuvetButton(
-                    label: invite.joined ? 'Open ${invite.spaceName}' : 'Join ${invite.spaceName}',
+                    label: invite.joined
+                        ? context.l10n.peopleOpenSpace(invite.spaceName)
+                        : context.l10n.peopleJoinSpace(invite.spaceName),
                     variant: ButtonVariant.primary,
                     expand: true,
                     busy: _joining,
@@ -229,7 +232,7 @@ class _JoinState extends State<_Join> {
                     ),
                 ];
                 return snapshot.data == null
-                    ? LoadingSkeleton(label: 'Loading the invite', children: preview)
+                    ? LoadingSkeleton(label: context.l10n.peopleInviteLoading, children: preview)
                     : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: preview);
               },
             ),
@@ -248,22 +251,22 @@ class SpacesMenuButton extends StatelessWidget {
   Widget build(BuildContext context) => Builder(
     builder: (anchor) => _TitleButton(
       icon: FLucideIcons.plus,
-      label: 'Join or create a Space',
+      label: context.l10n.shellJoinOrCreateSpace,
       onPressed: () async {
         final picked = await showGlassMenu(
           anchor,
-          label: 'Join or create',
-          items: const [
+          label: context.l10n.shellJoinOrCreate,
+          items: [
             GlassMenuItem(
               icon: FLucideIcons.link,
-              label: 'Join with an invite',
-              hint: 'Paste a duvet.chat link',
+              label: context.l10n.shellJoinWithInvite,
+              hint: context.l10n.shellPasteDuvetLink,
               value: 'join',
             ),
             GlassMenuItem(
               icon: FLucideIcons.plus,
-              label: 'Create a Space',
-              hint: 'Start your own community',
+              label: context.l10n.shellCreateSpace,
+              hint: context.l10n.shellStartCommunity,
               value: 'create',
             ),
           ],
@@ -288,9 +291,12 @@ class LaunchpadOptionsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _TitleButton(
     icon: FLucideIcons.slidersHorizontal,
-    label: 'View and sort Spaces',
-    onPressed: () =>
-        showGlassDialogSheet<void>(context, label: 'View and sort Spaces', builder: (_) => const _LaunchpadOptions()),
+    label: context.l10n.shellViewSortSpaces,
+    onPressed: () => showGlassDialogSheet<void>(
+      context,
+      label: context.l10n.shellViewSortSpaces,
+      builder: (_) => const _LaunchpadOptions(),
+    ),
   );
 }
 
@@ -322,26 +328,26 @@ class _LaunchpadOptions extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('View and sort', style: DuvetType.title.copyWith(color: colors.foreground)),
+          Text(context.l10n.shellViewSort, style: DuvetType.title.copyWith(color: colors.foreground)),
           const SizedBox(height: 16),
-          group('View', [
-            for (final (view, label) in const [
-              (SpaceView.grid, 'Grid'),
-              (SpaceView.list, 'List'),
-              (SpaceView.cards, 'Cards'),
+          group(context.l10n.shellView, [
+            for (final (view, label) in [
+              (SpaceView.grid, context.l10n.shellViewGrid),
+              (SpaceView.list, context.l10n.shellViewList),
+              (SpaceView.cards, context.l10n.shellViewCards),
             ])
               DuvetChip(label: label, selected: choice.view == view, onTap: () => prefs.setView(view)),
           ]),
           const SizedBox(height: 16),
-          group('Order', [
-            for (final (sort, label) in const [
-              (SpaceSort.gateway, 'As Duvet lists them'),
-              (SpaceSort.alphabetical, 'By name'),
+          group(context.l10n.shellOrder, [
+            for (final (sort, label) in [
+              (SpaceSort.gateway, context.l10n.shellSortGateway),
+              (SpaceSort.alphabetical, context.l10n.shellSortName),
             ])
               DuvetChip(label: label, selected: choice.sort == sort, onTap: () => prefs.setSort(sort)),
           ]),
           const SizedBox(height: 8),
-          Text('Kept on this device.', style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
+          Text(context.l10n.shellKeptOnDevice, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
         ],
       ),
     );
@@ -397,7 +403,7 @@ Future<void> showCreateSpaceSheet(BuildContext context) async {
   if (spaceId == null || !context.mounted) return;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
-      builder: (_) => SpaceDirectory(spaceId: spaceId, name: 'New Space'),
+      builder: (_) => SpaceDirectory(spaceId: spaceId, name: context.l10n.shellNewSpace),
     ),
   );
 }
@@ -455,7 +461,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
             // The API's reason (the 100-Space limit, say), or that no answer
             // came and the Space may have been made.
             ActionFailed(:final message) => message,
-            _ => 'Couldn’t create the Space',
+            _ => context.l10n.shellCreateSpaceFailed,
           },
         );
       }
@@ -497,7 +503,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
                         Semantics(
                           container: true,
                           button: true,
-                          label: _icon == null ? 'Add a Space icon' : 'Change the Space icon',
+                          label: _icon == null ? context.l10n.shellAddSpaceIcon : context.l10n.shellChangeSpaceIcon,
                           excludeSemantics: true,
                           onTap: _pickIcon,
                           child: GestureDetector(
@@ -520,7 +526,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          name.isEmpty ? 'Your Space' : name,
+                          name.isEmpty ? context.l10n.shellYourSpace : name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: DuvetType.rowTitle.copyWith(
@@ -528,38 +534,41 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text('1 online', style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
+                        Text(
+                          context.l10n.shellOnlineCount(1),
+                          style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                        ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Tap the square to add an icon',
+                  context.l10n.shellTapSquareIcon,
                   textAlign: TextAlign.center,
                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                 ),
                 const SizedBox(height: 24),
                 DuvetTextField(
-                  label: 'Name',
+                  label: context.l10n.commonName,
                   controller: _name,
                   autofocus: true,
                   textInputAction: TextInputAction.next,
-                  error: name.runes.length > _maxName ? 'Up to $_maxName characters' : null,
-                  helper: '${name.runes.length} of $_maxName characters',
+                  error: name.runes.length > _maxName ? context.l10n.commonUpToChars(_maxName) : null,
+                  helper: context.l10n.commonCharsOf(name.runes.length, _maxName),
                 ),
                 const SizedBox(height: 24),
                 DuvetTextField(
-                  label: 'What’s it about? · optional',
+                  label: context.l10n.shellSpaceAboutLabel,
                   controller: _about,
-                  hint: 'Shown on invites',
+                  hint: context.l10n.shellShownOnInvites,
                   maxLines: 4,
-                  error: about.runes.length > _maxAbout ? 'Up to $_maxAbout characters' : null,
-                  helper: '${about.runes.length} of $_maxAbout characters',
+                  error: about.runes.length > _maxAbout ? context.l10n.commonUpToChars(_maxAbout) : null,
+                  helper: context.l10n.commonCharsOf(about.runes.length, _maxAbout),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Rooms, roles and invites come next.',
+                  context.l10n.shellCreateSpaceNext,
                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                 ),
                 if (_error != null)
@@ -575,9 +584,9 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
             left: 0,
             right: 0,
             child: GlassTopBar(
-              title: const Text('New Space'),
+              title: Text(context.l10n.shellNewSpace),
               actions: const [],
-              leading: TextAction(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
+              leading: TextAction(label: context.l10n.commonCancel, onPressed: () => Navigator.of(context).pop()),
             ),
           ),
           Positioned(
@@ -589,7 +598,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + padding.bottom),
                 child: DuvetButton(
-                  label: 'Create Space',
+                  label: context.l10n.shellCreateSpaceButton,
                   variant: ButtonVariant.primary,
                   expand: true,
                   busy: _creating,
@@ -614,7 +623,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
 Future<bool> deleteSpace(BuildContext context, Space space) async {
   final sure = await showGlassDialogSheet<bool>(
     context,
-    label: 'Delete ${space.name}?',
+    label: context.l10n.spaceDeleteNamed(space.name),
     builder: (context) => _DeleteSpace(space: space),
   );
   if (sure != true || !context.mounted) return false;
@@ -625,7 +634,7 @@ Future<bool> deleteSpace(BuildContext context, Space space) async {
     if (context.mounted) {
       showFToast(
         context: context,
-        title: Text(e is ActionFailed ? e.message : 'Couldn’t delete the Space'),
+        title: Text(e is ActionFailed ? e.message : context.l10n.spaceDeleteFailed),
         duration: const Duration(seconds: 4),
       );
     }
@@ -667,23 +676,32 @@ class _DeleteSpaceState extends State<_DeleteSpace> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Delete ${widget.space.name}?', style: DuvetType.title.copyWith(color: colors.foreground)),
-          const SizedBox(height: 12),
           Text(
-            'It goes for everyone in it, with its rooms and messages. Type its name to delete it.',
-            style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
+            context.l10n.spaceDeleteNamed(widget.space.name),
+            style: DuvetType.title.copyWith(color: colors.foreground),
           ),
+          const SizedBox(height: 12),
+          Text(context.l10n.spaceDeleteBody, style: DuvetType.snippet.copyWith(color: colors.mutedForeground)),
           const SizedBox(height: 16),
-          DuvetTextField(label: 'Space name', hint: widget.space.name, controller: _name, autofocus: true),
+          DuvetTextField(
+            label: context.l10n.peopleAddSpaceNameLabel,
+            hint: widget.space.name,
+            controller: _name,
+            autofocus: true,
+          ),
           const SizedBox(height: 24),
           DuvetButton(
-            label: 'Delete Space',
+            label: context.l10n.spaceDeleteButton,
             variant: ButtonVariant.destructive,
             expand: true,
             onPressed: matches ? () => Navigator.of(context).pop(true) : null,
           ),
           const SizedBox(height: 12),
-          DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+          DuvetButton(
+            label: context.l10n.commonCancel,
+            expand: true,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
         ],
       ),
     );
@@ -699,19 +717,19 @@ Room? inviteRoomOf(ChatRepository repository, Space space) => space.rooms
 Future<void> showInviteSheet(BuildContext context, {required Space space, required Room room}) =>
     showGlassDialogSheet<void>(
       context,
-      label: 'Invite people to ${space.name}',
+      label: context.l10n.peopleInvitePeopleTo(space.name),
       builder: (context) => _Invite(space: space, room: room),
     );
 
 /// How long an invite link works, as the desktop offers it; null never ends.
-const inviteExpiries = <(String, Duration?)>[
-  ('30 minutes', Duration(minutes: 30)),
-  ('1 hour', Duration(hours: 1)),
-  ('6 hours', Duration(hours: 6)),
-  ('12 hours', Duration(hours: 12)),
-  ('1 day', Duration(days: 1)),
-  ('7 days', Duration(days: 7)),
-  ('Never', null),
+List<(String, Duration?)> get inviteExpiries => [
+  (deviceL10n.peopleExpiry30Minutes, Duration(minutes: 30)),
+  (deviceL10n.peopleExpiry1Hour, Duration(hours: 1)),
+  (deviceL10n.peopleExpiry6Hours, Duration(hours: 6)),
+  (deviceL10n.peopleExpiry12Hours, Duration(hours: 12)),
+  (deviceL10n.peopleExpiry1Day, Duration(days: 1)),
+  (deviceL10n.peopleExpiry7Days, Duration(days: 7)),
+  (deviceL10n.peopleInviteNever, null),
 ];
 
 /// Seven days unless the user picks otherwise, as on the desktop.
@@ -766,18 +784,18 @@ class _InviteState extends State<_Invite> {
               Semantics(
                 header: true,
                 child: Text(
-                  'Invite people to ${widget.space.name}',
+                  context.l10n.peopleInvitePeopleTo(widget.space.name),
                   style: DuvetType.title.copyWith(color: colors.foreground),
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'They’ll land in #${widget.room.name}.',
+                context.l10n.peopleInviteLandIn(widget.room.name),
                 style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
               ),
               const SizedBox(height: 16),
               Text(
-                'Invite link',
+                context.l10n.peopleInviteLink,
                 style: DuvetType.caption.copyWith(color: colors.foreground, fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 8),
@@ -796,9 +814,9 @@ class _InviteState extends State<_Invite> {
                         snapshot.hasError
                             ? switch (snapshot.error) {
                                 final ActionFailed f => f.message,
-                                _ => 'Couldn’t make a link',
+                                _ => context.l10n.peopleInviteMakeFailed,
                               }
-                            : (link?.replaceFirst('https://', '') ?? 'Making a link…'),
+                            : (link?.replaceFirst('https://', '') ?? context.l10n.peopleInviteMaking),
                         maxLines: snapshot.hasError ? 3 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: snapshot.hasError
@@ -808,14 +826,14 @@ class _InviteState extends State<_Invite> {
                     ),
                     if (snapshot.hasError)
                       TextAction(
-                        label: 'Try again',
+                        label: context.l10n.commonTryAgain,
                         onPressed: () => setState(() {
                           _link = _make();
                         }),
                       )
                     else
                       TextAction(
-                        label: 'Copy',
+                        label: context.l10n.commonCopy,
                         onPressed: link == null
                             ? null
                             : () async {
@@ -823,7 +841,7 @@ class _InviteState extends State<_Invite> {
                                 if (context.mounted) {
                                   showFToast(
                                     context: context,
-                                    title: const Text('Link copied'),
+                                    title: Text(context.l10n.commonLinkCopied),
                                     duration: const Duration(seconds: 3),
                                   );
                                 }
@@ -837,14 +855,14 @@ class _InviteState extends State<_Invite> {
                 Semantics(
                   liveRegion: true,
                   child: Text(switch (inviteExpiries[made!.$2]) {
-                    (_, null) => 'This link never expires.',
-                    (final label, _) => 'This link expires in $label.',
+                    (_, null) => context.l10n.peopleInviteNeverExpires,
+                    (final label, _) => context.l10n.peopleInviteExpiresIn(label),
                   }, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
                 ),
               ],
               const SizedBox(height: 16),
               Text(
-                'Expires after',
+                context.l10n.peopleInviteExpiresAfter,
                 style: DuvetType.caption.copyWith(color: colors.foreground, fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 8),
@@ -865,13 +883,15 @@ class _InviteState extends State<_Invite> {
               ),
               const SizedBox(height: 24),
               DuvetButton(
-                label: 'Share link',
+                label: context.l10n.peopleShareLink,
                 icon: FLucideIcons.share2,
                 variant: ButtonVariant.primary,
                 expand: true,
                 onPressed: link == null
                     ? null
-                    : () => SharePlus.instance.share(ShareParams(text: link, subject: 'Join ${widget.space.name}')),
+                    : () => SharePlus.instance.share(
+                        ShareParams(text: link, subject: context.l10n.peopleJoinSpace(widget.space.name)),
+                      ),
               ),
             ],
           );
@@ -891,22 +911,32 @@ Future<void> showSpaceMenu(BuildContext anchor, {required Space space}) async {
     items: [
       GlassMenuItem(
         icon: FLucideIcons.userPlus,
-        label: 'Invite people',
+        label: anchor.l10n.peopleInviteTitle,
         value: 'invite',
-        hint: inviteRoom == null ? 'Not allowed in this Space' : null,
+        hint: inviteRoom == null ? anchor.l10n.peopleNotAllowedHere : null,
       ),
       if (anchor.repository.spaceProfile(space.id)?.helpsRun ?? false)
-        const GlassMenuItem(icon: FLucideIcons.settings, label: 'Space settings', value: 'settings')
+        GlassMenuItem(icon: FLucideIcons.settings, label: anchor.l10n.spaceSettings, value: 'settings')
       // Any member may see them, as on the desktop; only those who manage them change them.
       else
-        const GlassMenuItem(icon: FLucideIcons.smile, label: 'Emojis and stickers', value: 'assets'),
-      const GlassMenuItem(icon: FLucideIcons.checkCheck, label: 'Mark all as read', value: 'read'),
-      const GlassMenuItem(icon: FLucideIcons.bell, label: 'Notifications', value: 'notifications'),
+        GlassMenuItem(icon: FLucideIcons.smile, label: anchor.l10n.spaceEmojisAndStickers, value: 'assets'),
+      GlassMenuItem(icon: FLucideIcons.checkCheck, label: anchor.l10n.shellMarkAllRead, value: 'read'),
+      GlassMenuItem(icon: FLucideIcons.bell, label: anchor.l10n.shellNotificationsMenu, value: 'notifications'),
       // Its owner can't leave it: they delete it.
       if (anchor.repository.spaceProfile(space.id)?.owner ?? false)
-        const GlassMenuItem(icon: FLucideIcons.trash2, label: 'Delete Space', value: 'delete', destructive: true)
+        GlassMenuItem(
+          icon: FLucideIcons.trash2,
+          label: anchor.l10n.spaceDeleteButton,
+          value: 'delete',
+          destructive: true,
+        )
       else
-        const GlassMenuItem(icon: FLucideIcons.logOut, label: 'Leave Space', value: 'leave', destructive: true),
+        GlassMenuItem(
+          icon: FLucideIcons.logOut,
+          label: anchor.l10n.shellSpaceLeaveItem,
+          value: 'leave',
+          destructive: true,
+        ),
     ],
   );
   if (!anchor.mounted) return;
@@ -918,7 +948,7 @@ Future<void> showSpaceMenu(BuildContext anchor, {required Space space}) async {
       } else {
         showFToast(
           context: anchor,
-          title: Text('You can’t invite people to ${space.name}. Ask someone who runs it for a link.'),
+          title: Text(anchor.l10n.peopleCantInviteTo(space.name)),
           duration: const Duration(seconds: 4),
         );
       }
@@ -935,28 +965,35 @@ Future<void> showSpaceMenu(BuildContext anchor, {required Space space}) async {
     case 'leave':
       final sure = await showGlassDialogSheet<bool>(
         anchor,
-        label: 'Leave ${space.name}?',
+        label: anchor.l10n.shellLeaveSpaceNamed(space.name),
         builder: (context) => Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Leave ${space.name}?', style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+              Text(
+                context.l10n.shellLeaveSpaceNamed(space.name),
+                style: DuvetType.title.copyWith(color: context.theme.colors.foreground),
+              ),
               const SizedBox(height: 12),
               Text(
-                'You’ll need a new invite to come back.',
+                context.l10n.shellLeaveSpaceBody,
                 style: DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground),
               ),
               const SizedBox(height: 24),
               DuvetButton(
-                label: 'Leave Space',
+                label: context.l10n.shellSpaceLeaveItem,
                 variant: ButtonVariant.destructive,
                 expand: true,
                 onPressed: () => Navigator.of(context).pop(true),
               ),
               const SizedBox(height: 12),
-              DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+              DuvetButton(
+                label: context.l10n.commonCancel,
+                expand: true,
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
             ],
           ),
         ),
@@ -967,7 +1004,7 @@ Future<void> showSpaceMenu(BuildContext anchor, {required Space space}) async {
         if (anchor.mounted) Navigator.of(anchor).maybePop();
       } catch (_) {
         if (anchor.mounted) {
-          showFToast(context: anchor, title: const Text('Couldn’t leave'), duration: const Duration(seconds: 3));
+          showFToast(context: anchor, title: Text(anchor.l10n.shellLeaveFailed), duration: const Duration(seconds: 3));
         }
       }
   }

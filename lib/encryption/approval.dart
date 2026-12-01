@@ -10,6 +10,7 @@ import '../e2e/conventions.dart' show qrFingerprint;
 import '../e2e/engine.dart';
 import '../e2e/host.dart' show CoreError;
 import '../e2e/notices.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import '../widgets/rows.dart';
 import 'device_setup.dart' show fingerprintOf;
@@ -18,46 +19,39 @@ import 'qr.dart';
 // The approving device's words, as the desktop's say them (its en.json), and the scan's, which only Android has. A new
 // device's name is whatever wrote its request says, which the fingerprint doesn't bind: it's quoted as the device's
 // own word on a line of its own, never in a title or in what to compare or type (mobile#353).
-const approvalAsks = 'A new device asks to read your encrypted conversations.';
-const approvalUnfinished =
-    "It was approved here before, but didn't finish setting up: it's taken off your device list first, then approved "
-    'again.';
-String approvalName(String name) => 'The device calls itself “$name”.';
+String get approvalAsks => deviceL10n.e2eApprovalAsks;
+String get approvalUnfinished => deviceL10n.e2eApprovalUnfinished;
+String approvalName(String name) => deviceL10n.e2eApprovalName(name);
 
 /// What the new device's fingerprint is compared with, word for word as every approver of the desktop's says it (its
 /// box's COMPARE_WITH_THE_BOX, its page's e2e_approval_fingerprint_line): a computer's Duvet shows it in a box of its
 /// own, outside its window, as a script in its page could draw another there, and one that shows it only in its window
 /// isn't approved; Duvet in a browser shows it on its page (mobile#363, the re-review's RC1). A phone draws its own.
-const approvalFingerprintLine =
-    "Approve it only if it's the device you're setting up now, and it shows the same 16 characters. The Duvet app on a "
-    "computer shows them in a box of its own, outside its window: don't approve it if they're only in its window. "
-    'Duvet in a browser shows them on its page.';
-const approvalNo = 'No';
-const approvalYes = "It's mine";
-const approvalTitle = 'Approve your new device';
-const approvalWaiting = 'Waiting for your new device…';
-const approvalCodeFor = 'Type this code into your new device:';
-const approvalConfirm = 'Confirm';
-const approvalFailed = "Couldn't approve the device. Check your connection, then try again.";
-const approvalListed = 'This device is set up for your account already.';
-const approvalOverHere = "This approval can't go on any more: start it again on the new device.";
-const approvalClose = 'Close';
-const approvalWaits = "A device you approved is still setting up: you can change your devices once it's done.";
-const anotherWaits = "A device you approved is still setting up: approve another once it's done.";
-const deviceUnfinished =
-    "A device you approved didn't finish setting up: approve it again from that device, or remove it here.";
-const scanTitle = 'Set up a new device';
-const scanLine = 'Point the camera at the code your new device shows.';
-final cameraUnavailable =
-    "Duvet can't use the camera here. On your new device, tap «${Notice.useCode.text}»: this device asks you then.";
-const notACode = "This isn't a code for setting up a device.";
-const notYours = "This code is for a device that isn't signed in to your account.";
-const scanCheckFailed = "Couldn't check this code. Try again.";
-const scanSent = 'Your new device finishes setting up now.';
-const scanUnsent = "Couldn't reach your new device. Try again.";
-const scanOver = "This approval can't go on any more: scan your new device's code again.";
-const tryAgain = 'Try again';
-const scanAgain = 'Scan again';
+String get approvalFingerprintLine => deviceL10n.e2eApprovalFingerprintLine;
+String get approvalNo => deviceL10n.e2eApprovalNo;
+String get approvalYes => deviceL10n.e2eApprovalYes;
+String get approvalTitle => deviceL10n.e2eApprovalTitle;
+String get approvalWaiting => deviceL10n.e2eApprovalWaiting;
+String get approvalCodeFor => deviceL10n.e2eApprovalCode;
+String get approvalConfirm => deviceL10n.e2eApprovalConfirm;
+String get approvalFailed => deviceL10n.e2eApprovalFailed;
+String get approvalListed => deviceL10n.e2eApprovalListed;
+String get approvalOverHere => deviceL10n.e2eApprovalOverHere;
+String get approvalClose => deviceL10n.e2eApprovalClose;
+String get approvalWaits => deviceL10n.e2eApprovalWaits;
+String get anotherWaits => deviceL10n.e2eApprovalAnotherWaits;
+String get deviceUnfinished => deviceL10n.e2eDeviceUnfinished;
+String get scanTitle => deviceL10n.e2eScanTitle;
+String get scanLine => deviceL10n.e2eScanLine;
+String get cameraUnavailable => deviceL10n.e2eScanCameraUnavailable(Notice.useCode.said);
+String get notACode => deviceL10n.e2eScanNotACode;
+String get notYours => deviceL10n.e2eScanNotYours;
+String get scanCheckFailed => deviceL10n.e2eScanCheckFailed;
+String get scanSent => deviceL10n.e2eScanSent;
+String get scanUnsent => deviceL10n.e2eScanUnsent;
+String get scanOver => deviceL10n.e2eScanOver;
+String get tryAgain => deviceL10n.commonTryAgain;
+String get scanAgain => deviceL10n.e2eScanAgain;
 
 /// What an approval's step that failed says: while another device this one approved sets up, why it waits (review
 /// 27's M5); anything else, to try again.
@@ -172,7 +166,7 @@ class ApprovalView extends StatelessWidget {
     final line = DuvetType.caption.copyWith(color: colors.mutedForeground);
     final phase = approval.phase;
     return _Page(
-      title: phase == ApprovalPhase.asked ? Notice.approvalAsk.text : approvalTitle,
+      title: phase == ApprovalPhase.asked ? Notice.approvalAsk.said : approvalTitle,
       children: [
         if (phase == ApprovalPhase.asked) ...[
           Text(approvalAsks, style: body),
@@ -207,7 +201,7 @@ class ApprovalView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            Notice.approvalConfirmAfter.text,
+            Notice.approvalConfirmAfter.said,
             style: DuvetType.body.copyWith(color: colors.foreground, fontWeight: FontWeight.w600),
           ),
         ],
@@ -243,7 +237,7 @@ class ApprovalView extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
-            DuvetButton(label: 'Cancel', expand: true, onPressed: busy ? null : onDecline),
+            DuvetButton(label: context.l10n.commonCancel, expand: true, onPressed: busy ? null : onDecline),
           ],
         },
       ],
@@ -444,7 +438,7 @@ class _ScanDevicePageState extends State<ScanDevicePage> {
             ] else if (asking) ...[
               Semantics(
                 header: true,
-                child: Text(Notice.approvalAsk.text, style: DuvetType.largeTitle.copyWith(color: colors.foreground)),
+                child: Text(Notice.approvalAsk.said, style: DuvetType.largeTitle.copyWith(color: colors.foreground)),
               ),
               const SizedBox(height: 16),
               Text(approvalAsks, style: DuvetType.body.copyWith(color: colors.foreground)),

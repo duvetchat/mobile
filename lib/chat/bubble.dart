@@ -162,8 +162,9 @@ class _Bubble extends StatelessWidget {
     // stop: two nodes with actions don't merge. They anchor where a long
     // press does.
     Map<CustomSemanticsAction, VoidCallback> actionsAt(BuildContext anchor) => {
-      if (repliable) const CustomSemanticsAction(label: 'Reply'): onReply,
-      if (onLongPress case final hold?) const CustomSemanticsAction(label: 'Message options'): () => hold(anchor),
+      if (repliable) CustomSemanticsAction(label: context.l10n.chatReply): onReply,
+      if (onLongPress case final hold?)
+        CustomSemanticsAction(label: context.l10n.chatMessageOptions): () => hold(anchor),
     };
 
     Widget bodyAt(BuildContext? anchor) {
@@ -336,9 +337,9 @@ class _Bubble extends StatelessWidget {
 
     // The time under the run's last bubble, or on a flat group's head line;
     // "edited" under the edited one.
-    final meta = [if (lastOfRun && !flat) _time(m.createdAt), if (m.edited) 'edited'].join(' · ');
+    final meta = [if (lastOfRun && !flat) _time(m.createdAt), if (m.edited) context.l10n.chatEdited].join(' · ');
     final status = switch (entry.delivery) {
-      _ when editing => _Caption(icon: FLucideIcons.pencil, text: 'Editing', style: secondary),
+      _ when editing => _Caption(icon: FLucideIcons.pencil, text: context.l10n.chatEditing, style: secondary),
       _Delivery.failed => _FailedActions(
         onRetry: tooLarge || m.filesGone ? null : onRetry,
         onDiscard: onDiscard,
@@ -347,7 +348,7 @@ class _Bubble extends StatelessWidget {
       ),
       _Delivery.sending when waiting => _Caption(
         icon: FLucideIcons.clock,
-        text: 'Waiting for connection',
+        text: context.l10n.chatWaitingForConnection,
         style: secondary,
       ),
       _Delivery.sending when m.attachments.isNotEmpty && !m.isVoice => _UploadStatus(
@@ -355,7 +356,7 @@ class _Bubble extends StatelessWidget {
         progress: progress ?? 0,
         onCancel: onCancelUpload,
       ),
-      _Delivery.sending when m.isVoice => _Caption(text: 'Sending…', style: secondary),
+      _Delivery.sending when m.isVoice => _Caption(text: context.l10n.chatVoiceNoteSending, style: secondary),
       _ when meta.isNotEmpty => _Caption(text: meta, style: secondary),
       _ => null,
     };
@@ -364,12 +365,14 @@ class _Bubble extends StatelessWidget {
     Widget avatar(double size) => Semantics(
       container: true,
       button: true,
-      label:
-          '${m.authorName}${m.fromWebhook
-              ? ', webhook,'
-              : m.fromBot
-              ? ', bot,'
-              : ''}’s profile',
+      label: context.l10n.chatAuthorProfile(
+        m.authorName,
+        m.fromWebhook
+            ? 'webhook'
+            : m.fromBot
+            ? 'bot'
+            : 'other',
+      ),
       excludeSemantics: true,
       onTap: onOpenAuthor,
       child: GestureDetector(
@@ -555,7 +558,7 @@ class _FlatHead extends StatelessWidget {
   static String _when(DateTime t) {
     final now = time.clock.now();
     final today = t.year == now.year && t.month == now.month && t.day == now.day;
-    return today ? 'Today at ${_Bubble._time(t)}' : _Bubble._time(t);
+    return today ? deviceL10n.chatTodayAt(_Bubble._time(t)) : _Bubble._time(t);
   }
 
   @override
@@ -702,7 +705,7 @@ class _MessagesSkeleton extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: 'Loading messages',
+      label: context.l10n.chatLoadingMessages,
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) => ClipRect(
@@ -872,13 +875,13 @@ class _EphemeralNote extends StatelessWidget {
             ExcludeSemantics(child: Icon(FLucideIcons.eye, size: 14, color: colors.mutedForeground)),
             const SizedBox(width: 4),
             Flexible(
-              child: Text('Only you can see this', maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+              child: Text(context.l10n.chatEphemeralNote, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
             ),
             ExcludeSemantics(child: Text(' · ', style: style)),
             Semantics(
               container: true,
               button: true,
-              label: 'Dismiss message',
+              label: context.l10n.chatEphemeralDismiss,
               excludeSemantics: true,
               onTap: onDismiss,
               child: GestureDetector(
@@ -886,7 +889,7 @@ class _EphemeralNote extends StatelessWidget {
                 onTap: onDismiss,
                 child: Center(
                   child: Text(
-                    'Dismiss message',
+                    context.l10n.chatEphemeralDismiss,
                     style: style.copyWith(color: context.duvet.accentText, fontWeight: FontWeight.w500),
                   ),
                 ),
@@ -950,13 +953,16 @@ class _ThinkingState extends State<_Thinking> {
           ExcludeSemantics(child: Icon(FLucideIcons.circleAlert, size: 16, color: colors.destructive)),
           const SizedBox(width: 6),
           Flexible(
-            child: Text('The application did not respond', style: DuvetType.body.copyWith(color: colors.destructive)),
+            child: Text(
+              context.l10n.chatInteractionNoResponse,
+              style: DuvetType.body.copyWith(color: colors.destructive),
+            ),
           ),
         ],
       );
     }
     return Text(
-      '${widget.name} is thinking…',
+      context.l10n.chatBotThinking(widget.name),
       style: DuvetType.body.copyWith(color: colors.mutedForeground, fontStyle: FontStyle.italic),
     );
   }
@@ -1005,10 +1011,10 @@ class _FailedActions extends StatelessWidget {
     return Semantics(
       container: true,
       label: filesGone
-          ? 'Message not sent: ${Notice.filesGone.text}'
+          ? context.l10n.chatNotSentReason(Notice.filesGone.said)
           : tooLarge
-          ? 'Message not sent: too large'
-          : 'Message not sent',
+          ? context.l10n.chatNotSentTooLarge
+          : context.l10n.chatNotSent,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
@@ -1020,20 +1026,20 @@ class _FailedActions extends StatelessWidget {
               child: ExcludeSemantics(
                 child: Text(
                   filesGone
-                      ? Notice.filesGone.text
+                      ? Notice.filesGone.said
                       : tooLarge
-                      ? 'Too large to send'
-                      : 'Not sent',
+                      ? context.l10n.chatTooLargeToSend
+                      : context.l10n.chatNotSentShort,
                   style: DuvetType.caption.copyWith(color: colors.destructive),
                 ),
               ),
             ),
             if (onRetry != null) ...[
               const SizedBox(width: 12),
-              action('Retry', tokens.accentText, onRetry, icon: FLucideIcons.rotateCw),
+              action(context.l10n.commonRetry, tokens.accentText, onRetry, icon: FLucideIcons.rotateCw),
             ],
             const SizedBox(width: 12),
-            action('Delete', colors.destructive, onDiscard),
+            action(context.l10n.commonDelete, colors.destructive, onDiscard),
           ],
         ),
       ),
@@ -1055,7 +1061,9 @@ class _UploadStatus extends StatelessWidget {
     final tokens = context.duvet;
     final current = math.min(files.length, uploadingIndex(files, progress) + 1);
     final percent = (progress * 100).round();
-    final text = files.length == 1 ? 'Uploading · $percent%' : 'Uploading $current of ${files.length} · $percent%';
+    final text = files.length == 1
+        ? context.l10n.chatUploading(percent)
+        : context.l10n.chatUploadingOf(current, files.length, percent);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
@@ -1077,7 +1085,7 @@ class _UploadStatus extends StatelessWidget {
             Semantics(
               container: true,
               button: true,
-              label: 'Cancel upload',
+              label: context.l10n.chatUploadCancel,
               excludeSemantics: true,
               onTap: onCancel,
               child: GestureDetector(
@@ -1087,7 +1095,7 @@ class _UploadStatus extends StatelessWidget {
                   height: 40,
                   child: Center(
                     child: Text(
-                      'Cancel',
+                      context.l10n.commonCancel,
                       style: DuvetType.caption.copyWith(color: tokens.accentText, fontWeight: FontWeight.w500),
                     ),
                   ),
@@ -1115,7 +1123,7 @@ class _ReplyRef extends StatelessWidget {
     if (reply.deleted) {
       return Semantics(
         container: true,
-        label: 'Original message was deleted',
+        label: context.l10n.chatQuoteDeleted,
         excludeSemantics: true,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
@@ -1126,7 +1134,7 @@ class _ReplyRef extends StatelessWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  'Original message was deleted',
+                  context.l10n.chatQuoteDeleted,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: DuvetType.caption.copyWith(color: colors.mutedForeground, fontStyle: FontStyle.italic),
@@ -1143,11 +1151,11 @@ class _ReplyRef extends StatelessWidget {
       emojiNameOf: (id) => directory.emojiOf(id)?.name,
       roomNameOf: (id) => directory.roomOf(id)?.name,
     ).trim();
-    final shown = text.isEmpty ? 'a message' : text;
+    final shown = text.isEmpty ? context.l10n.chatAMessage : text;
     return Semantics(
       container: true,
       button: true,
-      label: 'Replying to ${reply.authorName}: $shown. Jump to message',
+      label: context.l10n.chatReplyingToLabel(reply.authorName, shown),
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
@@ -1205,7 +1213,8 @@ class _UsedRef extends StatelessWidget {
     return Semantics(
       container: true,
       button: onTap != null,
-      label: '${used.userName} used $what${onTap == null ? '' : '. Jump to message'}',
+      label:
+          '${context.l10n.chatUsed(used.userName, what)}${onTap == null ? '' : '. ${context.l10n.chatJumpToMessage}'}',
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
@@ -1223,9 +1232,10 @@ class _UsedRef extends StatelessWidget {
                 child: Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: used.userName, style: strong),
-                      const TextSpan(text: ' used '),
-                      TextSpan(text: what, style: strong),
+                      ...marked(context.l10n.chatUsed(_markA, _markB), {
+                        _markA: TextSpan(text: used.userName, style: strong),
+                        _markB: TextSpan(text: what, style: strong),
+                      }),
                     ],
                   ),
                   maxLines: 1,
@@ -1277,7 +1287,7 @@ class _Reactions extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       onTap: onTap,
-      customSemanticsActions: {const CustomSemanticsAction(label: 'See who reacted'): ?onLongPress},
+      customSemanticsActions: {CustomSemanticsAction(label: context.l10n.chatSeeWhoReacted): ?onLongPress},
       child: Pressable(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -1315,7 +1325,7 @@ class _Reactions extends StatelessWidget {
               final image = r.emojiId == null ? null : directory.emojiImageOf(r.emojiId!);
               final name = _reactionName(r, directory);
               return chip(
-                label: '$name ${r.count}${mine ? ', you reacted' : ''}',
+                label: '$name ${r.count}${mine ? context.l10n.chatYouReactedSuffix : ''}',
                 mine: mine,
                 toggled: mine,
                 onTap: () => onReact(r.emoji, r.emojiId),
@@ -1347,7 +1357,7 @@ class _Reactions extends StatelessWidget {
               );
             }(),
           chip(
-            label: 'Add reaction',
+            label: context.l10n.chatReactionAdd,
             onTap: onMore,
             child: Icon(FLucideIcons.smilePlus, size: 16, color: colors.mutedForeground),
           ),
@@ -1376,11 +1386,11 @@ class _DaySeparator extends StatelessWidget {
 
 /// Before the first unread message: "New messages" between two hairlines.
 class _NewMessagesDivider extends StatelessWidget {
-  final String text;
+  final String? text;
 
   /// The thread's "3 replies": `ink-secondary`, regular.
   final bool quiet;
-  const _NewMessagesDivider({this.text = 'New messages', this.quiet = false, super.key});
+  const _NewMessagesDivider({this.text, this.quiet = false, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1394,7 +1404,7 @@ class _NewMessagesDivider extends StatelessWidget {
             hairline,
             const SizedBox(width: 12),
             Text(
-              text,
+              text ?? context.l10n.chatNewMessages,
               style: DuvetType.caption.copyWith(
                 color: quiet ? context.theme.colors.mutedForeground : context.theme.colors.foreground,
                 fontWeight: quiet ? FontWeight.w400 : FontWeight.w500,
@@ -1443,12 +1453,13 @@ class _NoticeState extends State<_Notice> {
     return Builder(
       builder: (anchor) => Semantics(
         container: true,
-        label: '${widget.who} pinned a message to this ${widget.where}',
+        label: context.l10n.chatPinNoticeLabel(widget.who, widget.where),
         excludeSemantics: true,
         customSemanticsActions: {
-          const CustomSemanticsAction(label: 'Show the message'): ?widget.onJump,
-          const CustomSemanticsAction(label: 'See all pinned messages'): widget.onPins,
-          if (widget.onHold case final onHold?) const CustomSemanticsAction(label: 'Options'): () => onHold(anchor),
+          CustomSemanticsAction(label: context.l10n.chatShowTheMessage): ?widget.onJump,
+          CustomSemanticsAction(label: context.l10n.chatSeeAllPinned): widget.onPins,
+          if (widget.onHold case final onHold?)
+            CustomSemanticsAction(label: context.l10n.commonOptions): () => onHold(anchor),
         },
         child: GestureDetector(
           onLongPress: widget.onHold == null ? null : () => widget.onHold!(anchor),
@@ -1463,12 +1474,15 @@ class _NoticeState extends State<_Notice> {
                   child: Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: widget.who, style: link),
-                        const TextSpan(text: ' pinned '),
-                        TextSpan(text: 'a message', style: link, recognizer: widget.onJump == null ? null : _jump),
-                        TextSpan(text: ' to this ${widget.where}. See all '),
-                        TextSpan(text: 'pinned messages', style: link, recognizer: _pins),
-                        const TextSpan(text: '.'),
+                        ...marked(context.l10n.chatPinNotice(_markA, _markB, widget.where, _markC), {
+                          _markA: TextSpan(text: widget.who, style: link),
+                          _markB: TextSpan(
+                            text: context.l10n.chatPinNoticeMessage,
+                            style: link,
+                            recognizer: widget.onJump == null ? null : _jump,
+                          ),
+                          _markC: TextSpan(text: context.l10n.chatPinNoticePins, style: link, recognizer: _pins),
+                        }),
                       ],
                     ),
                     textAlign: TextAlign.center,
@@ -1501,7 +1515,7 @@ class _CallNoticeRow extends StatelessWidget {
         label: '${line.before}${line.name}${line.after}',
         excludeSemantics: true,
         customSemanticsActions: {
-          if (onHold case final onHold?) const CustomSemanticsAction(label: 'Options'): () => onHold(anchor),
+          if (onHold case final onHold?) CustomSemanticsAction(label: context.l10n.commonOptions): () => onHold(anchor),
         },
         child: GestureDetector(
           onLongPress: onHold == null ? null : () => onHold!(anchor),
@@ -1560,7 +1574,7 @@ class _SharedNoticeRow extends StatelessWidget {
         label: parts.map((part) => part.text).join(),
         excludeSemantics: true,
         customSemanticsActions: {
-          if (onHold case final onHold?) const CustomSemanticsAction(label: 'Options'): () => onHold(anchor),
+          if (onHold case final onHold?) CustomSemanticsAction(label: context.l10n.commonOptions): () => onHold(anchor),
         },
         child: GestureDetector(
           onLongPress: onHold == null ? null : () => onHold!(anchor),
@@ -1641,7 +1655,7 @@ class _LoadingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: Notice.loadingMessage.text,
+    label: Notice.loadingMessage.said,
     child: SkeletonBox(width: min(maxWidth, 160), height: 14, borderRadius: BorderRadius.circular(4)),
   );
 }
@@ -1688,4 +1702,24 @@ class _WaitingRow extends StatelessWidget {
       ),
     );
   }
+}
+
+// What a sentence's parts that stand out are while it's put together: characters no text holds.
+const _markA = '\u0001';
+const _markB = '\u0002';
+const _markC = '\u0003';
+
+/// [sentence] as spans: its text as it is, each of [parts]' marks as its span, wherever the language put it.
+List<InlineSpan> marked(String sentence, Map<String, InlineSpan> parts) {
+  final spans = <InlineSpan>[];
+  var at = 0;
+  for (var i = 0; i < sentence.length; i++) {
+    final part = parts[sentence[i]];
+    if (part == null) continue;
+    if (i > at) spans.add(TextSpan(text: sentence.substring(at, i)));
+    spans.add(part);
+    at = i + 1;
+  }
+  if (at < sentence.length) spans.add(TextSpan(text: sentence.substring(at)));
+  return spans;
 }
