@@ -105,7 +105,7 @@ void main() {
       await pumpApp(tester, setUp: (r) => r.spaces.value = [_guild()]);
       await openGeneral(tester);
       expect(find.text('Crits on fridays'), findsOneWidget);
-      expect(find.bySemanticsLabel('Channel general, Crits on fridays, switch channel'), findsOneWidget);
+      expect(find.bySemanticsLabel('Room general, Crits on fridays, switch room'), findsOneWidget);
       semantics.dispose();
     });
 
@@ -118,7 +118,7 @@ void main() {
       await tester.pump();
       await tapLabel(tester, 'Save');
       expect(repository.admin.last, 'room~ r-general crits');
-      expect(find.bySemanticsLabel(RegExp('^Channel crits')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Room crits')), findsOneWidget);
 
       await tapLabel(tester, 'More');
       await tapLabel(tester, 'Edit description');
