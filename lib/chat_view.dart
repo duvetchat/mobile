@@ -853,11 +853,12 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     ) when _entries.every((e) => identical(e.message.withAttachmentLink(attachmentId, url), e.message))) {
       return;
     }
-    // A thread takes the replies to its messages, and its own sends.
+    // A thread takes the replies to its messages, and its own sends. A pin
+    // notice names the message it pins, but replies to nothing.
     if (widget.threadOf != null) {
-      if (event case MessageCreated(
-        :final message,
-      ) when !_entries.any((e) => e.message.id == message.reply?.messageId || _sameSend(e.message, message))) {
+      if (event case MessageCreated(:final message)
+          when message.isNotice ||
+              !_entries.any((e) => e.message.id == message.reply?.messageId || _sameSend(e.message, message))) {
         return;
       }
     }
