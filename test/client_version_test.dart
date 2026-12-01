@@ -60,7 +60,7 @@ void main() {
       requests.add(request);
       final json = switch (request.url.path) {
         '/api/auth/login' => {'token': 'access-1', 'session_token': 'refresh-1'},
-        '/api/users/@me' => {'id': _me, 'username': 'gaby', 'custom': '', 'created_at': _at, 'updated_at': _at},
+        '/api/users/@me' => {'id': _me, 'username': 'gaby', 'bio': null, 'created_at': _at, 'updated_at': _at},
         '/api/users/@me/conversations' => <Object>[],
         _ => null,
       };
