@@ -136,6 +136,78 @@ void richChat(FakeRepository r) => r.history['c-maya']!.addAll([
   ),
 ]);
 
+/// Storage with buckets of the user's own and files in each place (mobile#24).
+void storageOf(FakeRepository r) {
+  const mb = 1024 * 1024;
+  MyFile file(String id, String name, String type, int size) => MyFile(
+    id: id,
+    name: name,
+    contentType: type,
+    sizeBytes: size,
+    createdAt: DateTime(2026, 10, 20),
+    url: 'https://x.invalid/$name',
+  );
+  r.files = [
+    file('f1', 'launch-poster.png', 'image/png', 3 * mb),
+    file('f2', 'voice-note.ogg', 'audio/ogg', 220 * 1024),
+    file('f3', 'quarterly-report.pdf', 'application/pdf', 1200 * 1024),
+  ];
+  r.fileStorage['f1'] = 'b-bb';
+  r.usage = const StorageInfo(
+    used: 220 * 1024 + 1200 * 1024,
+    max: 5 * 1024 * mb,
+    uploadLimit: 25 * mb,
+    buckets: [
+      Bucket(id: 'b-bb', name: 'Backblaze', used: 640 * mb, active: true),
+      Bucket(id: 'b-r2', name: 'Old R2', max: 10 * 1024 * mb, uploadLimit: 50 * mb),
+    ],
+  );
+}
+
+/// The user's transfer to Backblaze, [moved] of its 10 files moved; [failed] stayed behind once it ended.
+StorageTransfer storageTransfer(TransferStatus status, {int moved = 3, int failed = 0}) => StorageTransfer(
+  id: 't-1',
+  ownerId: FakeRepository.me.id,
+  startedBy: FakeRepository.me.id,
+  targetBucketId: 'b-bb',
+  status: status,
+  totalFiles: 10,
+  totalBytes: 30 * 1024 * 1024,
+  movedFiles: moved,
+  movedBytes: moved * 3 * 1024 * 1024,
+  failedFiles: failed,
+);
+
+/// Taps what [label] names on a page, scrolled to from the page's top: its list builds what's in view.
+Future<void> tapOnPage(WidgetTester tester, Pattern label) async {
+  final page = find.byType(Scrollable).first;
+  final found = find.bySemanticsLabel(label);
+  await tester.drag(page, const Offset(0, 10000));
+  await tester.pumpAndSettle();
+  for (var i = 0; i < 30 && found.evaluate().isEmpty; i++) {
+    await tester.drag(page, const Offset(0, -200));
+    await tester.pumpAndSettle();
+  }
+  await Scrollable.ensureVisible(tester.element(found.first), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(found.hitTestable().first);
+  await tester.pumpAndSettle();
+}
+
+/// The user's storage page, with buckets and files.
+Future<void> storagePage(WidgetTester t, AppLocalizations l, FakeRepository r) async {
+  storageOf(r);
+  await tab(t, l.shellYou);
+  await section(t, l.settingsSectionAttachments);
+}
+
+/// One storage's files on the storage page, one of them picked to move.
+Future<void> storagePicked(WidgetTester t, AppLocalizations l, FakeRepository r) async {
+  await storagePage(t, l, r);
+  await tapOnPage(t, l.settingsStorageDefault);
+  await tapOnPage(t, RegExp(r'^voice-note\.ogg'));
+}
+
 final screens = <String, Future<void> Function(WidgetTester, AppLocalizations, FakeRepository)>{
   'rich chat': (t, l, r) async {
     richChat(r);
@@ -236,5 +308,55 @@ final screens = <String, Future<void> Function(WidgetTester, AppLocalizations, F
   'sign out': (t, l, _) async {
     await tab(t, l.shellYou);
     await section(t, l.settingsSignOut);
+  },
+  'storage': (t, l, r) async {
+    await storagePage(t, l, r);
+    r.transferUpdate(storageTransfer(TransferStatus.moving), live: false);
+    await t.pumpAndSettle();
+  },
+  'storage picked': storagePicked,
+  'move sheet': (t, l, r) async {
+    await storagePicked(t, l, r);
+    await tapLabel(t, l.storageMoveTo);
+  },
+  'move sheet refused': (t, l, r) async {
+    r.noRoom = const NotEnoughRoom('Not enough room in the target', 9 * 1024 * 1024);
+    await storagePicked(t, l, r);
+    await tapLabel(t, l.storageMoveTo);
+    // The sheet's button, under its title of the same words.
+    await t.tap(find.bySemanticsLabel(l.storageMoveCount(1)).hitTestable().last);
+    await t.pumpAndSettle();
+  },
+  'move sheet from a bucket': (t, l, r) async {
+    r.fileStorage['f3'] = 'b-r2';
+    await storagePage(t, l, r);
+    await tapOnPage(t, RegExp('^Old R2, '));
+    await tapLabel(t, l.storageMoveFiles);
+  },
+  'bucket files sheet': (t, l, r) async {
+    r.fileStorage['f3'] = 'b-r2';
+    await storagePage(t, l, r);
+    await tapOnPage(t, RegExp('^Old R2, '));
+    await tapLabel(t, l.commonDelete);
+    await tapLabel(t, l.bucketDelete);
+  },
+  'transfer ended': (t, l, r) async {
+    await storagePage(t, l, r);
+    r.failedFiles['t-1'] = [
+      (id: 'f9', name: 'scan-2024.pdf', size: 3 * 1024 * 1024, error: 'too large for the target'),
+    ];
+    r.transferUpdate(storageTransfer(TransferStatus.moving), live: false);
+    r.transferUpdate(storageTransfer(TransferStatus.done, moved: 9, failed: 1));
+    await t.pumpAndSettle();
+  },
+  'failed files': (t, l, r) async {
+    await storagePage(t, l, r);
+    r.failedFiles['t-1'] = [
+      (id: 'f9', name: 'scan-2024.pdf', size: 3 * 1024 * 1024, error: 'too large for the target'),
+    ];
+    r.transferUpdate(storageTransfer(TransferStatus.moving), live: false);
+    r.transferUpdate(storageTransfer(TransferStatus.done, moved: 9, failed: 1));
+    await t.pumpAndSettle();
+    await tapOnPage(t, l.storageTransferShowFailed);
   },
 };

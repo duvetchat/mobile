@@ -24,7 +24,18 @@ import 'login.dart';
 import 'people.dart';
 import 'sounds_settings.dart';
 import 'space_admin.dart'
-    show AdminPage, AdminPanel, SpaceSettingsPage, avatarSide, confirmDestructive, saveBannerImage, saveSquareImage;
+    show
+        AdminPage,
+        AdminPanel,
+        BucketFormPage,
+        SpaceSettingsPage,
+        adminToast,
+        adminTry,
+        avatarSide,
+        confirmDestructive,
+        saveBannerImage,
+        saveSquareImage;
+import 'storage.dart';
 import 'tabs.dart' show LiveIndicator;
 import 'shell.dart';
 import 'theme.dart';
@@ -1529,8 +1540,9 @@ String formatBytes(int bytes) {
 
 enum _FileFilter { all, largest, images, voice }
 
-/// Attachments, as the desktop's section: the storage used, by kind, and
-/// every file, to delete.
+/// Attachments, as the desktop's Attachments and S3 buckets sections: the storage used, by kind; the user's own
+/// buckets, to add, change, turn on or off and delete; and their files, everywhere or in one storage, to delete or to
+/// move to another storage.
 class MyFilesPage extends StatefulWidget {
   const MyFilesPage({super.key});
 
@@ -1543,26 +1555,74 @@ class _MyFilesPageState extends State<MyFilesPage> {
   StorageInfo? _storage;
   _FileFilter _filter = _FileFilter.all;
 
+  /// The storage whose files the list shows: [defaultStorage] or a bucket's ID; every storage's when null.
+  String? _location;
+
+  /// The files of [_location]'s picked to move.
+  final _picked = <String>{};
+
+  /// The user's transfer that ended while the page was open, until it's dismissed.
+  StorageTransfer? _ended;
+  StreamSubscription<StorageTransfer>? _ends;
+  Timer? _quiet;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_files == null) _load();
+    if (_ends != null) return;
+    final repository = context.repository;
+    _load();
+    unawaited(repository.loadTransfers());
+    // Only who started a transfer gets its updates: one started on another device is read again while it's quiet.
+    _quiet = Timer.periodic(const Duration(seconds: 5), (_) => repository.refreshTransfers());
+    _ends = repository.transferEnded.listen((t) {
+      if (!mounted || t.spaceId != null) return;
+      setState(() => _ended = t);
+      _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _quiet?.cancel();
+    _ends?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
     final repository = context.repository;
+    final location = _location;
     try {
-      final (files, storage) = await (repository.myFiles(), repository.storage()).wait;
-      if (mounted) {
-        setState(() {
-          _files = files;
-          _storage = storage;
-        });
-      }
+      final (files, storage) = await (repository.myFiles(bucket: location), repository.storage()).wait;
+      if (!mounted || location != _location) return;
+      setState(() {
+        _files = files;
+        _storage = storage;
+        _picked.retainAll({for (final f in files) f.id});
+      });
     } catch (_) {
-      if (mounted) setState(() => _files = const []);
+      if (mounted && location == _location) setState(() => _files = const []);
     }
   }
+
+  void _locate(String? location) {
+    setState(() {
+      _location = location;
+      _files = null;
+      _picked.clear();
+    });
+    _load();
+  }
+
+  List<StorageChoice> get _choices => [
+    if (_storage case final s?) ...[defaultStorageChoice(s), for (final b in s.buckets) bucketChoice(b)],
+  ];
+
+  String? _bucketName(String id) => _storage?.buckets.where((b) => b.id == id).firstOrNull?.name;
+
+  /// The user's transfer under way, if any: there's one at most.
+  StorageTransfer? _under(Map<String, StorageTransfer> transfers) =>
+      transfers.values.where((t) => t.spaceId == null && t.active).firstOrNull;
 
   Future<void> _delete(MyFile f) async {
     final sure = await confirmFileDelete(context, context.l10n.spaceDeleteNamed(f.name));
@@ -1575,36 +1635,223 @@ class _MyFilesPageState extends State<MyFilesPage> {
     }
   }
 
+  Future<void> _deleteAll(int count) async {
+    final l10n = context.l10n;
+    final sure = await confirmFileDelete(
+      context,
+      l10n.storageDeleteAllTitle,
+      body: l10n.storageDeleteAllMineBody(count),
+      action: l10n.storageDeleteAll,
+    );
+    if (!sure || !mounted) return;
+    if (await adminTry(context, l10n.storageFilesDeleteFailed, context.repository.deleteAllMyFiles) && mounted) {
+      await _load();
+    }
+  }
+
+  Future<void> _editBucket(Bucket? b) async {
+    final repository = context.repository;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BucketFormPage(
+          bucket: b,
+          onSave: (draft) => b == null ? repository.createMyBucket(draft) : repository.updateMyBucket(b.id, draft),
+        ),
+      ),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
+  Future<void> _bucketOptions(BuildContext anchor, Bucket b) async {
+    final l10n = context.l10n;
+    final picked = await showGlassMenu<String>(
+      anchor,
+      label: b.name,
+      items: [
+        GlassMenuItem(icon: FLucideIcons.pencil, label: l10n.commonEdit, value: 'edit'),
+        b.active
+            ? GlassMenuItem(
+                icon: FLucideIcons.pause,
+                label: l10n.settingsBucketDeactivate,
+                value: 'off',
+                hint: l10n.bucketDeactivateHint,
+              )
+            : GlassMenuItem(
+                icon: FLucideIcons.play,
+                label: l10n.settingsBucketActivate,
+                value: 'on',
+                hint: l10n.bucketActivateHintMine,
+              ),
+        GlassMenuItem(icon: FLucideIcons.arrowRightLeft, label: l10n.storageMoveFiles, value: 'move'),
+        GlassMenuItem(icon: FLucideIcons.trash2, label: l10n.commonDelete, value: 'delete', destructive: true),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    switch (picked) {
+      case 'edit':
+        return _editBucket(b);
+      case 'move':
+        return _moveBucket(b);
+      case 'delete':
+        return _deleteBucket(b);
+    }
+    final repository = context.repository;
+    await adminTry(context, l10n.bucketChangeFailed, () => repository.setMyBucketActive(b.id, picked == 'on'));
+    if (mounted) await _load();
+  }
+
+  /// Moves every file of [b], with fresh numbers for the room left in each storage.
+  Future<void> _moveBucket(Bucket b) async {
+    final repository = context.repository;
+    final l10n = context.l10n;
+    if (_under(repository.transfers.value) != null) return adminToast(context, l10n.storageWaitTransfer);
+    final (List<MyFile>, StorageInfo) fresh;
+    try {
+      fresh = await (repository.myFiles(bucket: b.id), repository.storage()).wait;
+    } catch (_) {
+      if (mounted) adminToast(context, l10n.storageBucketFilesLoadFailed);
+      return;
+    }
+    if (!mounted) return;
+    final (files, storage) = fresh;
+    setState(() => _storage = storage);
+    if (files.isEmpty) return adminToast(context, l10n.storageBucketNoFiles(b.name));
+    if (await showMoveSheet(context, choices: _choices, source: b.id, files: files, pick: (ids: null, kinds: null)) &&
+        mounted) {
+      await _load();
+    }
+  }
+
+  Future<void> _deleteBucket(Bucket b) async {
+    final l10n = context.l10n;
+    final repository = context.repository;
+    final sure = await confirmDestructive(
+      context,
+      title: l10n.spaceDeleteNamed(b.name),
+      body: l10n.bucketDeleteBody,
+      action: l10n.bucketDelete,
+    );
+    if (!sure || !mounted) return;
+    try {
+      await repository.deleteMyBucket(b.id);
+    } on BucketHasFiles catch (e) {
+      // Its files would break: moved first, or deleted with it.
+      if (!mounted) return;
+      final choice = await showBucketFilesSheet(
+        context,
+        bucket: b.name,
+        files: e.files,
+        deleteWithFiles: () => repository.deleteMyBucket(b.id, deleteFiles: true),
+      );
+      if (!mounted || choice == null) return;
+      if (choice == BucketFilesChoice.move) return _moveBucket(b);
+    } catch (e) {
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : l10n.bucketDeleteFailed);
+      return;
+    }
+    if (!mounted) return;
+    _location == b.id ? _locate(null) : await _load();
+  }
+
+  /// The files the kind filters show, in their order.
+  List<MyFile> _shown() {
+    final files = _files ?? const <MyFile>[];
+    return switch (_filter) {
+      _FileFilter.all => [...files]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      _FileFilter.largest => [...files]..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes)),
+      _FileFilter.images => [...files.where((f) => f.isImage)],
+      _FileFilter.voice => [...files.where((f) => f.isAudio)],
+    };
+  }
+
+  void _filterBy(_FileFilter filter) => setState(() {
+    _filter = filter;
+    // A file a filter hides isn't picked.
+    _picked.retainAll({for (final f in _shown()) f.id});
+  });
+
+  void _pick(String id) => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id));
+
+  Future<void> _movePicked() async {
+    final files = _files;
+    final location = _location;
+    final pick = files == null ? null : transferPick(files, _picked);
+    if (files == null || location == null || pick == null) return;
+    final moving = [
+      for (final f in files)
+        if (_picked.contains(f.id)) f,
+    ];
+    if (await showMoveSheet(context, choices: _choices, source: location, files: moving, pick: pick) && mounted) {
+      setState(_picked.clear);
+      await _load();
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: context.repository.transfers,
+    builder: (context, transfers, _) => _page(context, _under(transfers)),
+  );
+
+  Widget _page(BuildContext context, StorageTransfer? transfer) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
+    final l10n = context.l10n;
     final padding = MediaQuery.paddingOf(context);
     final files = _files;
     final storage = _storage;
+    final location = _location;
     int sum(bool Function(MyFile f) test) => (files ?? const <MyFile>[]).where(test).fold(0, (a, f) => a + f.sizeBytes);
     final images = sum((f) => f.isImage);
     final voice = sum((f) => f.isAudio);
     final other = sum((f) => !f.isImage && !f.isAudio);
-    final shown = switch (_filter) {
-      _FileFilter.all => [...?files]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
-      _FileFilter.largest => [...?files]..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes)),
-      _FileFilter.images => [...?files?.where((f) => f.isImage)],
-      _FileFilter.voice => [...?files?.where((f) => f.isAudio)],
-    };
+    final shown = _shown();
+    // Picked from one storage's list: a transfer moves files out of one storage.
+    final picking = location != null && files != null;
+    final picked = [
+      for (final f in files ?? const <MyFile>[])
+        if (_picked.contains(f.id)) f,
+    ];
+    final allPicked = shown.isNotEmpty && shown.every((f) => _picked.contains(f.id));
+    final tooMany = files != null && picked.isNotEmpty && transferPick(files, _picked) == null;
+    void pickAll() => setState(() {
+      if (allPicked) {
+        _picked.removeAll({for (final f in shown) f.id});
+      } else {
+        _picked.addAll({for (final f in shown) f.id});
+      }
+    });
     return Scaffold(
       backgroundColor: colors.background,
       body: Stack(
         children: [
           Positioned.fill(
             child: ListView(
-              padding: EdgeInsets.only(top: GlassTopBar.heightOf(context) + 8, bottom: padding.bottom + 24),
+              padding: EdgeInsets.only(
+                top: GlassTopBar.heightOf(context) + 8,
+                // Clear of the picked files' bar.
+                bottom: padding.bottom + 24 + (picked.isEmpty ? 0 : 160),
+              ),
               children: [
-                if (files == null)
+                if (transfer != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: TransferCard(transfer: transfer, bucketName: _bucketName),
+                  ),
+                if (_ended case final ended?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: TransferEndCard(
+                      transfer: ended,
+                      bucketName: _bucketName,
+                      onDismiss: () => setState(() => _ended = null),
+                    ),
+                  ),
+                if (files == null && storage == null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: LoadingSkeleton(
-                      label: context.l10n.storageLoading,
+                      label: l10n.storageLoading,
                       children: [
                         StorageMeter(
                           storage: const StorageInfo(used: 0, max: 1),
@@ -1618,12 +1865,12 @@ class _MyFilesPageState extends State<MyFilesPage> {
                   ),
                 if (storage != null) ...[
                   // As the desktop: the active bucket first, which keeps the uploads, then the default
-                  // storage and every bucket. The files list doesn't say where each file is, so with buckets
-                  // the default storage's meter shows what it holds, not its kinds.
+                  // storage and every bucket. With buckets the files listed may be anywhere, so the default
+                  // storage's meter shows what it holds, not its kinds.
                   if (storage.activeBucket case final active?)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: BucketMeter(bucket: active, big: true),
+                      child: BucketMeter(bucket: active.usage, big: true),
                     ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1635,36 +1882,60 @@ class _MyFilesPageState extends State<MyFilesPage> {
                             files: storage.used,
                             voice: 0,
                             big: storage.activeBucket == null,
-                            title: context.l10n.settingsStorageDefault,
+                            title: l10n.settingsStorageDefault,
                           ),
                   ),
-                  if (storage.buckets.isNotEmpty) ...[
-                    Overline(context.l10n.storageYourBuckets),
-                    for (final b in storage.buckets)
-                      ListRow(
+                  Overline(l10n.storageYourBuckets),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(
+                      l10n.storageMyBucketsNote,
+                      style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                    ),
+                  ),
+                  for (final b in storage.buckets)
+                    // The menu opens under the row it's for.
+                    Builder(
+                      builder: (anchor) => ListRow(
                         title: b.name,
                         snippet: [
                           b.max == null
-                              ? context.l10n.storageUsed(formatBytes(b.used))
-                              : context.l10n.storageUsedOf(formatBytes(b.used), formatBytes(b.max!)),
-                          b.active ? context.l10n.settingsBucketActive : context.l10n.storageBucketOff,
+                              ? l10n.storageUsed(formatBytes(b.used))
+                              : l10n.storageUsedOf(formatBytes(b.used), formatBytes(b.max!)),
+                          b.active ? l10n.settingsBucketActive : l10n.storageBucketOff,
                         ].join(' · '),
+                        onTap: () => _bucketOptions(anchor, b),
                       ),
-                  ],
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: DuvetButton(
+                        label: l10n.bucketAdd,
+                        icon: FLucideIcons.plus,
+                        onPressed: () => _editBucket(null),
+                      ),
+                    ),
+                  ),
+                  Overline(l10n.storageFiles),
+                  // Where each file is: one storage's files at a time.
+                  if (storage.buckets.isNotEmpty)
+                    StorageLocations(choices: _choices, selected: location, onSelected: _locate),
                 ],
                 // Edge to edge: the filters scroll to the screen's edge, 16 in at rest.
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: 4),
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
                         for (final (f, label) in [
-                          (_FileFilter.all, context.l10n.searchAll),
-                          (_FileFilter.largest, context.l10n.storageLargest),
-                          (_FileFilter.images, context.l10n.storageKindImages),
-                          (_FileFilter.voice, context.l10n.storageVoice),
+                          (_FileFilter.all, l10n.searchAll),
+                          (_FileFilter.largest, l10n.storageLargest),
+                          (_FileFilter.images, l10n.storageKindImages),
+                          (_FileFilter.voice, l10n.storageVoice),
                         ]) ...[
                           if (f != _FileFilter.all) const SizedBox(width: 24),
                           Semantics(
@@ -1672,16 +1943,19 @@ class _MyFilesPageState extends State<MyFilesPage> {
                             selected: _filter == f,
                             label: label,
                             excludeSemantics: true,
-                            onTap: () => setState(() => _filter = f),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => setState(() => _filter = f),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 10),
-                                child: Text(
-                                  label,
-                                  style: DuvetType.label.copyWith(
-                                    color: _filter == f ? tokens.accentText : colors.mutedForeground,
+                            onTap: () => _filterBy(f),
+                            child: FocusTarget(
+                              onPressed: () => _filterBy(f),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _filterBy(f),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  child: Text(
+                                    label,
+                                    style: DuvetType.label.copyWith(
+                                      color: _filter == f ? tokens.accentText : colors.mutedForeground,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1692,22 +1966,81 @@ class _MyFilesPageState extends State<MyFilesPage> {
                     ),
                   ),
                 ),
+                if (picking && shown.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Semantics(
+                      container: true,
+                      checked: allPicked,
+                      label: l10n.storageSelectAll,
+                      excludeSemantics: true,
+                      onTap: pickAll,
+                      child: FocusTarget(
+                        onPressed: pickAll,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: pickAll,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                SquareCheck(checked: allPicked),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.storageSelectAll,
+                                        style: DuvetType.label.copyWith(color: colors.foreground),
+                                      ),
+                                      // What this storage holds.
+                                      Text(
+                                        '${l10n.chatFileCount(files.length)} · ${formatBytes(files.fold(0, (a, f) => a + f.sizeBytes))}',
+                                        style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (files == null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: LoadingSkeleton(
-                      label: context.l10n.storageFilesLoading,
+                      label: l10n.storageFilesLoading,
                       children: [for (final f in placeholderFiles) FileRow(file: f)],
                     ),
                   )
                 else if (shown.isEmpty)
-                  ListNote(context.l10n.storageNoFiles)
+                  ListNote(l10n.storageNoFiles)
                 else
                   for (final f in shown)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: FileRow(file: f, onDelete: () => _delete(f)),
+                      child: FileRow(
+                        file: f,
+                        onDelete: () => _delete(f),
+                        picked: picking ? _picked.contains(f.id) : null,
+                        onPick: () => _pick(f.id),
+                      ),
                     ),
+                // Every file, wherever it is, as the desktop offers it on its whole list.
+                if (location == null && files != null && files.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                    child: DuvetButton(
+                      label: l10n.storageDeleteAll,
+                      variant: ButtonVariant.destructive,
+                      expand: true,
+                      onPressed: () => _deleteAll(files.length),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1716,10 +2049,27 @@ class _MyFilesPageState extends State<MyFilesPage> {
             left: 0,
             right: 0,
             child: GlassTopBar(
-              title: Text(context.l10n.settingsSectionAttachments),
+              title: Text(l10n.settingsSectionAttachments),
               onBack: () => Navigator.of(context).maybePop(),
             ),
           ),
+          if (picked.isNotEmpty)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: padding.bottom + 16,
+              child: PickBar(
+                count: picked.length,
+                bytes: picked.fold(0, (a, f) => a + f.sizeBytes),
+                onClear: () => setState(_picked.clear),
+                note: transfer != null
+                    ? l10n.storageWaitTransfer
+                    : tooMany
+                    ? l10n.storagePickMax(maxPickedFiles)
+                    : null,
+                onMove: transfer != null || tooMany ? null : _movePicked,
+              ),
+            ),
         ],
       ),
     ).readable;
@@ -1776,48 +2126,70 @@ class FileRow extends StatelessWidget {
 
   /// After the size and date, e.g. why it can't be deleted alone.
   final String? note;
-  const FileRow({required this.file, this.onDelete, this.note, super.key});
+
+  /// Picked to move: its box before it, and a tap on the row picks it or not. Null for a row without one.
+  final bool? picked;
+  final VoidCallback? onPick;
+  const FileRow({required this.file, this.onDelete, this.note, this.picked, this.onPick, super.key});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final f = file;
+    final details = [formatBytes(f.sizeBytes), shortTime(f.createdAt), ?note].join(' · ');
+    final body = Row(
+      children: [
+        if (picked case final picked?) ...[SquareCheck(checked: picked), const SizedBox(width: 12)],
+        ClipRRect(
+          borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+          child: Container(
+            width: 48,
+            height: 48,
+            color: colors.secondary,
+            child: f.isImage
+                ? Image(
+                    image: cachedImage(f.url, cacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).round()),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Icon(FLucideIcons.image, color: colors.foreground),
+                  )
+                : Icon(f.isAudio ? FLucideIcons.mic : FLucideIcons.fileText, color: colors.foreground),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                f.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DuvetType.rowTitle.copyWith(fontSize: 15, color: colors.foreground),
+              ),
+              Text(details, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
+            ],
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-            child: Container(
-              width: 48,
-              height: 48,
-              color: colors.secondary,
-              child: f.isImage
-                  ? Image(
-                      image: cachedImage(f.url, cacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).round()),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Icon(FLucideIcons.image, color: colors.foreground),
-                    )
-                  : Icon(f.isAudio ? FLucideIcons.mic : FLucideIcons.fileText, color: colors.foreground),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  f.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DuvetType.rowTitle.copyWith(fontSize: 15, color: colors.foreground),
-                ),
-                Text(
-                  [formatBytes(f.sizeBytes), shortTime(f.createdAt), ?note].join(' · '),
-                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                ),
-              ],
-            ),
+            child: picked == null
+                ? body
+                : Semantics(
+                    container: true,
+                    checked: picked,
+                    label: '${f.name}, $details',
+                    excludeSemantics: true,
+                    onTap: onPick,
+                    child: FocusTarget(
+                      onPressed: onPick,
+                      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onPick, child: body),
+                    ),
+                  ),
           ),
           if (onDelete != null)
             IconAction(
@@ -1890,9 +2262,12 @@ class StorageMeter extends StatelessWidget {
                   style: (big ? DuvetType.titleSans : DuvetType.rowTitle).copyWith(color: colors.foreground),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  context.l10n.storageOfUsed(formatBytes(storage.max)),
-                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                // Wraps when large text leaves no room beside the size, as the bucket's meter's does.
+                Flexible(
+                  child: Text(
+                    context.l10n.storageOfUsed(formatBytes(storage.max)),
+                    style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                  ),
                 ),
               ],
             ),
@@ -2031,8 +2406,8 @@ class BucketMeter extends StatelessWidget {
 /// the desktop's sections (#284, SettingsScreen.svelte), each a page of its
 /// own: My account, Attachments, Security, Devices, Audio, Appearance, then
 /// Developer and Licenses (#401) apart, and Sign out. The desktop's Activity
-/// privacy (its app's alone) and S3 buckets (added and edited there) have
-/// nothing here to hold.
+/// privacy (its app's alone) has nothing here to hold, and its S3 buckets are
+/// on Attachments, with the files they keep.
 class YouTab extends StatefulWidget {
   const YouTab({super.key});
 

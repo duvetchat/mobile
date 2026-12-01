@@ -603,8 +603,14 @@ class FakeRepository implements ChatRepository {
     await holdUploads?.future;
   }
 
+  /// Where each of [files] is, by its ID: a bucket's ID, or the default storage's when it isn't here.
+  final fileStorage = <String, String>{};
+
   @override
-  Future<List<MyFile>> myFiles() async => [...files];
+  Future<List<MyFile>> myFiles({String? bucket}) async => [
+    for (final f in files)
+      if (bucket == null || (fileStorage[f.id] ?? defaultStorage) == bucket) f,
+  ];
 
   @override
   Future<void> deleteMyFile(String id) async {
@@ -613,7 +619,164 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> deleteAllMyFiles() async {
+    account.add('delete all');
+    _refuse('deleteAllMyFiles');
+    files = [];
+  }
+
+  @override
   Future<StorageInfo> storage() async => usage;
+
+  StorageInfo _withBuckets(List<Bucket> buckets) =>
+      StorageInfo(used: usage.used, max: usage.max, uploadLimit: usage.uploadLimit, buckets: buckets);
+
+  @override
+  Future<void> createMyBucket(BucketDraft draft) async {
+    account.add('bucket+ ${draft.name} ${_limits(draft)}');
+    _refuse('createMyBucket');
+    usage = _withBuckets([
+      ...usage.buckets,
+      Bucket(
+        id: 'b-${draft.name}',
+        name: draft.name,
+        region: draft.region,
+        endpoint: draft.endpoint,
+        bucketName: draft.bucketName,
+        accessKey: draft.accessKey,
+        pathStyle: draft.pathStyle,
+        max: draft.max,
+        uploadLimit: draft.uploadLimit,
+      ),
+    ]);
+  }
+
+  @override
+  Future<void> updateMyBucket(String bucketId, BucketDraft draft) async {
+    account.add('bucket* $bucketId ${draft.name} ${_limits(draft)}');
+    _refuse('updateMyBucket');
+    usage = _withBuckets([
+      for (final b in usage.buckets)
+        b.id != bucketId
+            ? b
+            : Bucket(
+                id: b.id,
+                name: draft.name,
+                region: draft.region,
+                endpoint: draft.endpoint,
+                bucketName: draft.bucketName,
+                accessKey: draft.accessKey,
+                pathStyle: draft.pathStyle,
+                active: b.active,
+                used: b.used,
+                max: draft.max,
+                uploadLimit: draft.uploadLimit,
+              ),
+    ]);
+  }
+
+  @override
+  Future<void> deleteMyBucket(String bucketId, {bool deleteFiles = false}) async {
+    account.add('bucket- $bucketId${deleteFiles ? ' with files' : ''}');
+    _refuse('deleteMyBucket');
+    final held = files.where((f) => fileStorage[f.id] == bucketId).length;
+    // The API's 409 while it holds files.
+    if (held > 0 && !deleteFiles) throw BucketHasFiles(held);
+    files.removeWhere((f) => fileStorage[f.id] == bucketId);
+    usage = _withBuckets([...usage.buckets.where((b) => b.id != bucketId)]);
+  }
+
+  @override
+  Future<void> setMyBucketActive(String bucketId, bool active) async {
+    account.add('bucket ${active ? 'on' : 'off'} $bucketId');
+    _refuse('setMyBucketActive');
+    // One active at most, as the API keeps it.
+    usage = _withBuckets([
+      for (final b in usage.buckets)
+        Bucket(
+          id: b.id,
+          name: b.name,
+          region: b.region,
+          endpoint: b.endpoint,
+          bucketName: b.bucketName,
+          accessKey: b.accessKey,
+          pathStyle: b.pathStyle,
+          active: b.id == bucketId ? active : (!active && b.active),
+          used: b.used,
+          max: b.max,
+          uploadLimit: b.uploadLimit,
+        ),
+    ]);
+  }
+
+  // Storage transfers: what the routes were asked, in order, and what's known of each, by ID.
+  final transferCalls = <String>[];
+  @override
+  final ValueNotifier<Map<String, StorageTransfer>> transfers = ValueNotifier(const {});
+  final _transferEnded = StreamController<StorageTransfer>.broadcast();
+
+  @override
+  Stream<StorageTransfer> get transferEnded => _transferEnded.stream;
+
+  /// A start refused as the API refuses one whose files don't fit.
+  NotEnoughRoom? noRoom;
+
+  /// The files that didn't move, by transfer.
+  final failedFiles = <String, List<TransferFile>>{};
+
+  /// A state of a transfer, as the repository keeps it: from a list, a start, or the gateway's update ([live]).
+  void transferUpdate(StorageTransfer t, {bool live = true}) {
+    final prev = transfers.value[t.id];
+    if (prev != null && !t.isNoOlderThan(prev)) return;
+    transfers.value = {...transfers.value, t.id: t};
+    if (!t.active && (prev?.active ?? live)) _transferEnded.add(t);
+  }
+
+  @override
+  Future<void> loadTransfers({String? spaceId}) async => transferCalls.add('load ${spaceId ?? 'mine'}');
+
+  @override
+  Future<void> refreshTransfers({String? spaceId}) async {}
+
+  @override
+  Future<StorageTransfer> startTransfer({
+    String? spaceId,
+    required String source,
+    required String target,
+    List<String>? ids,
+    List<FileKind>? kinds,
+    bool keepSource = false,
+  }) async {
+    transferCalls.add(
+      'start ${spaceId ?? 'mine'} $source>$target ids=${ids?.join(',')} kinds=${kinds?.map((k) => k.name).join(',')}'
+      '${keepSource ? ' keep' : ''}',
+    );
+    if (noRoom case final refused?) throw refused;
+    _refuse('startTransfer');
+    final t = StorageTransfer(
+      id: 't-${transferCalls.length}',
+      ownerId: spaceId ?? me.id,
+      startedBy: me.id,
+      sourceBucketId: source == defaultStorage ? null : source,
+      targetBucketId: target == defaultStorage ? null : target,
+      totalFiles: ids?.length ?? 0,
+    );
+    transferUpdate(t, live: false);
+    return t;
+  }
+
+  @override
+  Future<void> cancelTransfer(StorageTransfer transfer) async {
+    transferCalls.add('cancel ${transfer.id}');
+    _refuse('cancelTransfer');
+  }
+
+  @override
+  Future<List<TransferFile>> failedTransferFiles(StorageTransfer transfer, {String? after}) async {
+    final all = failedFiles[transfer.id] ?? const <TransferFile>[];
+    final from = after == null ? 0 : all.indexWhere((f) => f.id == after) + 1;
+    return all.skip(from).take(failedFilesPage).toList();
+  }
 
   // Running a Space: what the admin screens did, in order.
   final admin = <String>[];
@@ -2352,6 +2515,8 @@ class FakeRepository implements ChatRepository {
   @override
   void dispose() {
     voiceSignaling.dispose();
+    transfers.dispose();
+    _transferEnded.close();
     _resumed.close();
     _signedOut.close();
     _events.close();

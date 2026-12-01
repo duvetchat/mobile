@@ -93,6 +93,8 @@ const _screens = [
   'new conversation',
   'friends',
   'custom status',
+  'storage',
+  'storage picked',
 ];
 
 void main() {

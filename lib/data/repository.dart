@@ -387,9 +387,58 @@ abstract interface class ChatRepository {
   /// chose one.
   Future<void> removeProfileImage(ProfileImage kind);
 
-  Future<List<MyFile>> myFiles();
+  /// The user's files; with [bucket], only those in that storage: [defaultStorage], Duvet's, or a bucket's ID.
+  Future<List<MyFile>> myFiles({String? bucket});
   Future<void> deleteMyFile(String id);
+
+  /// Every file of the user's, those posted in messages too.
+  Future<void> deleteAllMyFiles();
   Future<StorageInfo> storage();
+
+  /// A bucket of the user's own: while one is active, their uploads go to it, with no quota.
+  Future<void> createMyBucket(BucketDraft draft);
+
+  /// Sends every field: a null limit removes it, an empty secret keeps it.
+  Future<void> updateMyBucket(String bucketId, BucketDraft draft);
+
+  /// Refused with a [BucketHasFiles] while it holds files, unless [deleteFiles] deletes them with it.
+  Future<void> deleteMyBucket(String bucketId, {bool deleteFiles = false});
+
+  /// Turning one off sends the uploads back to the default storage.
+  Future<void> setMyBucketActive(String bucketId, bool active);
+
+  // Moving files between storages --------------------------------------------
+
+  /// What's known of each storage transfer, the user's and their Spaces', by ID: from the lists ([loadTransfers]),
+  /// the transfers started here, and the updates the gateway sends whoever started one.
+  ValueListenable<Map<String, StorageTransfer>> get transfers;
+
+  /// Each transfer that ends while it's known here.
+  Stream<StorageTransfer> get transferEnded;
+
+  /// The latest transfers of a Space, or the user's own with no [spaceId]. A failure leaves what's known.
+  Future<void> loadTransfers({String? spaceId});
+
+  /// Reads again those under way of a Space, or the user's own, that nothing was heard of for a few seconds: only who
+  /// started a transfer gets its updates.
+  Future<void> refreshTransfers({String? spaceId});
+
+  /// Starts moving files from [source] to [target], each [defaultStorage] (a user's alone) or a bucket's ID: [ids] or
+  /// [kinds] of them, or every file in the source with neither. One whose files don't fit is a [NotEnoughRoom].
+  Future<StorageTransfer> startTransfer({
+    String? spaceId,
+    required String source,
+    required String target,
+    List<String>? ids,
+    List<FileKind>? kinds,
+    bool keepSource = false,
+  });
+
+  /// Stops a transfer after the file it's on: what moved stays moved.
+  Future<void> cancelTransfer(StorageTransfer transfer);
+
+  /// A page of a transfer's files that didn't move, after [after]'s.
+  Future<List<TransferFile>> failedTransferFiles(StorageTransfer transfer, {String? after});
 
   // Running a Space ----------------------------------------------------------
 

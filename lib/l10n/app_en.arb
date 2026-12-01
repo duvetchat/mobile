@@ -326,6 +326,7 @@
   "botWhatPeopleSee": "What people see",
   "botWholeNumber": "A whole number",
   "bucketActivateHint": "The Space’s uploads go to it",
+  "bucketActivateHintMine": "Your uploads go to it",
   "bucketAdd": "Add a bucket",
   "bucketAddBody": "Only use keys you own and control. Whoever owns the bucket can read, change or delete every file kept in it, and cut off access at any time.",
   "bucketAddTitle": "Add this bucket?",
@@ -3913,12 +3914,51 @@
   "statusHint": "What’s happening?",
   "statusSetFailed": "Couldn’t set your status",
   "statusUnsupported": "This server can’t set a status yet: it needs the latest API",
+  "storageAllFiles": "All files",
+  "storageBucketFilesBody": "{count, plural, one{Move it to another storage before deleting “{name}”, or delete it with the bucket. A deleted file disappears wherever it’s shown.} other{Move them to another storage before deleting “{name}”, or delete them with the bucket. Deleted files disappear wherever they’re shown.}}",
+  "@storageBucketFilesBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageBucketFilesDelete": "Delete them",
+  "storageBucketFilesLoadFailed": "Couldn’t load the bucket’s files",
+  "storageBucketFilesMove": "Move them to…",
+  "storageBucketFilesTitle": "{count, plural, one{This bucket has 1 file} other{This bucket has {count} files}}",
+  "@storageBucketFilesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageBucketNoFiles": "“{name}” has no files.",
+  "@storageBucketNoFiles": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "storageBucketOff": "Off",
   "storageBuckets": "Buckets",
   "storageBucketsNote": "Connect an S3-compatible bucket. While one is active, the Space’s uploads go to it.",
   "storageDeleteAll": "Delete all files",
   "storageDeleteAllBody": "{count, plural, one{Delete all 1 file in this Space, including ones posted in messages? This can’t be undone.} other{Delete all {count} files in this Space, including ones posted in messages? This can’t be undone.}}",
   "@storageDeleteAllBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageDeleteAllMineBody": "{count, plural, one{Delete your 1 file? It goes from every message it’s in. This can’t be undone.} other{Delete all {count} of your files? They go from every message they’re in. This can’t be undone.}}",
+  "@storageDeleteAllMineBody": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -3944,6 +3984,7 @@
   "storageKindImages": "Images",
   "storageLargest": "Largest",
   "storageLoadFailed": "Couldn’t load the storage",
+  "storageLoadMore": "Load more",
   "storageLoading": "Loading storage",
   "storageLoadingThe": "Loading the storage",
   "storageMeterLabel": "{used} of {max} used: images {images}, files {files}, voice {voice}",
@@ -3966,12 +4007,351 @@
       }
     }
   },
+  "storageMoveActivateFailed": "{to, select, default{The files are moving, but Default storage couldn’t be made active: {reason}} other{The files are moving, but {name} couldn’t be made active: {reason}}}",
+  "@storageMoveActivateFailed": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveCount": "{count, plural, one{Move 1 file} other{Move {count} files}}",
+  "@storageMoveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageMoveEgressNote": "Each byte leaves {name} once: providers other than R2 may charge for that egress.",
+  "@storageMoveEgressNote": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveFiles": "Move files…",
+  "storageMoveFrom": "{from, select, default{From Default storage · {size}} other{From {name} · {size}}}",
+  "@storageMoveFrom": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveKeepOriginals": "Keep the originals in {name}",
+  "@storageMoveKeepOriginals": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveKeepOriginalsNote": "Duvet stops using them; they stay there until you delete them.",
+  "storageMoveMakeActive": "{to, select, default{Make Default storage active} other{Make {name} active}}",
+  "@storageMoveMakeActive": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveMakeActiveNote": "New uploads go there.",
+  "storageMoveMoreNeeded": "{reason}: {size} more needed",
+  "@storageMoveMoreNeeded": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveNoRoom": "Not enough room in the target",
+  "storageMoveNoTarget": "There’s no other storage to move these files to. Add a bucket first.",
+  "storageMoveNoneFit": "{to, select, default{None of these files is within Default storage’s per-file limit of {limit}.} other{None of these files is within {name}’s per-file limit of {limit}.}}",
+  "@storageMoveNoneFit": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveSizeFree": "{size} to move · {free} free",
+  "@storageMoveSizeFree": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveSizeNoLimit": "{size} to move · no size limit",
+  "@storageMoveSizeNoLimit": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveSizeTooBig": "Doesn’t fit: {size} to move, {free} free",
+  "@storageMoveSizeTooBig": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveSkipped": "{count, plural, one{1 file is over the per-file limit of {limit} there, and stays where it is.} other{{count} files are over the per-file limit of {limit} there, and stay where they are.}}",
+  "@storageMoveSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveStartFailed": "Couldn’t start moving the files",
+  "storageMoveTarget": "Where to",
+  "storageMoveTargetActive": "{name} (active)",
+  "@storageMoveTargetActive": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageMoveTo": "Move to…",
+  "storageMyBucketsNote": "Connect an S3-compatible bucket. While one is active, your uploads go to it, with no quota.",
   "storageNoFiles": "No files",
   "storageNoFilesYet": "No files yet",
   "storageOfUsed": "of {max} used",
   "@storageOfUsed": {
     "placeholders": {
       "max": {
+        "type": "String"
+      }
+    }
+  },
+  "storagePickMax": "{count, plural, one{Pick 1 file at most, or Select all.} other{Pick {count} files at most, or Select all.}}",
+  "@storagePickMax": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storagePicked": "{count, plural, one{1 file selected} other{{count} files selected}}",
+  "@storagePicked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageSelectAll": "Select all",
+  "storageTransferBytes": "{from, select, default{From Default storage · {moved} of {total} moved} named{From {source} · {moved} of {total} moved} other{From another bucket · {moved} of {total} moved}}",
+  "@storageTransferBytes": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "storageTransferCancelFailed": "Couldn’t cancel the transfer",
+  "storageTransferCancelled": "{to, select, default{{total, plural, one{Moving files to Default storage was cancelled. {moved} of 1 file moved.} other{Moving files to Default storage was cancelled. {moved} of {total} files moved.}}} named{{total, plural, one{Moving files to {target} was cancelled. {moved} of 1 file moved.} other{Moving files to {target} was cancelled. {moved} of {total} files moved.}}} other{{total, plural, one{Moving files was cancelled. {moved} of 1 file moved.} other{Moving files was cancelled. {moved} of {total} files moved.}}}}",
+  "@storageTransferCancelled": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferCancelling": "Cancelling…",
+  "storageTransferDone": "{to, select, default{{count, plural, one{Moved 1 file to Default storage.} other{Moved {count} files to Default storage.}}} named{{count, plural, one{Moved 1 file to {target}.} other{Moved {count} files to {target}.}}} other{{count, plural, one{Moved 1 file.} other{Moved {count} files.}}}}",
+  "@storageTransferDone": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferDonePartly": "{to, select, default{{total, plural, one{Moved {moved} of 1 file to Default storage.} other{Moved {moved} of {total} files to Default storage.}}} named{{total, plural, one{Moved {moved} of 1 file to {target}.} other{Moved {moved} of {total} files to {target}.}}} other{{total, plural, one{Moved {moved} of 1 file.} other{Moved {moved} of {total} files.}}}}",
+  "@storageTransferDonePartly": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferFailed": "{to, select, default{{total, plural, one{Moving files to Default storage failed. {moved} of 1 file moved.} other{Moving files to Default storage failed. {moved} of {total} files moved.}}} named{{total, plural, one{Moving files to {target} failed. {moved} of 1 file moved.} other{Moving files to {target} failed. {moved} of {total} files moved.}}} other{{total, plural, one{Moving files failed. {moved} of 1 file moved.} other{Moving files failed. {moved} of {total} files moved.}}}}",
+  "@storageTransferFailed": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferFailedCount": "{count} failed",
+  "@storageTransferFailedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferFailedReason": "{to, select, default{{total, plural, one{Moving files to Default storage failed: {reason}. {moved} of 1 file moved.} other{Moving files to Default storage failed: {reason}. {moved} of {total} files moved.}}} named{{total, plural, one{Moving files to {target} failed: {reason}. {moved} of 1 file moved.} other{Moving files to {target} failed: {reason}. {moved} of {total} files moved.}}} other{{total, plural, one{Moving files failed: {reason}. {moved} of 1 file moved.} other{Moving files failed: {reason}. {moved} of {total} files moved.}}}}",
+  "@storageTransferFailedReason": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferFailuresEmpty": "No failed files.",
+  "storageTransferFailuresLoadFailed": "Couldn’t load the files",
+  "storageTransferFailuresStay": "{count, plural, one{1 file stays where it was.} other{{count} files stay where they were.}}",
+  "@storageTransferFailuresStay": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferFailuresTitle": "Files that didn’t move",
+  "storageTransferMoving": "{to, select, default{Moving to Default storage} named{Moving to {target}} other{Moving to another bucket}}",
+  "@storageTransferMoving": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "storageTransferProgress": "{total, plural, one{{done} of 1 file · {percent}%} other{{done} of {total} files · {percent}%}}",
+  "@storageTransferProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferShowFailed": "Show files",
+  "storageTransferSkippedCount": "{count} skipped",
+  "@storageTransferSkippedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTransferStartedBy": "started by {name}",
+  "@storageTransferStartedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storageTransferWaiting": "{to, select, default{Waiting to move to Default storage} named{Waiting to move to {target}} other{Waiting to move to another bucket}}",
+  "@storageTransferWaiting": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "target": {
         "type": "String"
       }
     }
@@ -4008,6 +4388,7 @@
     }
   },
   "storageVoice": "Voice",
+  "storageWaitTransfer": "Wait for the transfer under way to end.",
   "storageYourBuckets": "Your buckets",
   "storageYourOwn": "Your own storage",
   "tapHintCopy": "copy",

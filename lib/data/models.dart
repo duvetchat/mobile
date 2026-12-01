@@ -3,7 +3,7 @@ library;
 
 import '../e2e/files.dart' show ShownFile;
 import '../l10n/l10n.dart';
-import 'admin.dart' show RoleColors;
+import 'admin.dart' show Bucket, RoleColors;
 import 'bots.dart';
 
 export 'admin.dart';
@@ -1115,22 +1115,39 @@ class MyFile {
   bool get isAudio => contentType.startsWith('audio/');
 }
 
-/// How much of their storage the user has used, in bytes.
-/// A bucket of the user's own: what it holds, its own limit if it has one,
-/// and whether it's the one that keeps their uploads.
+/// A bucket as its meter shows it: what it holds, its own limit if it has
+/// one, and whether it's the one that keeps the uploads.
 typedef BucketUsage = ({String name, int used, int? max, bool active});
 
+/// How much of their storage the user has used, in bytes.
 class StorageInfo {
   /// The default storage's: what it holds, and its quota.
   final int used;
   final int max;
 
+  /// The default storage's limit for one file; null when it isn't known.
+  final int? uploadLimit;
+
   /// The user's own buckets; one at most is active, and keeps the uploads
   /// instead of the default storage.
-  final List<BucketUsage> buckets;
-  const StorageInfo({required this.used, required this.max, this.buckets = const []});
+  final List<Bucket> buckets;
+  const StorageInfo({required this.used, required this.max, this.uploadLimit, this.buckets = const []});
 
-  BucketUsage? get activeBucket => buckets.where((b) => b.active).firstOrNull;
+  Bucket? get activeBucket => buckets.where((b) => b.active).firstOrNull;
+}
+
+/// A bucket's deletion refused while it holds [files]: they're moved, or deleted with it, first.
+class BucketHasFiles implements Exception {
+  final int files;
+  const BucketHasFiles(this.files);
+}
+
+/// A storage transfer refused as its files don't fit in its target: [missingBytes] short, as the API said with its
+/// [reason].
+class NotEnoughRoom implements Exception {
+  final String reason;
+  final int missingBytes;
+  const NotEnoughRoom(this.reason, this.missingBytes);
 }
 
 enum ProfileImage { avatar, banner }

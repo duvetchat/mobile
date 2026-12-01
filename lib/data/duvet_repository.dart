@@ -850,6 +850,8 @@ class DuvetRepository implements ChatRepository {
     _memberRoles.clear();
     friends.value = Friends.none;
     teamInvites.value = const [];
+    transfers.value = const {};
+    _transferSeen.clear();
     _answeredInvites.clear();
     _conversationMembers.clear();
     _drawnConversations = {};
@@ -2437,6 +2439,8 @@ class DuvetRepository implements ChatRepository {
         unawaited(_reloadTeamInvites());
       case duvet.TeamUpdatedEvent(:final data):
         _teamChanged.add(_team(data));
+      case duvet.StorageTransferUpdatedEvent(:final data):
+        _keepTransfer(_transfer(data), live: true);
 
       case duvet.ConversationCreatedEvent() ||
           duvet.ConversationUpdatedEvent() ||
@@ -4880,9 +4884,9 @@ class DuvetRepository implements ChatRepository {
   }
 
   @override
-  Future<List<MyFile>> myFiles() async {
+  Future<List<MyFile>> myFiles({String? bucket}) async {
     final listed = [
-      for (final a in await _call((api) => api.getMyAttachments()))
+      for (final a in await _call((api) => api.getMyAttachments(bucket: bucket)))
         if (a.deletedAt == null && a.deleted != true) a,
     ];
     // An encrypted file's name is only in its message, which this device may hold (Ruling 31): one pass of its
@@ -4924,13 +4928,187 @@ class DuvetRepository implements ChatRepository {
   Future<void> deleteMyFile(String id) => _call((api) => api.deleteMyAttachment(id));
 
   @override
+  Future<void> deleteAllMyFiles() => _explained((api) => api.deleteAllMyAttachments());
+
+  @override
   Future<StorageInfo> storage() async {
     final (s, buckets) = await (_call((api) => api.getMyStorageStatus()), _call((api) => api.getMyBuckets())).wait;
     return StorageInfo(
       used: s.usedBytes,
       max: s.maxBytes,
-      buckets: [for (final b in buckets) (name: b.name, used: b.usedBytes, max: b.maxBytes, active: b.isActive)],
+      uploadLimit: s.uploadLimitBytes,
+      buckets: [for (final b in buckets) _bucket(b)],
     );
+  }
+
+  static Bucket _bucket(duvet.StorageBucket b) => Bucket(
+    id: b.id,
+    name: b.name,
+    region: b.region,
+    endpoint: b.endpoint,
+    bucketName: b.bucketName,
+    accessKey: b.accessKeyId,
+    pathStyle: b.usePathStyle,
+    active: b.isActive,
+    used: b.usedBytes,
+    max: b.maxBytes,
+    uploadLimit: b.uploadLimitBytes,
+  );
+
+  @override
+  Future<void> createMyBucket(BucketDraft draft) => _explained((api) => api.createMyBucket(_bucketPayload(draft)));
+
+  @override
+  Future<void> updateMyBucket(String bucketId, BucketDraft draft) =>
+      _explained((api) => api.updateMyBucket(bucketId, _bucketPayload(draft)));
+
+  @override
+  Future<void> deleteMyBucket(String bucketId, {bool deleteFiles = false}) => _explained((api) async {
+    try {
+      await api.deleteMyBucket(bucketId, deleteFiles: deleteFiles);
+    } on duvet.DuvetApiException catch (e) {
+      // Its files would break: the API answers 409 {error, files} and keeps it.
+      if (_filesIn(e) case final n? when e.statusCode == 409) throw BucketHasFiles(n);
+      rethrow;
+    }
+  });
+
+  @override
+  Future<void> setMyBucketActive(String bucketId, bool active) =>
+      _explained((api) => active ? api.activateMyBucket(bucketId) : api.deactivateMyBucket(bucketId));
+
+  // ---------------------------------------------------------------------------
+  // Moving files between storages
+  // ---------------------------------------------------------------------------
+
+  @override
+  final ValueNotifier<Map<String, StorageTransfer>> transfers = ValueNotifier(const {});
+
+  // When a state of each transfer last came: [refreshTransfers] reads again those that went quiet.
+  final _transferSeen = <String, DateTime>{};
+  final _transferEnded = StreamController<StorageTransfer>.broadcast();
+
+  @override
+  Stream<StorageTransfer> get transferEnded => _transferEnded.stream;
+
+  static StorageTransfer _transfer(duvet.StorageTransfer t) => StorageTransfer(
+    id: t.id,
+    ownerId: t.ownerId,
+    startedBy: t.startedBy,
+    sourceBucketId: t.sourceBucketId,
+    targetBucketId: t.targetBucketId,
+    status: switch (t.status) {
+      duvet.StorageTransferStatus.queued => TransferStatus.queued,
+      duvet.StorageTransferStatus.moving => TransferStatus.moving,
+      duvet.StorageTransferStatus.done => TransferStatus.done,
+      duvet.StorageTransferStatus.failed => TransferStatus.failed,
+      _ => TransferStatus.cancelled,
+    },
+    error: t.error,
+    totalFiles: t.totalFiles,
+    totalBytes: t.totalBytes,
+    movedFiles: t.movedFiles,
+    movedBytes: t.movedBytes,
+    skippedFiles: t.skippedFiles,
+    failedFiles: t.failedFiles,
+  );
+
+  // Keeps a state of a transfer, unless a later one is known. [live]: the gateway's update, whose end is news even
+  // when it's the first heard of the transfer; a list's ended transfers are old news.
+  void _keepTransfer(StorageTransfer t, {bool live = false}) {
+    final prev = transfers.value[t.id];
+    if (prev != null && !t.isNoOlderThan(prev)) return;
+    transfers.value = {...transfers.value, t.id: t};
+    _transferSeen[t.id] = clock.now();
+    if (!t.active && (prev?.active ?? live) && !_transferEnded.isClosed) _transferEnded.add(t);
+  }
+
+  @override
+  Future<void> loadTransfers({String? spaceId}) async {
+    try {
+      final listed = await _call((api) => spaceId == null ? api.getMyTransfers() : api.getSpaceTransfers(spaceId));
+      for (final t in listed) {
+        _keepTransfer(_transfer(t));
+      }
+    } catch (e) {
+      debugPrint('transfers: $e');
+    }
+  }
+
+  Future<void> _readTransfer(String id, String? spaceId) async {
+    try {
+      _keepTransfer(
+        _transfer(await _call((api) => spaceId == null ? api.getMyTransfer(id) : api.getSpaceTransfer(spaceId, id))),
+      );
+    } catch (e) {
+      debugPrint('transfer $id: $e');
+    }
+  }
+
+  @override
+  Future<void> refreshTransfers({String? spaceId}) async {
+    final now = clock.now();
+    await [
+      for (final t in transfers.value.values)
+        if (t.active &&
+            t.spaceId == spaceId &&
+            now.difference(_transferSeen[t.id] ?? DateTime(0)) >= const Duration(seconds: 4))
+          _readTransfer(t.id, spaceId),
+    ].wait;
+  }
+
+  @override
+  Future<StorageTransfer> startTransfer({
+    String? spaceId,
+    required String source,
+    required String target,
+    List<String>? ids,
+    List<FileKind>? kinds,
+    bool keepSource = false,
+  }) async {
+    final payload = duvet.CreateTransferPayload(
+      source: source,
+      target: target,
+      attachmentIds: ids,
+      kinds: kinds == null ? null : [for (final k in kinds) duvet.StorageTransferKind.values.byName(k.name)],
+      keepSource: keepSource,
+    );
+    final started = await _explained((api) async {
+      try {
+        return await (spaceId == null ? api.createMyTransfer(payload) : api.createSpaceTransfer(spaceId, payload));
+      } on duvet.DuvetNotEnoughRoomException catch (e) {
+        throw NotEnoughRoom(_serverReason(e) ?? deviceL10n.storageMoveNoRoom, e.missingBytes);
+      }
+    });
+    final transfer = _transfer(started);
+    _keepTransfer(transfer);
+    return transfer;
+  }
+
+  @override
+  Future<void> cancelTransfer(StorageTransfer transfer) async {
+    final spaceId = transfer.spaceId;
+    await _explained((api) async {
+      try {
+        await (spaceId == null ? api.cancelMyTransfer(transfer.id) : api.cancelSpaceTransfer(spaceId, transfer.id));
+      } on duvet.DuvetApiException catch (e) {
+        // It ended meanwhile: read below as it ended.
+        if (e.statusCode != 409) rethrow;
+      }
+    });
+    await _readTransfer(transfer.id, spaceId);
+  }
+
+  @override
+  Future<List<TransferFile>> failedTransferFiles(StorageTransfer transfer, {String? after}) async {
+    final spaceId = transfer.spaceId;
+    const failed = duvet.StorageTransferFileStatus.failed;
+    final page = await _explained(
+      (api) => spaceId == null
+          ? api.getMyTransferFiles(transfer.id, status: failed, after: after, limit: failedFilesPage)
+          : api.getSpaceTransferFiles(spaceId, transfer.id, status: failed, after: after, limit: failedFilesPage),
+    );
+    return [for (final f in page) (id: f.attachmentId, name: f.filename, size: f.sizeBytes, error: f.error)];
   }
 
   // ---------------------------------------------------------------------------
@@ -5765,22 +5943,7 @@ class DuvetRepository implements ChatRepository {
     ).wait;
     return SpaceStorage(
       used: used,
-      buckets: [
-        for (final b in buckets)
-          Bucket(
-            id: b.id,
-            name: b.name,
-            region: b.region,
-            endpoint: b.endpoint,
-            bucketName: b.bucketName,
-            accessKey: b.accessKeyId,
-            pathStyle: b.usePathStyle,
-            active: b.isActive,
-            used: b.usedBytes,
-            max: b.maxBytes,
-            uploadLimit: b.uploadLimitBytes,
-          ),
-      ],
+      buckets: [for (final b in buckets) _bucket(b)],
       files: [
         for (final f in files)
           if (f.deletedAt == null && f.deleted != true)
@@ -6659,6 +6822,8 @@ class DuvetRepository implements ChatRepository {
     _resumed.close();
     _bansChanged.close();
     _teamChanged.close();
+    _transferEnded.close();
+    transfers.dispose();
     mentions.dispose();
     for (final timer in _noticeTimers.values) {
       timer.cancel();
