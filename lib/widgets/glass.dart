@@ -10,6 +10,7 @@ import '../shell.dart';
 import '../theme.dart';
 import 'avatar.dart';
 import 'custom_status.dart';
+import 'depth.dart' show FocusTarget;
 import 'role_name.dart';
 
 /// Duvet's Liquid Glass: a 78% glass fill over a backdrop blur, a 1px edge that
@@ -273,7 +274,13 @@ class GlassRow extends StatefulWidget {
   final Widget? trailing;
   final String label;
   final String? detail;
+
+  /// Read by screen readers after the label: what the action affects.
   final String? hint;
+
+  /// What a tap does, as a verb ("show options"), when the label doesn't say:
+  /// screen readers say it in their own words ("double tap to show options").
+  final String? tapHint;
   final bool destructive;
   final bool selected;
   final VoidCallback onPressed;
@@ -304,6 +311,7 @@ class GlassRow extends StatefulWidget {
     this.trailing,
     this.detail,
     this.hint,
+    this.tapHint,
     this.destructive = false,
     this.selected = false,
     this.labelColors,
@@ -340,93 +348,97 @@ class _GlassRowState extends State<GlassRow> {
       selected: widget.selected,
       label: [widget.label, if (widget.status case final status?) statusLabel(status), ?widget.detail].join(', '),
       hint: widget.hint,
+      onTapHint: widget.tapHint,
       excludeSemantics: true,
       onTap: widget.onPressed,
       onLongPress: widget.onLongPress,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _press(true),
-        onTapUp: (_) => _press(false),
-        onTapCancel: () => _press(false),
-        onTap: widget.onPressed,
-        onLongPress: widget.onLongPress,
-        child: AnimatedScale(
-          scale: _pressed && !reduce ? 0.97 : 1,
-          duration: Duration(milliseconds: _pressed ? 120 : 150),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: _pressed
-                  ? colors.foreground.withValues(alpha: 0.08)
-                  : widget.selected
-                  ? tokens.accentTint
-                  : Colors.transparent,
-              image: memberBanner(context, widget.banner, offline: widget.bannerOffline),
-              borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-            ),
-            child: Row(
-              children: [
-                if (widget.leading != null)
-                  Padding(padding: const EdgeInsets.only(right: 12), child: widget.leading)
-                else if (widget.icon != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Icon(widget.icon, size: 24, color: ink),
-                  ),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: switch (widget.labelColors) {
-                              final role? => RoleName(widget.label, colors: role, style: DuvetType.label),
-                              null => Text(
-                                widget.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DuvetType.label.copyWith(color: ink),
-                              ),
-                            },
-                          ),
-                          if (widget.labelIcon case final icon?) ...[const SizedBox(width: 4), icon],
-                          if (widget.status case final status?) ...[
-                            const SizedBox(width: 8),
+      child: FocusTarget(
+        onPressed: widget.onPressed,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _press(true),
+          onTapUp: (_) => _press(false),
+          onTapCancel: () => _press(false),
+          onTap: widget.onPressed,
+          onLongPress: widget.onLongPress,
+          child: AnimatedScale(
+            scale: _pressed && !reduce ? 0.97 : 1,
+            duration: Duration(milliseconds: _pressed ? 120 : 150),
+            curve: Curves.easeOutCubic,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: _pressed
+                    ? colors.foreground.withValues(alpha: 0.08)
+                    : widget.selected
+                    ? tokens.accentTint
+                    : Colors.transparent,
+                image: memberBanner(context, widget.banner, offline: widget.bannerOffline),
+                borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+              ),
+              child: Row(
+                children: [
+                  if (widget.leading != null)
+                    Padding(padding: const EdgeInsets.only(right: 12), child: widget.leading)
+                  else if (widget.icon != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Icon(widget.icon, size: 24, color: ink),
+                    ),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
                             Flexible(
-                              child: Text.rich(
-                                TextSpan(
-                                  children: statusSpans(
-                                    context,
-                                    status,
-                                    DuvetType.caption.copyWith(color: colors.mutedForeground),
-                                    size: 15,
-                                  ),
+                              child: switch (widget.labelColors) {
+                                final role? => RoleName(widget.label, colors: role, style: DuvetType.label),
+                                null => Text(
+                                  widget.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DuvetType.label.copyWith(color: ink),
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              },
                             ),
+                            if (widget.labelIcon case final icon?) ...[const SizedBox(width: 4), icon],
+                            if (widget.status case final status?) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: statusSpans(
+                                      context,
+                                      status,
+                                      DuvetType.caption.copyWith(color: colors.mutedForeground),
+                                      size: 15,
+                                    ),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      if (widget.detail != null)
-                        Text(
-                          widget.detail!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                         ),
-                    ],
+                        if (widget.detail != null)
+                          Text(
+                            widget.detail!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (widget.trailing case final trailing?)
-                  Padding(padding: const EdgeInsets.only(left: 12), child: trailing),
-              ],
+                  if (widget.trailing case final trailing?)
+                    Padding(padding: const EdgeInsets.only(left: 12), child: trailing),
+                ],
+              ),
             ),
           ),
         ),
@@ -560,13 +572,16 @@ class _Grabber extends StatelessWidget {
     label: context.l10n.commonClose,
     onTap: () => Navigator.of(context).maybePop(),
     excludeSemantics: true,
-    child: SizedBox(
-      height: 24,
-      child: Center(
-        child: Container(
-          width: 36,
-          height: 5,
-          decoration: BoxDecoration(color: context.duvet.grabber, borderRadius: BorderRadius.circular(3)),
+    child: FocusTarget(
+      onPressed: () => Navigator.of(context).maybePop(),
+      child: SizedBox(
+        height: 24,
+        child: Center(
+          child: Container(
+            width: 36,
+            height: 5,
+            decoration: BoxDecoration(color: context.duvet.grabber, borderRadius: BorderRadius.circular(3)),
+          ),
         ),
       ),
     ),

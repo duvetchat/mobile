@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
@@ -8,6 +10,7 @@ import 'depth.dart';
 import 'duvet_mascot.dart';
 import 'ghost_art.dart';
 import 'glass.dart';
+import 'rows.dart' show lineWidth;
 
 /// Liquid Glass chrome: the bars (top, tab, composer). The lighter
 /// `blur-chrome` over the saturated backdrop, and a 1px hairline on the edge
@@ -42,8 +45,9 @@ class GlassChrome extends StatelessWidget {
   }
 }
 
-/// A 40×40 icon button: a 24px line icon in `ink`; pressing sinks it into a
-/// `radius-field` well.
+/// An icon button: a 24px line icon in `ink`; pressing sinks it into a 40×40
+/// `radius-field` well. It takes [tapTarget] square, the touch target Android
+/// asks for (iOS 44).
 class IconAction extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -53,6 +57,9 @@ class IconAction extends StatelessWidget {
   /// A count on its corner, as on the desktop's Friends button: none at 0,
   /// 9+ past 9. [label] says it for screen readers.
   final int badge;
+
+  /// The square it takes: Android's touch target (iOS asks for 44).
+  static const tapTarget = 48.0;
 
   const IconAction({
     required this.icon,
@@ -96,8 +103,13 @@ class IconAction extends StatelessWidget {
               ),
             ),
           );
-          if (badge <= 0) return button;
-          return Stack(
+          if (badge <= 0) {
+            return SizedBox.square(
+              dimension: tapTarget,
+              child: Center(child: button),
+            );
+          }
+          final badged = Stack(
             clipBehavior: Clip.none,
             children: [
               button,
@@ -105,8 +117,8 @@ class IconAction extends StatelessWidget {
                 top: 1,
                 right: 1,
                 child: Container(
-                  constraints: const BoxConstraints(minWidth: 18),
-                  height: 18,
+                  // As tall as large text needs.
+                  constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -126,6 +138,10 @@ class IconAction extends StatelessWidget {
               ),
             ],
           );
+          return SizedBox.square(
+            dimension: tapTarget,
+            child: Center(child: badged),
+          );
         },
       ),
     );
@@ -135,12 +151,16 @@ class IconAction extends StatelessWidget {
 /// The inline top bar of a pushed screen: glass, 52pt below the status bar, a
 /// back chevron at x8, the title centered in `nav-title`, actions on the right.
 /// From three icon actions the title has the room they leave, centered while
-/// it fits there.
+/// it fits there. Large text makes it taller rather than smaller: see
+/// [rowHeight].
 class GlassTopBar extends StatelessWidget {
   final Widget? title;
   final VoidCallback? onBack;
   final List<Widget> actions;
   final bool hairline;
+
+  /// Under the title, one line in `caption`: who's online, a room's description.
+  final String? subtitle;
 
   /// Under the bar, inside its glass: e.g. a [ConnectionBanner].
   final Widget? bottom;
@@ -159,6 +179,7 @@ class GlassTopBar extends StatelessWidget {
     this.onBack,
     this.actions = const [],
     this.hairline = true,
+    this.subtitle,
     this.bottom,
     this.onTitle,
     this.titleLabel,
@@ -166,43 +187,68 @@ class GlassTopBar extends StatelessWidget {
     super.key,
   });
 
-  /// The bar's height with the status bar above it.
-  static double heightOf(BuildContext context) => MediaQuery.paddingOf(context).top + DuvetTokens.sizeTopBar;
+  /// The bar's own row, under the status bar: 52pt, or as tall as its title
+  /// and [subtitle] need at a large text size.
+  static double rowHeight(BuildContext context, {bool subtitle = false}) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle style) => scaler.scale(style.fontSize!) * style.height!;
+    final lines = line(DuvetType.navTitle) + (subtitle ? line(DuvetType.caption) : 0);
+    return math.max(DuvetTokens.sizeTopBar, lines + 8);
+  }
+
+  /// The bar's height with the status bar above it, for a title of one line.
+  static double heightOf(BuildContext context) => MediaQuery.paddingOf(context).top + rowHeight(context);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    // Both sides as wide, so the title stays centered.
+    // Both sides as wide, so the title stays centered; wider only when large
+    // text needs it, never scaled down.
     // Text actions (Cancel, Save) take a wider slot than icons.
     final text = leading != null || actions.any((a) => a is! IconAction && a is! Builder);
-    final side = text ? 88.0 : 8 + 40.0 * (actions.length > 1 ? actions.length : 1);
+    // An icon action's 40pt square sits in its 48pt target: 4pt from the
+    // edge puts the square 8pt from it.
+    final side = text ? 88.0 : 4 + IconAction.tapTarget * (actions.length > 1 ? actions.length : 1);
     // Three icons a side would leave a narrow phone's title little room (64pt
     // of 320): Back takes its own width then, and the title moves over only as
     // far as it must.
     final crowded = !text && actions.length > 2;
-    final leadingSlot = SizedBox(
-      width: crowded ? 48 : side,
+    final leadingSlot = ConstrainedBox(
+      constraints: BoxConstraints(minWidth: crowded ? 4 + IconAction.tapTarget : side),
       child: Align(
         alignment: Alignment.centerLeft,
+        widthFactor: 1,
         child: leading != null
-            ? Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: FittedBox(fit: BoxFit.scaleDown, child: leading),
-              )
+            ? Padding(padding: const EdgeInsets.only(left: 8), child: leading)
             : onBack == null
             ? null
             : Padding(
-                padding: const EdgeInsets.only(left: 8),
+                padding: const EdgeInsets.only(left: 4),
                 child: IconAction(icon: FLucideIcons.chevronLeft, label: context.l10n.commonBack, onPressed: onBack),
               ),
       ),
     );
+    final heading = switch (subtitle) {
+      null => title ?? const SizedBox.shrink(),
+      final subtitle => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?title,
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+          ),
+        ],
+      ),
+    };
     final titleSlot = DefaultTextStyle.merge(
       style: DuvetType.navTitle.copyWith(color: colors.foreground),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       child: onTitle == null
-          ? Semantics(header: true, child: title ?? const SizedBox.shrink())
+          ? Semantics(header: true, child: heading)
           : Semantics(
               container: true,
               header: true,
@@ -212,27 +258,29 @@ class GlassTopBar extends StatelessWidget {
               onTap: onTitle,
               child: Pressable(
                 onTap: onTitle,
-                builder: (context, _) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: title ?? const SizedBox.shrink()),
-                    const SizedBox(width: 4),
-                    Icon(FLucideIcons.chevronDown, size: 14, color: colors.mutedForeground),
-                  ],
+                builder: (context, _) => ConstrainedBox(
+                  // A whole touch target, however short the title.
+                  constraints: const BoxConstraints(minWidth: IconAction.tapTarget, minHeight: IconAction.tapTarget),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: heading),
+                      const SizedBox(width: 4),
+                      Icon(FLucideIcons.chevronDown, size: 14, color: colors.mutedForeground),
+                    ],
+                  ),
                 ),
               ),
             ),
     );
-    final actionsSlot = SizedBox(
-      width: side,
+    final actionsSlot = ConstrainedBox(
+      constraints: BoxConstraints(minWidth: side),
       child: Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: EdgeInsets.only(right: text ? 8 : 4),
         child: Align(
           alignment: Alignment.centerRight,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(mainAxisSize: MainAxisSize.min, children: actions),
-          ),
+          widthFactor: 1,
+          child: Row(mainAxisSize: MainAxisSize.min, children: actions),
         ),
       ),
     );
@@ -244,7 +292,7 @@ class GlassTopBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: DuvetTokens.sizeTopBar,
+              height: rowHeight(context, subtitle: subtitle != null),
               child: crowded
                   ? NavigationToolbar(leading: leadingSlot, middle: titleSlot, trailing: actionsSlot, middleSpacing: 0)
                   : Row(
@@ -380,31 +428,52 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
         SliverPadding(
           padding: EdgeInsets.fromLTRB(16, padding.top + 8, 16, 0),
           sliver: SliverToBoxAdapter(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                // The night sky beside the title, clear of its buttons (the tab
-                // roots' titles are all one short word); it scrolls away with it.
-                // Not in the wide layout's list, where the title's buttons would sit over it.
-                if (!(Shell.maybeOf(context)?.wide ?? false) || MediaQuery.sizeOf(context).width >= 372)
-                  Positioned(
-                    left: widget.titleLeading == null ? 128 : 172,
-                    top: -6,
-                    child: const NightSky.title(width: 120),
-                  ),
-                Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final title = Semantics(
+                  header: true,
+                  child: Text(widget.title, style: DuvetType.largeTitle.copyWith(color: colors.foreground)),
+                );
+                // Beside its icon and buttons (two at most) while it fits there on one line; with large text, under
+                // them and the whole width, so its word is never broken.
+                final stacked =
+                    lineWidth(context, widget.title, DuvetType.largeTitle) +
+                        (widget.titleLeading == null ? 0 : 44) +
+                        2 * IconAction.tapTarget +
+                        8 >
+                    constraints.maxWidth;
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [?widget.titleLeading, const Spacer(), ?widget.titleTrailing]),
+                      const SizedBox(height: 4),
+                      title,
+                    ],
+                  );
+                }
+                return Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    if (widget.titleLeading case final leading?) ...[leading, const SizedBox(width: 12)],
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(widget.title, style: DuvetType.largeTitle.copyWith(color: colors.foreground)),
+                    // The night sky beside the title, clear of its buttons (the tab
+                    // roots' titles are all one short word); it scrolls away with it.
+                    // Not in the wide layout's list, where the title's buttons would sit over it.
+                    if (!(Shell.maybeOf(context)?.wide ?? false) || MediaQuery.sizeOf(context).width >= 372)
+                      Positioned(
+                        left: widget.titleLeading == null ? 128 : 172,
+                        top: -6,
+                        child: const NightSky.title(width: 120),
                       ),
+                    Row(
+                      children: [
+                        if (widget.titleLeading case final leading?) ...[leading, const SizedBox(width: 12)],
+                        Expanded(child: title),
+                        ?widget.titleTrailing,
+                      ],
                     ),
-                    ?widget.titleTrailing,
                   ],
-                ),
-              ],
+                );
+              },
             ),
           ),
         ),
@@ -456,7 +525,8 @@ typedef TabItem = ({IconData icon, String label});
 
 /// The bottom tab bar: glass, 56pt above the safe area, four equal columns.
 /// The active tab is `accent-text` with a 56×32 `accent-tint` pill behind its
-/// icon, which springs between tabs.
+/// icon, which springs between tabs. Large text makes it taller: see
+/// [rowHeight].
 class DuvetTabBar extends StatelessWidget {
   final int index;
   final List<TabItem> items;
@@ -464,7 +534,15 @@ class DuvetTabBar extends StatelessWidget {
 
   const DuvetTabBar({required this.index, required this.items, required this.onChange, super.key});
 
-  static double heightOf(BuildContext context) => DuvetTokens.sizeTabBar + MediaQuery.paddingOf(context).bottom;
+  /// The bar above the safe area: 56pt, and as much more as large text adds
+  /// to the labels' line.
+  static double rowHeight(BuildContext context) {
+    final label = DuvetType.tabLabel;
+    return DuvetTokens.sizeTabBar +
+        (MediaQuery.textScalerOf(context).scale(label.fontSize!) - label.fontSize!) * label.height!;
+  }
+
+  static double heightOf(BuildContext context) => rowHeight(context) + MediaQuery.paddingOf(context).bottom;
 
   @override
   Widget build(BuildContext context) {
@@ -476,7 +554,7 @@ class DuvetTabBar extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         child: SizedBox(
-          height: DuvetTokens.sizeTabBar,
+          height: rowHeight(context),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final column = constraints.maxWidth / items.length;
@@ -516,7 +594,13 @@ class DuvetTabBar extends StatelessWidget {
                                     children: [
                                       Icon(item.icon, size: 24, color: color),
                                       const SizedBox(height: 4),
-                                      Text(item.label, style: DuvetType.tabLabel.copyWith(color: color)),
+                                      // One line, as wide as its column; cut short there rather than wrapped.
+                                      Text(
+                                        item.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DuvetType.tabLabel.copyWith(color: color),
+                                      ),
                                     ],
                                   ),
                                 );

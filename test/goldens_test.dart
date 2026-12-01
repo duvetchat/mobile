@@ -428,7 +428,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Maya'));
           await tester.pumpAndSettle();
-          await tester.tap(find.bySemanticsLabel('Maya’s profile').last);
+          await tester.tap(find.byWidgetPredicate((w) => w is UserAvatar && w.name == 'Maya').last);
           await tester.pumpAndSettle();
           await expectLater(find.byType(DuvetApp), matchesGoldenFile('goldens/verified_contact_${b.name}.png'));
           semantics.dispose();

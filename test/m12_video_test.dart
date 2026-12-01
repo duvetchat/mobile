@@ -755,12 +755,12 @@ void main() {
           find.descendant(of: bar, matching: find.byWidgetPredicate((w) => w is IconAction && w.label == label)),
         ),
     ];
-    // Full size, side by side, on screen.
+    // Full size, side by side, on screen: whole touch targets (mobile#54), the last one's 40pt square 8pt from the edge.
     for (final (i, r) in actions.indexed) {
-      expect(r.size, const Size(40, 40));
+      expect(r.size, const Size.square(IconAction.tapTarget));
       if (i > 0) expect(r.left, actions[i - 1].right);
     }
-    expect(actions.last.right, 320 - 8);
+    expect(actions.last.right, 320 - 4);
     final back = tester.getRect(
       find.descendant(of: bar, matching: find.byWidgetPredicate((w) => w is IconAction && w.label == 'Back')),
     );

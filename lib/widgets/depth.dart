@@ -98,24 +98,84 @@ class _PressableState extends State<Pressable> {
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final enabled = widget.onTap != null || widget.onLongPress != null || widget.onDoubleTap != null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      // With only a double tap (a text bubble's reply), its tap-down for the
-      // press would read as a tap that does nothing, and keep a message's text
-      // from joining the rest of it for screen readers.
-      excludeFromSemantics: widget.onTap == null && widget.onLongPress == null,
-      onTapDown: enabled ? (_) => _press(true) : null,
-      onTapUp: enabled ? (_) => _press(false) : null,
-      onTapCancel: enabled ? () => _press(false) : null,
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
-      onLongPressEnd: widget.onLongPress == null ? null : (_) => _press(false),
-      onDoubleTap: widget.onDoubleTap,
-      child: AnimatedScale(
-        scale: _pressed && !reduce ? widget.scale : 1,
-        duration: _pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
-        curve: Curves.easeOutCubic,
-        child: widget.builder(context, _pressed),
+    return FocusTarget(
+      onPressed: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // With only a double tap (a text bubble's reply), its tap-down for the
+        // press would read as a tap that does nothing, and keep a message's text
+        // from joining the rest of it for screen readers.
+        excludeFromSemantics: widget.onTap == null && widget.onLongPress == null,
+        onTapDown: enabled ? (_) => _press(true) : null,
+        onTapUp: enabled ? (_) => _press(false) : null,
+        onTapCancel: enabled ? () => _press(false) : null,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onLongPressEnd: widget.onLongPress == null ? null : (_) => _press(false),
+        onDoubleTap: widget.onDoubleTap,
+        child: AnimatedScale(
+          scale: _pressed && !reduce ? widget.scale : 1,
+          duration: _pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
+          curve: Curves.easeOutCubic,
+          child: widget.builder(context, _pressed),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reached and pressed from a keyboard or a switch as a button is: Tab
+/// focuses it, with an `accent-text` ring round it while the keyboard leads,
+/// and Enter or Space presses it. Nothing without [onPressed]. Screen readers
+/// take its press from the caller's semantics, as [Pressable]'s.
+class FocusTarget extends StatefulWidget {
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  /// The ring's corners: the control's own.
+  final BorderRadius borderRadius;
+
+  const FocusTarget({
+    required this.onPressed,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(DuvetTokens.radiusField)),
+    super.key,
+  });
+
+  @override
+  State<FocusTarget> createState() => _FocusTargetState();
+}
+
+class _FocusTargetState extends State<FocusTarget> {
+  bool _ring = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = widget.onPressed;
+    return FocusableActionDetector(
+      enabled: onPressed != null,
+      includeFocusSemantics: false,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onPressed?.call();
+            return null;
+          },
+        ),
+      },
+      onShowFocusHighlight: (on) {
+        if (on != _ring && mounted) setState(() => _ring = on);
+      },
+      // The same box either way, so focus coming and going rebuilds nothing under it.
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: _ring
+            ? BoxDecoration(
+                border: Border.all(color: context.duvet.accentText, width: 2),
+                borderRadius: widget.borderRadius,
+              )
+            : const BoxDecoration(),
+        child: widget.child,
       ),
     );
   }

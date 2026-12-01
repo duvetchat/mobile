@@ -2,14 +2,14 @@
 
 _23 October 2026 · Flutter app in `mobile/`, against `duvet_client` 1.0.1 (local, unpublished) and the Duvet design system (`L1t5M8Kr96KAEGfwD1pjEQ`) with the Feature Layouts canvas (`UYB8DxdUxBCcgauVFZshq2`)._
 
-**In short:** every milestone is built. Messaging, media, navigation and search, people, Spaces and invites, account (now with the status, online or do not disturb, and the bio), bots, Space administration, and voice rooms and calls work, laid out to the design system and covered by widget tests. **M8 (voice and calls) is written and tested against fakes, but hasn't run on a device**: WebRTC can't run here. Two platform tasks remain: push notifications (which calls need to ring in the background) and an accessibility pass; Spanish is done (#55), the app speaking the phone's language, English or Spanish. A debug build runs on the phone against the live server with no crashes. `TODO.md` has the task list; its **Needs you** section lists what needs a server change, a credential, a Mac or the phone.
+**In short:** every milestone is built. Messaging, media, navigation and search, people, Spaces and invites, account (now with the status, online or do not disturb, and the bio), bots, Space administration, and voice rooms and calls work, laid out to the design system and covered by widget tests. **M8 (voice and calls) is written and tested against fakes, but hasn't run on a device**: WebRTC can't run here. One platform task remains, push notifications (which calls need to ring in the background); Spanish (#55) and the accessibility pass (#54) are done, the app speaking the phone's language, English or Spanish. A debug build runs on the phone against the live server with no crashes. `TODO.md` has the task list; its **Needs you** section lists what needs a server change, a credential, a Mac or the phone.
 
 | | |
 |---|---|
 | Code | 25,990 lines in `lib/` (51 files), 7,129 in `test/` |
 | Tests | 223 widget, unit and golden tests; `flutter analyze` clean. On Windows all pass but the 4 goldens (glyph edges). The goldens are recorded on Linux, where all 196 tests passed at `538d2c1`, which re-recorded the `chat` ones with M8's Call button |
 | Client | `duvet_client`: 401 tests passing (the live ones left out), `dart analyze` clean |
-| TODO | 85 of 89 tasks done (4 open) |
+| TODO | 94 of 106 tasks done (12 open) |
 | Verified on | an Android 15 phone, debug build, signed in to the live server (before M8) |
 
 ---
@@ -29,7 +29,7 @@ _23 October 2026 · Flutter app in `mobile/`, against `duvet_client` 1.0.1 (loca
 | M9 · Bots | ✅ | message buttons and selects, slash commands with options, bot modals, bot invite cards; bots drawn as rounded squares with a BOT tag |
 | M10 · Space administration | ✅ | overview, rooms (with per-role overwrites), roles (colors, members, permissions), emojis and stickers, invites, webhooks (URL shown once), storage (view only) |
 | M11 · Developer portal | ✅ | teams (members, invites by email, live team invites), applications (name, description, public), bots (token shown once, reset, delete, profile, invite link) |
-| Platform | 🟡 | done: offline cache, connection state, token safety, iOS config, golden tests, CI, release signing config, build settings. Spanish (#55, the phone's language). Open: push, accessibility pass |
+| Platform | 🟡 | done: offline cache, connection state, token safety, iOS config, golden tests, CI, release signing config, build settings. Spanish (#55, the phone's language), accessibility (#54; the device pass in `docs/accessibility-checklist.md`). Open: push |
 
 ## 2. API coverage
 
@@ -67,10 +67,13 @@ All screens and components in the wireframes and the 37 feature layouts are buil
 
 ## 4. Accessibility
 
-- Every control has a screen-reader label and its own tap action. Each message is one stop, with its actions as custom actions. Live regions announce suggestions, typing, uploads and failures.
-- Touch targets are 44 to 48 pt. Presence and selection are told apart by shape, not color alone. Reduce motion makes springs plain and pauses GIFs; high contrast makes glass opaque.
+- Every control has a screen-reader label and its own tap action, and none repeats what TalkBack or VoiceOver says ("Double tap to…"): where a tap does more than its name says, TalkBack's own hint says it ("Double tap to show options"). Live regions announce suggestions, typing, uploads and failures.
+- Each message is one stop that reads who wrote it, the message it answers, its text, its time and its reactions, in that order; its pictures and files follow, each a stop of its own; the author's profile, the quoted message and each reaction are among its actions. A spoiler keeps its text until it's revealed. Group headers in capitals read as words.
+- Touch targets are 48 pt at least (Android's guideline; iOS asks 44), the top bar's icons, the composer, switches, chips and the emoji picker included. Presence and selection are told apart by shape, not color alone. Reduce motion makes springs plain and pauses GIFs; high contrast makes glass opaque.
+- At 200% text nothing overflows or is cut: the top bar, the tab bar, buttons, segmented choices and Space tiles grow, and text wraps rather than shrinks; emoji in pickers keep their size, as icons do.
+- Text meets WCAG AA contrast in both themes (light `accent-text` is a shade deeper for it). A keyboard or Switch Access reaches every control in turn, with a focus ring, and presses it with Enter or Space.
 - Voice: each tile reads its person and state ("Maya, muted, speaking"); mute and deafen are switches; the incoming call announces its caller, and Accept and Decline say what they do.
-- **Not done:** a TalkBack or VoiceOver pass on a device, 200% text size checks, and contrast checks beyond role colors.
+- The tests: `accessibility_test.dart`, `contrast_test.dart`, `keyboard_test.dart`, `screen_reader_test.dart` (#54). **Not done on a device yet:** the pass with TalkBack, VoiceOver, 200% text and Switch Access in `docs/accessibility-checklist.md`.
 
 ## 5. On the device (23 Oct 2026)
 

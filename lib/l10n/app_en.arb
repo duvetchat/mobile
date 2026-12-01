@@ -924,17 +924,6 @@
       }
     }
   },
-  "chatDoubleTapInsert": "Double tap to insert",
-  "chatDoubleTapInsertNamed": "Double tap to insert {name}",
-  "@chatDoubleTapInsertNamed": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "chatDoubleTapMention": "Double tap to mention",
-  "chatDoubleTapUse": "Double tap to use",
   "chatEditDescription": "Edit description",
   "chatEditFailed": "Couldn’t save your edit",
   "chatEditFailedReason": "Couldn’t save your edit. {reason}",
@@ -1103,6 +1092,17 @@
     }
   },
   "chatMentionSuggestions": "Mention suggestions",
+  "chatMessageAuthor": "{kind, select, you{You} bot{{name}, bot} webhook{{name}, webhook} other{{name}}}",
+  "@chatMessageAuthor": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatMessageGone": "That message is gone",
   "chatMessageNoun": "Message",
   "chatMessageOptions": "Message options",
@@ -1110,6 +1110,17 @@
   "@chatMessagePlaceholder": {
     "placeholders": {
       "place": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMessageTime": "{edited, select, yes{{time}, edited} other{{time}}}",
+  "@chatMessageTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "edited": {
         "type": "String"
       }
     }
@@ -1306,21 +1317,46 @@
   "chatQuickReactions": "Quick reactions",
   "chatQuoteDeleted": "Original message was deleted",
   "chatReactFailed": "Couldn’t react",
-  "chatReactWith": "React {emoji}",
-  "@chatReactWith": {
+  "chatReactionAdd": "Add reaction",
+  "chatReactionClapping": "clapping",
+  "chatReactionHeart": "heart",
+  "chatReactionLabel": "{mine, select, yes{{emoji} {count}, you reacted} other{{emoji} {count}}}",
+  "@chatReactionLabel": {
     "placeholders": {
       "emoji": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      },
+      "mine": {
         "type": "String"
       }
     }
   },
-  "chatReactionAdd": "Add reaction",
-  "chatReactionClapping": "clapping",
-  "chatReactionHeart": "heart",
   "chatReactionLaughing": "laughing",
   "chatReactionSurprised": "surprised",
   "chatReactionThumbsUp": "thumbs up",
+  "chatReactionToggle": "{mine, select, yes{Remove your {emoji} reaction} other{React with {emoji}}}",
+  "@chatReactionToggle": {
+    "placeholders": {
+      "emoji": {
+        "type": "String"
+      },
+      "mine": {
+        "type": "String"
+      }
+    }
+  },
   "chatReactions": "Reactions",
+  "chatReactionsLabel": "Reactions: {list}",
+  "@chatReactionsLabel": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
   "chatReactionsMore": "More reactions",
   "chatRecording": "Recording",
   "chatRecordingCancel": "Cancel recording",
@@ -1382,21 +1418,21 @@
       }
     }
   },
-  "chatReplyingTo": "Replying to {name}",
-  "@chatReplyingTo": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "chatReplyingToLabel": "Replying to {name}: {text}. Jump to message",
-  "@chatReplyingToLabel": {
+  "chatReplyQuote": "Replying to {name}: {text}",
+  "@chatReplyQuote": {
     "placeholders": {
       "name": {
         "type": "String"
       },
       "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReplyingTo": "Replying to {name}",
+  "@chatReplyingTo": {
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -1540,6 +1576,14 @@
   "chatSearchingShort": "Searching",
   "chatSeeAllPinned": "See all pinned messages",
   "chatSeeWhoReacted": "See who reacted",
+  "chatSeeWhoReactedWith": "See who reacted with {emoji}",
+  "@chatSeeWhoReactedWith": {
+    "placeholders": {
+      "emoji": {
+        "type": "String"
+      }
+    }
+  },
   "chatSend": "Send",
   "chatSendAgain": "Send again",
   "chatSendWhenBack": "messages will send when you’re back",
@@ -1629,7 +1673,7 @@
     }
   },
   "chatVoiceNoteDeleted": "Voice note deleted",
-  "chatVoiceNoteHold": "Voice note, touch and hold to record",
+  "chatVoiceNoteRecord": "Record a voice note",
   "chatVoiceNoteSending": "Sending…",
   "chatVoiceRoom": "Voice room",
   "chatWaitingForConnection": "Waiting for connection",
@@ -1670,7 +1714,6 @@
       }
     }
   },
-  "chatYouReactedSuffix": ", you reacted",
   "commonAdd": "Add",
   "commonApply": "Apply",
   "commonBack": "Back",
@@ -1708,7 +1751,6 @@
   "commonDiscard": "Discard",
   "commonDismiss": "Dismiss",
   "commonDone": "Done",
-  "commonDoubleTapCopy": "Double tap to copy",
   "commonEdit": "Edit",
   "commonExpand": "Expand",
   "commonIndexOf": "{index} of {count}",
@@ -1849,7 +1891,6 @@
   "devChangePictureFailed": "Couldn’t change its picture",
   "devChangeUsernameFailed": "Couldn’t change its username",
   "devCommandsDetail": "What people type / to use",
-  "devCopyBotInviteHint": "Double tap to copy its bot’s invite link",
   "devCopyInviteLink": "Copy invite link",
   "devCopyInviteLinkDetail": "Adds the bot to a Space",
   "devCopyToken": "Copy token",
@@ -2276,10 +2317,6 @@
   "mediaChoosePhoto": "Choose photo",
   "mediaCropLabel": "Picture to crop. Pinch to zoom, drag to move",
   "mediaCropUse": "Use",
-  "mediaDoubleTapOpen": "Double tap to open",
-  "mediaDoubleTapPlay": "Double tap to play",
-  "mediaDoubleTapReveal": "Double tap to reveal",
-  "mediaDoubleTapToSend": "Double tap to send",
   "mediaEmojiNoMatch": "No emoji match “{query}”",
   "@mediaEmojiNoMatch": {
     "placeholders": {
@@ -2640,7 +2677,6 @@
       }
     }
   },
-  "peopleDoubleTapOptions": "Double tap for options",
   "peopleElapsed": "{time} elapsed",
   "@peopleElapsed": {
     "placeholders": {
@@ -3145,7 +3181,6 @@
   "roleDelete": "Delete role",
   "roleDeleteBody": "Everyone who has it loses it. This can’t be undone.",
   "roleDeleteFailed": "Couldn’t delete the role",
-  "roleDoubleTapOrMove": "Double tap to edit, or use actions to move it",
   "roleEdit": "Edit role",
   "roleEveryoneInSpace": "Everyone in the Space",
   "roleManage": "Manage",
@@ -3647,7 +3682,6 @@
       }
     }
   },
-  "spaceBansDoubleTapUnban": "Double tap to unban",
   "spaceBansLoadFailed": "Couldn’t load the bans",
   "spaceBansLoading": "Loading bans",
   "spaceBansNoReasonGiven": "No reason given",
@@ -3710,8 +3744,6 @@
   },
   "spaceDeleteUnsupported": "This server can’t delete Spaces yet: it needs the latest API",
   "spaceDetails": "Details",
-  "spaceDoubleTapOrMove": "Double tap for options, or use actions to move it",
-  "spaceDoubleTapOrMoveCategory": "Double tap for options, or use actions to move it with its rooms",
   "spaceEmojisAndStickers": "Emojis and stickers",
   "spaceEveryoneSeesChange": "Everyone in the Space sees the change.",
   "spaceGifCropped": "This GIF is over {kib} KiB or {side} px, so it goes up cropped and resized",
@@ -3729,7 +3761,6 @@
   "spaceGone": "This Space is gone",
   "spaceIcon": "Icon",
   "spaceIntegrations": "Integrations",
-  "spaceInviteDoubleTapRevoke": "Double tap to revoke",
   "spaceInviteExpires": "Expires {date}, {time}",
   "@spaceInviteExpires": {
     "placeholders": {
@@ -3979,6 +4010,16 @@
   "storageVoice": "Voice",
   "storageYourBuckets": "Your buckets",
   "storageYourOwn": "Your own storage",
+  "tapHintCopy": "copy",
+  "tapHintCopyBotInvite": "copy its bot’s invite link",
+  "tapHintEdit": "edit",
+  "tapHintOpen": "open",
+  "tapHintOptions": "show options",
+  "tapHintPlay": "play",
+  "tapHintReveal": "reveal",
+  "tapHintRevoke": "revoke",
+  "tapHintSeeBan": "see the ban",
+  "tapHintSend": "send",
   "webhookAddPicture": "Add a picture",
   "webhookChangePicture": "Change picture",
   "webhookCreateFailed": "Couldn’t create the webhook",

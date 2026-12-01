@@ -14,6 +14,7 @@ import 'tabs.dart' show SpaceDirectory;
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
+import 'widgets/depth.dart' show FocusTarget;
 import 'widgets/glass.dart';
 import 'widgets/rows.dart';
 import 'widgets/skeleton.dart';
@@ -637,13 +638,24 @@ class _InChatSearchState extends State<InChatSearch> {
                           label: context.l10n.commonCancel,
                           excludeSemantics: true,
                           onTap: () => Navigator.of(context).pop(),
-                          child: GestureDetector(
-                            onTap: () => Navigator.of(context).pop(),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                              child: Text(
-                                context.l10n.commonCancel,
-                                style: DuvetType.label.copyWith(color: tokens.accentText),
+                          child: FocusTarget(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => Navigator.of(context).pop(),
+                              // A whole touch target.
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  child: Center(
+                                    widthFactor: 1,
+                                    child: Text(
+                                      context.l10n.commonCancel,
+                                      style: DuvetType.label.copyWith(color: tokens.accentText),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -653,7 +665,7 @@ class _InChatSearchState extends State<InChatSearch> {
                     const SizedBox(height: 8),
                     // The desktop's suggestions, as chips: a tap puts one in place of the word typed.
                     SizedBox(
-                      height: 32,
+                      height: _Chip.heightOf(context),
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         children: [
@@ -718,6 +730,13 @@ class _Chip extends StatelessWidget {
   final VoidCallback onTap;
   const _Chip({required this.label, required this.onTap, this.hint, this.on});
 
+  /// A whole 48pt touch target around the 32pt chip; taller as large text
+  /// makes the chip taller.
+  static double heightOf(BuildContext context) {
+    final style = DuvetType.snippet;
+    return math.max(48, MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! + 8);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -730,22 +749,29 @@ class _Chip extends StatelessWidget {
       hint: hint,
       excludeSemantics: true,
       onTap: onTap,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: on == true ? tokens.selectedFill : colors.card,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
-            boxShadow: on == true ? null : tokens.shadowRest,
-          ),
-          child: Text(
-            label,
-            style: DuvetType.snippet.copyWith(
-              color: on == true ? tokens.violetText : colors.foreground,
-              fontWeight: FontWeight.w500,
+      child: FocusTarget(
+        onPressed: onTap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Align(
+            widthFactor: 1,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on == true ? tokens.selectedFill : colors.card,
+                borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
+                boxShadow: on == true ? null : tokens.shadowRest,
+              ),
+              child: Text(
+                label,
+                style: DuvetType.snippet.copyWith(
+                  color: on == true ? tokens.violetText : colors.foreground,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
           ),
         ),

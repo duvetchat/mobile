@@ -33,6 +33,7 @@ import 'media_actions.dart';
 import 'sealed_file.dart';
 import 'prism.dart';
 import 'role_name.dart';
+import 'rows.dart' show OverlineText;
 import 'skeleton.dart';
 import 'youtube_dock.dart';
 import '../l10n/l10n.dart';
@@ -738,25 +739,28 @@ class _SpoilerCoverState extends State<_SpoilerCover> {
       container: true,
       button: true,
       label: '${context.l10n.mediaSpoiler}, $kind, ${a.displayName}',
-      hint: context.l10n.mediaDoubleTapReveal,
       excludeSemantics: true,
       onTap: _reveal,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _reveal,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              IgnorePointer(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.decal),
-                  child: widget.child,
+      onTapHint: context.l10n.tapHintReveal,
+      child: FocusTarget(
+        onPressed: _reveal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _reveal,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                IgnorePointer(
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.decal),
+                    child: widget.child,
+                  ),
                 ),
-              ),
-              _Badge(text: context.l10n.mediaSpoiler),
-            ],
+                _Badge(text: context.l10n.mediaSpoiler),
+              ],
+            ),
           ),
         ),
       ),
@@ -826,27 +830,30 @@ class _PictureState extends State<_Picture> {
         image: true,
         button: true,
         label: '${context.l10n.mediaSpoiler}, $kind, ${a.displayName}',
-        hint: context.l10n.mediaDoubleTapReveal,
         excludeSemantics: true,
         onTap: () => setState(() => _revealed = true),
-        child: GestureDetector(
-          onTap: () => setState(() => _revealed = true),
-          onDoubleTap: widget.onDoubleTap,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-            child: Container(
-              width: width,
-              height: height,
-              color: colors.secondary,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24, tileMode: TileMode.decal),
-                    child: TickerMode(enabled: false, child: _image(a, width / 4)),
-                  ),
-                  Center(child: _Badge(text: context.l10n.mediaSpoiler)),
-                ],
+        onTapHint: context.l10n.tapHintReveal,
+        child: FocusTarget(
+          onPressed: () => setState(() => _revealed = true),
+          child: GestureDetector(
+            onTap: () => setState(() => _revealed = true),
+            onDoubleTap: widget.onDoubleTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+              child: Container(
+                width: width,
+                height: height,
+                color: colors.secondary,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24, tileMode: TileMode.decal),
+                      child: TickerMode(enabled: false, child: _image(a, width / 4)),
+                    ),
+                    Center(child: _Badge(text: context.l10n.mediaSpoiler)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -859,27 +866,30 @@ class _PictureState extends State<_Picture> {
       image: true,
       button: true,
       label: '$kind, ${a.displayName}',
-      hint: a.isGif && still ? context.l10n.mediaDoubleTapPlay : context.l10n.mediaDoubleTapOpen,
       excludeSemantics: true,
       onTap: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
-      child: GestureDetector(
-        onTap: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
-        onDoubleTap: widget.onDoubleTap,
-        child: Hero(
-          tag: _heroTag(a),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-            child: Container(
-              width: width,
-              height: height,
-              color: colors.secondary,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // A still GIF shows its first frame: images pause with tickers.
-                  TickerMode(enabled: !still, child: _image(a, width)),
-                  if (a.isGif) Positioned(left: 8, bottom: 8, child: _Badge(text: still ? 'GIF ▶' : 'GIF')),
-                ],
+      onTapHint: a.isGif && still ? context.l10n.tapHintPlay : context.l10n.tapHintOpen,
+      child: FocusTarget(
+        onPressed: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
+        child: GestureDetector(
+          onTap: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
+          onDoubleTap: widget.onDoubleTap,
+          child: Hero(
+            tag: _heroTag(a),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+              child: Container(
+                width: width,
+                height: height,
+                color: colors.secondary,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // A still GIF shows its first frame: images pause with tickers.
+                    TickerMode(enabled: !still, child: _image(a, width)),
+                    if (a.isGif) Positioned(left: 8, bottom: 8, child: _Badge(text: still ? 'GIF ▶' : 'GIF')),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1042,54 +1052,57 @@ class _FileTile extends StatelessWidget {
           container: true,
           button: true,
           label: '$kind, ${a.displayName}, ${_size(a.sizeBytes)}',
-          hint: onTap == null ? null : context.l10n.peopleDoubleTapOptions,
           excludeSemantics: true,
           onTap: onTap,
-          child: GestureDetector(
-            onTap: onTap,
-            child: Container(
-              width: width,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.card,
-                borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-                boxShadow: context.duvet.shadowRest,
-              ),
-              child: Row(
-                children: [
-                  // A file's kind in a recess, a rounded square.
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: colors.secondary,
-                      borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+          onTapHint: onTap == null ? null : context.l10n.tapHintOptions,
+          child: FocusTarget(
+            onPressed: onTap,
+            child: GestureDetector(
+              onTap: onTap,
+              child: Container(
+                width: width,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.card,
+                  borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+                  boxShadow: context.duvet.shadowRest,
+                ),
+                child: Row(
+                  children: [
+                    // A file's kind in a recess, a rounded square.
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: colors.secondary,
+                        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                      ),
+                      child: InsetShadow(
+                        shadows: context.duvet.shadowWell,
+                        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                        child: Icon(FLucideIcons.fileText, size: 20, color: colors.foreground),
+                      ),
                     ),
-                    child: InsetShadow(
-                      shadows: context.duvet.shadowWell,
-                      borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-                      child: Icon(FLucideIcons.fileText, size: 20, color: colors.foreground),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            a.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DuvetType.rowTitle.copyWith(color: colors.foreground),
+                          ),
+                          Text(
+                            '$kind · ${_size(a.sizeBytes)}',
+                            style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          a.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DuvetType.rowTitle.copyWith(color: colors.foreground),
-                        ),
-                        Text(
-                          '$kind · ${_size(a.sizeBytes)}',
-                          style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1193,12 +1206,15 @@ class StickerView extends StatelessWidget {
     image: true,
     button: zoomable,
     label: name == null ? context.l10n.chatPreviewSticker : context.l10n.mediaStickerNamed(name!),
-    hint: zoomable ? context.l10n.mediaDoubleTapOpen : null,
     excludeSemantics: true,
     onTap: zoomable ? () => _open(context) : null,
-    child: GestureDetector(
-      onTap: zoomable ? () => _open(context) : null,
-      child: _loading ? _square : _sticker(context),
+    onTapHint: zoomable ? context.l10n.tapHintOpen : null,
+    child: FocusTarget(
+      onPressed: zoomable ? () => _open(context) : null,
+      child: GestureDetector(
+        onTap: zoomable ? () => _open(context) : null,
+        child: _loading ? _square : _sticker(context),
+      ),
     ),
   );
 
@@ -1386,8 +1402,9 @@ class EmbedCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          f.name.toUpperCase(),
+                        OverlineText(
+                          f.name,
+                          header: false,
                           style: DuvetType.tabLabel.copyWith(
                             color: colors.mutedForeground,
                             fontWeight: FontWeight.w600,
@@ -1423,56 +1440,62 @@ class EmbedCard extends StatelessWidget {
     return Semantics(
       container: true,
       button: link != null,
-      hint: link != null ? context.l10n.mediaDoubleTapOpen : null,
+      onTap: link == null ? null : () => MessageText.openLink(link),
+      onTapHint: link == null ? null : context.l10n.tapHintOpen,
       child: Builder(
-        builder: (context) => GestureDetector(
-          onTap: link == null ? null : () => MessageText.openLink(link),
-          child: Container(
-            width: width,
-            clipBehavior: stripe == null ? Clip.none : Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: colors.card,
-              borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-              boxShadow: context.duvet.shadowRest,
-            ),
-            child: Stack(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (e.thumbnailUrl == null)
-                        text
-                      else
-                        // A small picture beside the text, as the desktop's card.
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: text),
-                            const SizedBox(width: 12),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-                              child: Image(
-                                image: cachedImage(e.thumbnailUrl!, cacheWidth: (64 * dpr).round()),
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                                excludeFromSemantics: true,
-                                frameBuilder: (_, child, frame, sync) =>
-                                    frame == null && !sync ? const SkeletonBox(width: 64, height: 64) : child,
-                                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        builder: (context) => FocusTarget(
+          onPressed: link == null ? null : () => MessageText.openLink(link),
+          child: GestureDetector(
+            // Its node above takes the tap, with what it does.
+            excludeFromSemantics: true,
+            onTap: link == null ? null : () => MessageText.openLink(link),
+            child: Container(
+              width: width,
+              clipBehavior: stripe == null ? Clip.none : Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.card,
+                borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+                boxShadow: context.duvet.shadowRest,
+              ),
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (e.thumbnailUrl == null)
+                          text
+                        else
+                          // A small picture beside the text, as the desktop's card.
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: text),
+                              const SizedBox(width: 12),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                                child: Image(
+                                  image: cachedImage(e.thumbnailUrl!, cacheWidth: (64 * dpr).round()),
+                                  width: 64,
+                                  height: 64,
+                                  fit: BoxFit.cover,
+                                  excludeFromSemantics: true,
+                                  frameBuilder: (_, child, frame, sync) =>
+                                      frame == null && !sync ? const SkeletonBox(width: 64, height: 64) : child,
+                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      if (media(width - 24) case final m?) Padding(padding: const EdgeInsets.only(top: 8), child: m),
-                    ],
+                            ],
+                          ),
+                        if (media(width - 24) case final m?) Padding(padding: const EdgeInsets.only(top: 8), child: m),
+                      ],
+                    ),
                   ),
-                ),
-                if (stripe != null)
-                  Positioned(left: 0, top: 0, bottom: 0, width: 4, child: DecoratedBox(decoration: stripe)),
-              ],
+                  if (stripe != null)
+                    Positioned(left: 0, top: 0, bottom: 0, width: 4, child: DecoratedBox(decoration: stripe)),
+                ],
+              ),
             ),
           ),
         ),

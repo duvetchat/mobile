@@ -245,7 +245,7 @@ void main() {
       final field = find.ancestor(of: find.byType(EditableText), matching: find.byType(Container)).first;
       final decoration = tester.widget<Container>(field).decoration! as BoxDecoration;
       expect(decoration.borderRadius, BorderRadius.circular(20));
-      const voice = 'Voice note, touch and hold to record';
+      const voice = 'Record a voice note';
       for (final label in ['Add photos, a sticker or a mention', 'Emoji and stickers', voice]) {
         expect(
           find.descendant(of: field, matching: find.bySemanticsLabel(label)),

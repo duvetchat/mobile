@@ -404,11 +404,14 @@ class _Enlargeable extends StatelessWidget {
       image: true,
       button: true,
       label: pictures[index].filename,
-      hint: context.l10n.mediaDoubleTapOpen,
       excludeSemantics: true,
       onTap: open,
+      onTapHint: context.l10n.tapHintOpen,
       // Opaque: a picture that failed to load still opens on a tap.
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: open, child: child),
+      child: FocusTarget(
+        onPressed: open,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: open, child: child),
+      ),
     );
   }
 }
@@ -437,35 +440,38 @@ class _SpoilerState extends State<_Spoiler> {
       container: true,
       button: true,
       label: context.l10n.mediaSpoiler,
-      hint: context.l10n.mediaDoubleTapReveal,
       excludeSemantics: true,
       onTap: _reveal,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _reveal,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-          child: Stack(
-            children: [
-              IgnorePointer(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16, tileMode: TileMode.decal),
-                  child: widget.child,
+      onTapHint: context.l10n.tapHintReveal,
+      child: FocusTarget(
+        onPressed: _reveal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _reveal,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+            child: Stack(
+              children: [
+                IgnorePointer(
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16, tileMode: TileMode.decal),
+                    child: widget.child,
+                  ),
                 ),
-              ),
-              Positioned.fill(
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: const Color(0xB3141416), borderRadius: BorderRadius.circular(6)),
-                    child: Text(
-                      context.l10n.mediaSpoiler,
-                      style: DuvetType.tabLabel.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                Positioned.fill(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xB3141416), borderRadius: BorderRadius.circular(6)),
+                      child: Text(
+                        context.l10n.mediaSpoiler,
+                        style: DuvetType.tabLabel.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
