@@ -23,7 +23,7 @@ const _room = RoomTarget(spaceId: 's-1', roomId: 'r-1');
 Map<String, dynamic> _user(String id, String username) => {
   'id': id,
   'username': username,
-  'custom': '',
+  'bio': null,
   'status_id': 1,
   'created_at': _at,
   'updated_at': _at,

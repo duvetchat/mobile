@@ -101,7 +101,7 @@ void main() {
   testWidgets('the chat title opens the Channel Switcher; a pick swaps the chat', (tester) async {
     await pumpApp(tester, setUp: twoRooms);
     await openGeneral(tester);
-    await tapLabel(tester, 'Channel general, switch channel');
+    await tapLabel(tester, 'Room general, switch room');
     // The current room is selected.
     final current = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^# general')).last);
     expect(current.getSemanticsData().flagsCollection.isSelected.toString(), contains('isTrue'));

@@ -23,7 +23,7 @@ Map<String, dynamic> _user(String id, String username, {String? alias}) => {
   'id': id,
   'username': username,
   'alias': alias,
-  'custom': '',
+  'bio': null,
   'status_id': 1,
   'created_at': _at,
   'updated_at': _at,
@@ -557,7 +557,7 @@ void main() {
         // The API sends it once per Space she shares with the user.
         renamed(),
         // Her new bio.
-        _event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya O.', 'avatar': avatar, 'custom': 'Hi'}),
+        _event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya O.', 'avatar': avatar, 'bio': 'Hi'}),
       ]) {
         repository.handleEvent(update);
         // The pass over the pages it makes, if any, done.
