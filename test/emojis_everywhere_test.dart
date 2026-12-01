@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 class _NoLinks implements DeepLinkSource {
   @override
@@ -229,11 +230,16 @@ void main() {
       await tester.tap(find.text('Maya'));
       await tester.pumpAndSettle();
 
-      await tapLabel(tester, 'Add reaction');
+      // The reactions' Add is among the message's actions (mobile#54).
+      await performAction(tester, 'Add reaction');
       await tester.tap(_imageAt(_bookParty.url).hitTestable().first);
       await tester.pumpAndSettle();
       expect(repository.reactions.last, ('m-x', 'party', true));
-      expect(find.bySemanticsLabel(':party: 1, you reacted'), findsNWidgets(2));
+      // Two reactions, read with their message: one of each Space's party.
+      expect(
+        find.bySemanticsLabel(RegExp(r'\nReactions: :party: 1, you reacted, :party: 1, you reacted$')),
+        findsOneWidget,
+      );
       semantics.dispose();
     });
 

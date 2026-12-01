@@ -641,8 +641,9 @@ class _ProfileState extends State<_Profile> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: Container(
-                              height: 28,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              // 28pt, taller with large text.
+                              constraints: const BoxConstraints(minHeight: 28),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                               decoration: BoxDecoration(
                                 color: colors.secondary,
                                 borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
@@ -1188,10 +1189,8 @@ class _Label extends StatelessWidget {
   const _Label(this.text);
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: Text(text.toUpperCase(), style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground)),
-  );
+  Widget build(BuildContext context) =>
+      OverlineText(text, style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground));
 }
 
 /// A role, as a flat chip. Held, it's tinted with the role's color or
@@ -1556,27 +1555,51 @@ class _FriendsPageState extends State<FriendsPage> {
                     // As the desktop adds friends: by the ID they share.
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.l10n.peopleAddYouHint,
-                              style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                            ),
-                          ),
-                          TextAction(label: context.l10n.peopleYourCode, onPressed: _openCode),
-                          TextAction(
-                            label: context.l10n.peopleCopyYourId,
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: repository.profile.value!.id));
-                              showFToast(
-                                context: context,
-                                title: Text(context.l10n.peopleIdCopied),
-                                duration: const Duration(seconds: 3),
-                              );
-                            },
-                          ),
-                        ],
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final hint = Text(
+                            context.l10n.peopleAddYouHint,
+                            style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                          );
+                          final actions = Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextAction(label: context.l10n.peopleYourCode, onPressed: _openCode),
+                              TextAction(
+                                label: context.l10n.peopleCopyYourId,
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text: repository.profile.value!.id));
+                                  showFToast(
+                                    context: context,
+                                    title: Text(context.l10n.peopleIdCopied),
+                                    duration: const Duration(seconds: 3),
+                                  );
+                                },
+                              ),
+                            ],
+                          );
+                          // Beside its actions while it has room for a few words there; with large text, over them.
+                          final style = DuvetType.caption.copyWith(fontWeight: FontWeight.w500);
+                          final besides =
+                              lineWidth(context, context.l10n.peopleYourCode, style) +
+                              lineWidth(context, context.l10n.peopleCopyYourId, style) +
+                              32;
+                          if (constraints.maxWidth - besides < 140) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                hint,
+                                Align(alignment: Alignment.centerRight, child: actions),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: hint),
+                              actions,
+                            ],
+                          );
+                        },
                       ),
                     ),
                     // Edge to edge: the tabs scroll to the screen's edge, 16 in at rest.
@@ -1599,15 +1622,19 @@ class _FriendsPageState extends State<FriendsPage> {
                                 label: label,
                                 excludeSemantics: true,
                                 onTap: () => setState(() => _tab = t),
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => setState(() => _tab = t),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 10),
-                                    child: Text(
-                                      label,
-                                      style: DuvetType.label.copyWith(
-                                        color: _tab == t ? tokens.accentText : colors.mutedForeground,
+                                child: FocusTarget(
+                                  onPressed: () => setState(() => _tab = t),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => setState(() => _tab = t),
+                                    // A whole 48pt touch target.
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 13),
+                                      child: Text(
+                                        label,
+                                        style: DuvetType.label.copyWith(
+                                          color: _tab == t ? tokens.accentText : colors.mutedForeground,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1911,10 +1938,13 @@ class _NewConversationPageState extends State<NewConversationPage> {
                             excludeSemantics: true,
                             onTap: () => _toggle(p),
                             child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onTap: () => _toggle(p),
+                              // The 28pt chip in a 48pt touch target; taller with large text.
                               child: Container(
-                                height: 28,
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                constraints: const BoxConstraints(minHeight: 28),
+                                margin: const EdgeInsets.symmetric(vertical: 10),
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: tokens.selectedFill,
                                   borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),

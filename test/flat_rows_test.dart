@@ -224,10 +224,11 @@ void main() {
         ],
       );
       await openMaya(tester);
-      final quote = find.bySemanticsLabel(RegExp(r'^Replying to Gaby: Ship it\?'));
+      // A message reads as one node (mobile#54): its quote and reactions, by what they show.
+      final quote = find.textContaining(RegExp(r'^@?Gaby Ship it\?'));
       final head = find.text('Today at 09:01');
       final body = text('Shipping now');
-      final reaction = find.bySemanticsLabel(RegExp('^tada 1|^🎉 1|party popper 1'));
+      final reaction = find.text('🎉');
       expect(tester.getTopLeft(quote).dy, lessThan(tester.getTopLeft(head).dy));
       expect(tester.getTopLeft(head).dy, lessThan(tester.getTopLeft(body).dy));
       expect(tester.getTopLeft(reaction.last).dy, greaterThan(tester.getBottomLeft(body).dy));

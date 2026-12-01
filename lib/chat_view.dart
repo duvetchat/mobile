@@ -2494,7 +2494,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       ),
       me: _me,
       reactions: sent ? m.reactions : null,
-      catalog: _catalog,
       items: items,
     );
     if (!mounted || picked == null) return;
@@ -2552,6 +2551,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           .firstOrNull,
     ConversationTarget() => null,
   };
+
+  /// What the room is for, under its name in the top bar: one line.
+  String? get _roomDescription => _room?.description;
 
   /// The room's name, live; the one it was opened with until it's known.
   String get _roomName => _room?.name ?? widget.title.replaceFirst('# ', '');
@@ -2740,7 +2742,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           GlassRow(
             label: '/${c.path}',
             detail: [c.appName, if (c.description.isNotEmpty) c.description].join(' · '),
-            hint: context.l10n.chatDoubleTapUse,
             leading: const BotAvatar(),
             onPressed: () => _runCommand(c),
           ),
@@ -2765,7 +2766,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           GlassRow(
             label: m.displayName,
             detail: '@${m.username}',
-            hint: context.l10n.chatDoubleTapMention,
             leading: ExcludeSemantics(
               child: UserAvatar(name: m.displayName, url: m.avatarUrl, size: 32),
             ),
@@ -2795,7 +2795,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           GlassRow(
             label: '#${r.name}',
             detail: r.kind == RoomKind.voice ? context.l10n.chatVoiceRoom : null,
-            hint: context.l10n.chatDoubleTapMention,
             leading: Icon(
               r.kind == RoomKind.voice ? FLucideIcons.volume2 : FLucideIcons.hash,
               size: 24,
@@ -2816,7 +2815,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       for (final e in custom)
         GlassRow(
           label: ':${e.name}:',
-          hint: context.l10n.chatDoubleTapInsert,
           leading: Image(
             image: cachedImage(e.url, cacheWidth: (28 * MediaQuery.devicePixelRatioOf(context)).round()),
             width: 28,
@@ -2832,7 +2830,6 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       for (final e in unicode)
         GlassRow(
           label: ':${e.name.replaceAll(' ', '_')}:',
-          hint: context.l10n.chatDoubleTapInsertNamed(e.name),
           leading: ExcludeSemantics(child: Text(e.emoji, style: DuvetType.emojiStyle(26, height: 1.1))),
           onPressed: () {
             EmojiCatalog.used(e.emoji);
@@ -2984,29 +2981,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                   // The pane's own chat has nothing under it to go back to.
                   onBack: PaneScope.rootOf(context) ? null : () => Navigator.of(context).maybePop(),
                   title: widget.threadOf != null
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(context.l10n.chatThread),
-                            Text(
-                              widget.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                            ),
-                          ],
-                        )
+                      ? Text(context.l10n.chatThread)
                       : switch (_dmPresence) {
-                          final presence? => Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _withMark(Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                              Text(
-                                presenceText(presence),
-                                style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                              ),
-                            ],
-                          ),
+                          _? => _withMark(Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
                           null => () {
                             final name = Text.rich(
                               TextSpan(
@@ -3023,21 +3000,14 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                               overflow: TextOverflow.ellipsis,
                             );
                             // What the room is for, under its name: one line.
-                            final description = isRoom ? _room?.description : null;
-                            if (description == null) return _withMark(name);
-                            return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                name,
-                                Text(
-                                  description,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                                ),
-                              ],
-                            );
+                            return _roomDescription == null ? _withMark(name) : name;
                           }(),
+                        },
+                  subtitle: widget.threadOf != null
+                      ? widget.title
+                      : switch (_dmPresence) {
+                          final presence? => presenceText(presence),
+                          null => _roomDescription,
                         },
                   onTitle: isRoom && widget.threadOf == null ? _openSwitcher : null,
                   titleLabel: isRoom && widget.threadOf == null
@@ -3213,6 +3183,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
                                     onEmoji: _openPicker,
                                     onSend: _send,
                                     onHoldStart: () => _startRecording(locked: false),
+                                    onRecord: () => _startRecording(locked: true),
                                     onHoldMove: _onHoldMove,
                                     onHoldEnd: _onHoldEnd,
                                   ),

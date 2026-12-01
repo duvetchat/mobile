@@ -1,8 +1,8 @@
 part of '../chat_view.dart';
 
 /// Above the field, inside the bar: what the composer is doing besides a new
-/// message. "Replying to **Maya** — text" or "Editing message", 40pt,
-/// `base-sunken`, with a close button. It springs up and the field slides
+/// message. "Replying to **Maya** — text" or "Editing message", 48pt (taller
+/// with large text), `base-sunken`, with a close button. It springs up and the field slides
 /// down with it.
 class _ComposerStrip extends StatelessWidget {
   final MessageReply? reply;
@@ -87,7 +87,7 @@ class _ComposerStrip extends StatelessWidget {
         container: true,
         liveRegion: true,
         child: Container(
-          height: 40,
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.only(left: 12),
           decoration: BoxDecoration(
             color: colors.secondary,
@@ -130,28 +130,32 @@ class _ComposerStrip extends StatelessWidget {
       label: context.l10n.chatMentionNamed(reply.authorName),
       excludeSemantics: true,
       onTap: onToggleMention,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onToggleMention,
-        child: Container(
-          height: 32,
-          margin: const EdgeInsets.only(left: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: on
-                ? tokens.selectedFill
-                : light
-                ? tokens.violetText.withValues(alpha: 0.08)
-                : colors.card,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
-            boxShadow: on || light ? null : tokens.shadowRest,
-          ),
-          child: Text(
-            on ? '@ ON' : '@ OFF',
-            style: DuvetType.snippet.copyWith(
-              color: on ? tokens.violetText : colors.mutedForeground,
-              fontWeight: FontWeight.w500,
+      child: FocusTarget(
+        onPressed: onToggleMention,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggleMention,
+          // The 32pt chip in a 48pt touch target, taller with large text.
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 32),
+            margin: const EdgeInsets.only(left: 8, top: 8, bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on
+                  ? tokens.selectedFill
+                  : light
+                  ? tokens.violetText.withValues(alpha: 0.08)
+                  : colors.card,
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
+              boxShadow: on || light ? null : tokens.shadowRest,
+            ),
+            child: Text(
+              on ? '@ ON' : '@ OFF',
+              style: DuvetType.snippet.copyWith(
+                color: on ? tokens.violetText : colors.mutedForeground,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
@@ -176,6 +180,10 @@ class _ComposerField extends StatelessWidget {
   /// Holding Send while there's nothing to send, its mic, records a voice
   /// note: no fifth control.
   final VoidCallback onHoldStart;
+
+  /// A screen reader's double tap on the mic: a voice note recorded
+  /// hands-free, with its own Cancel and Send, as Add's Voice note starts one.
+  final VoidCallback onRecord;
   final ValueChanged<Offset> onHoldMove;
   final VoidCallback onHoldEnd;
 
@@ -189,6 +197,7 @@ class _ComposerField extends StatelessWidget {
     required this.onEmoji,
     required this.onSend,
     required this.onHoldStart,
+    required this.onRecord,
     required this.onHoldMove,
     required this.onHoldEnd,
   });
@@ -199,7 +208,7 @@ class _ComposerField extends StatelessWidget {
     final tokens = context.duvet;
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusCard));
     return Container(
-      constraints: const BoxConstraints(minHeight: 40),
+      constraints: const BoxConstraints(minHeight: IconAction.tapTarget),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: radius,
@@ -224,7 +233,7 @@ class _ComposerField extends StatelessWidget {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
@@ -240,7 +249,7 @@ class _ComposerField extends StatelessWidget {
                     decoration: InputDecoration.collapsed(
                       hintText: hint,
                       hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
-                    ),
+                    ).copyWith(contentPadding: fieldTouchPadding),
                   ),
                 ),
               ),
@@ -251,10 +260,12 @@ class _ComposerField extends StatelessWidget {
                 onPressed: onEmoji,
               ),
               GestureDetector(
+                // The button says what holding it does; screen readers record hands-free instead (onRecord).
+                excludeFromSemantics: true,
                 onLongPressStart: canSend || editing ? null : (_) => onHoldStart(),
                 onLongPressMoveUpdate: canSend || editing ? null : (d) => onHoldMove(d.offsetFromOrigin),
                 onLongPressEnd: canSend || editing ? null : (_) => onHoldEnd(),
-                child: _SendButton(enabled: canSend, editing: editing, onPressed: onSend),
+                child: _SendButton(enabled: canSend, editing: editing, onPressed: onSend, onRecord: onRecord),
               ),
             ],
           ),
@@ -268,7 +279,8 @@ class _SendButton extends StatelessWidget {
   final bool enabled;
   final bool editing;
   final VoidCallback onPressed;
-  const _SendButton({required this.enabled, required this.editing, required this.onPressed});
+  final VoidCallback? onRecord;
+  const _SendButton({required this.enabled, required this.editing, required this.onPressed, this.onRecord});
 
   @override
   Widget build(BuildContext context) {
@@ -284,35 +296,44 @@ class _SendButton extends StatelessWidget {
       label: editing
           ? context.l10n.chatSaveEdit
           : voice
-          ? context.l10n.chatVoiceNoteHold
+          ? context.l10n.chatVoiceNoteRecord
           : context.l10n.chatSend,
       excludeSemantics: true,
-      onTap: enabled ? onPressed : null,
-      child: Pressable(
-        onTap: enabled ? onPressed : null,
-        builder: (context, pressed) => SizedBox.square(
-          dimension: 40,
-          child: Center(
-            child: AnimatedContainer(
-              duration: pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: enabled ? Duvet.accent : Colors.transparent,
-                borderRadius: radius,
-                boxShadow: enabled && !pressed ? tokens.shadowControl : null,
-              ),
-              child: InsetShadow(
-                shadows: enabled && pressed ? tokens.shadowPressed : const [],
-                borderRadius: radius,
-                child: Icon(
-                  editing
-                      ? FLucideIcons.check
-                      : voice
-                      ? FLucideIcons.mic
-                      : FLucideIcons.arrowUp,
-                  size: 24,
-                  color: enabled ? colors.primaryForeground : colors.mutedForeground,
+      // Touch holds the mic to record; a screen reader's double tap records hands-free.
+      onTap: enabled
+          ? onPressed
+          : voice
+          ? onRecord
+          : null,
+      child: FocusTarget(
+        // The keyboard's Enter on the mic records hands-free, as a screen reader's double tap does.
+        onPressed: voice ? onRecord : null,
+        child: Pressable(
+          onTap: enabled ? onPressed : null,
+          builder: (context, pressed) => SizedBox.square(
+            dimension: IconAction.tapTarget,
+            child: Center(
+              child: AnimatedContainer(
+                duration: pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: enabled ? Duvet.accent : Colors.transparent,
+                  borderRadius: radius,
+                  boxShadow: enabled && !pressed ? tokens.shadowControl : null,
+                ),
+                child: InsetShadow(
+                  shadows: enabled && pressed ? tokens.shadowPressed : const [],
+                  borderRadius: radius,
+                  child: Icon(
+                    editing
+                        ? FLucideIcons.check
+                        : voice
+                        ? FLucideIcons.mic
+                        : FLucideIcons.arrowUp,
+                    size: 24,
+                    color: enabled ? colors.primaryForeground : colors.mutedForeground,
+                  ),
                 ),
               ),
             ),
@@ -412,7 +433,7 @@ class _RecordingField extends StatelessWidget {
                     child: _SendButton(enabled: true, editing: false, onPressed: onSend),
                   ),
                 ] else
-                  const SizedBox(width: 44, height: 40),
+                  const SizedBox.square(dimension: IconAction.tapTarget),
               ],
             ),
           ),

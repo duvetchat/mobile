@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -12,6 +13,7 @@ import '../data/models.dart';
 import '../data/recent_emoji.dart';
 import '../l10n/l10n.dart';
 import '../theme.dart';
+import 'depth.dart' show FocusTarget;
 import 'glass.dart';
 import 'rows.dart';
 import 'skeleton.dart';
@@ -251,10 +253,11 @@ class _PickerState extends State<_Picker> {
     final entries = <(String, String, Widget)>[
       for (final g in bySpace(_custom, (e) => e.spaceId, widget.spaces, first: widget.currentSpaceId))
         (_spaceKey(g.space), g.space.name, SpaceIcon(space: g.space, size: 24)),
-      for (final c in catalog.categories) (c.label, c.label, Text(c.icon, style: DuvetType.emojiStyle(22))),
+      for (final c in catalog.categories)
+        (c.label, c.label, Text(c.icon, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(22))),
     ];
     return SizedBox(
-      height: 44,
+      height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -266,9 +269,9 @@ class _PickerState extends State<_Picker> {
               excludeSemantics: true,
               onTap: () => _jumpTo(key),
               child: InkResponse(
-                radius: 22,
+                radius: 24,
                 onTap: () => _jumpTo(key),
-                child: SizedBox(width: 44, height: 44, child: Center(child: icon)),
+                child: SizedBox(width: 48, height: 48, child: Center(child: icon)),
               ),
             ),
         ],
@@ -294,13 +297,7 @@ class _PickerState extends State<_Picker> {
     child: Padding(
       key: _sectionKeys.putIfAbsent(key ?? label, GlobalKey.new),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Semantics(
-        header: true,
-        child: Text(
-          label.toUpperCase(),
-          style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground),
-        ),
-      ),
+      child: OverlineText(label, style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground)),
     ),
   );
 
@@ -310,16 +307,21 @@ class _PickerState extends State<_Picker> {
     _header(label, key: key),
     SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 48),
-        delegate: SliverChildBuilderDelegate(
-          (context, i) => switch (entries[i]) {
-            final CustomEmoji e => _customCell(e, recent: recent),
-            final EmojiEntry e => _unicodeCell(e, recent: recent),
-            _ => const SizedBox.shrink(),
-          },
-          childCount: entries.length,
-          addAutomaticKeepAlives: false,
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) => SliverGrid(
+          // As many columns as fit 48pt wide: each cell a whole touch target.
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: math.max(1, constraints.crossAxisExtent ~/ 48),
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => switch (entries[i]) {
+              final CustomEmoji e => _customCell(e, recent: recent),
+              final EmojiEntry e => _unicodeCell(e, recent: recent),
+              _ => const SizedBox.shrink(),
+            },
+            childCount: entries.length,
+            addAutomaticKeepAlives: false,
+          ),
         ),
       ),
     ),
@@ -334,7 +336,8 @@ class _PickerState extends State<_Picker> {
     label: e.name,
     onTap: () => _pick(PickedEmoji(e.emoji)),
     onRemove: recent ? () => _forget(e.emoji) : null,
-    child: Text(e.emoji, style: DuvetType.emojiStyle(28, height: 1.15)),
+    // A picture to pick, as an icon is: the cell's size, whatever the text size.
+    child: Text(e.emoji, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(28, height: 1.15)),
   );
 
   Widget _customCell(CustomEmoji e, {bool recent = false}) => _Cell(
@@ -430,7 +433,7 @@ class _PickerState extends State<_Picker> {
                             final s = g.items[i];
                             return _Cell(
                               label: context.l10n.mediaStickerNamed(s.name),
-                              hint: context.l10n.mediaDoubleTapToSend,
+                              tapHint: context.l10n.tapHintSend,
                               onTap: () => _pick(PickedSticker(s)),
                               child: Padding(
                                 padding: const EdgeInsets.all(6),
@@ -532,13 +535,15 @@ class _LoadingGifs extends StatelessWidget {
 /// hundreds, and an animation each would cost a controller and a ticker.
 class _Cell extends StatefulWidget {
   final String label;
-  final String? hint;
+
+  /// What a tap does, as a verb, in screen readers' own words ("double tap to send").
+  final String? tapHint;
   final VoidCallback onTap;
 
   /// In Recently used: a long press offers to take it out of there.
   final VoidCallback? onRemove;
   final Widget child;
-  const _Cell({required this.label, required this.onTap, required this.child, this.hint, this.onRemove});
+  const _Cell({required this.label, required this.onTap, required this.child, this.tapHint, this.onRemove});
 
   @override
   State<_Cell> createState() => _CellState();
@@ -564,25 +569,28 @@ class _CellState extends State<_Cell> {
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: widget.label,
-    hint: widget.hint,
+    onTapHint: widget.tapHint,
     excludeSemantics: true,
     onTap: widget.onTap,
     // The long press, for a screen reader; it needs no menu to confirm.
     customSemanticsActions: {CustomSemanticsAction(label: _remove): ?widget.onRemove},
-    child: GestureDetector(
-      onLongPress: widget.onRemove == null ? null : _offerRemove,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: Transform.scale(
-        scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? 0.9 : 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: _pressed ? context.theme.colors.foreground.withValues(alpha: 0.08) : null,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+    child: FocusTarget(
+      onPressed: widget.onTap,
+      child: GestureDetector(
+        onLongPress: widget.onRemove == null ? null : _offerRemove,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: Transform.scale(
+          scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? 0.9 : 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _pressed ? context.theme.colors.foreground.withValues(alpha: 0.08) : null,
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+            ),
+            child: Center(child: widget.child),
           ),
-          child: Center(child: widget.child),
         ),
       ),
     ),
@@ -637,44 +645,65 @@ class _Segmented<T> extends StatelessWidget {
     final tokens = context.duvet;
     final colors = context.theme.colors;
     return Container(
-      height: 40,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.foreground.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-      ),
-      child: Row(
-        children: [
-          for (final MapEntry(:key, value: label) in options.entries)
-            Expanded(
-              child: Semantics(
+      // The recess as the app's other choices have it: opaque, so its words
+      // read on whatever the sheet's glass shows through. Each choice a whole
+      // 48pt target, the chosen one tinted 4pt inside it; taller with large text.
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(color: colors.secondary, borderRadius: BorderRadius.circular(DuvetTokens.radiusField)),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Side by side while each fits its cell on one line; else, with large text, one under another, the whole
+          // width each: a word is never broken, and the text never shrunk.
+          final style = DuvetType.label;
+          final cell = constraints.maxWidth / options.length - 16;
+          final sideBySide = options.values.every((label) => lineWidth(context, label, style) <= cell);
+          final choices = [
+            for (final MapEntry(:key, value: label) in options.entries)
+              Semantics(
                 button: true,
                 selected: key == value,
                 label: label,
                 excludeSemantics: true,
                 onTap: () => onChanged(key),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(key),
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 250),
-                    curve: DuvetTokens.decelerate,
-                    decoration: BoxDecoration(
-                      color: key == value ? tokens.accentTint : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      label,
-                      style: DuvetType.label.copyWith(color: key == value ? tokens.accentText : colors.mutedForeground),
+                child: FocusTarget(
+                  onPressed: () => onChanged(key),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(key),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: AnimatedContainer(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 250),
+                        curve: DuvetTokens.decelerate,
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: key == value ? tokens.accentTint : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: DuvetType.label.copyWith(
+                            color: key == value ? tokens.accentText : colors.mutedForeground,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
+          ];
+          if (!sideBySide) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: choices);
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final c in choices) Expanded(child: c)],
             ),
-        ],
+          );
+        },
       ),
     );
   }

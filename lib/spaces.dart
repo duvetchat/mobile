@@ -17,7 +17,6 @@ import 'tabs.dart' show SpaceDirectory;
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets/chrome.dart';
-import 'widgets/depth.dart';
 import 'widgets/glass.dart';
 import 'widgets/notification_menu.dart';
 import 'widgets/rows.dart';
@@ -354,7 +353,8 @@ class _LaunchpadOptions extends StatelessWidget {
   }
 }
 
-/// A 40pt control in the Launchpad's title: an icon on nothing, pressed in.
+/// A control in the Launchpad's title: an icon on nothing, pressed in, as
+/// every top bar's [IconAction].
 class _TitleButton extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -362,30 +362,7 @@ class _TitleButton extends StatelessWidget {
   const _TitleButton({required this.icon, required this.label, required this.onPressed});
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
-    return Semantics(
-      container: true,
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: Pressable(
-        onTap: onPressed,
-        builder: (context, pressed) => Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: pressed ? colors.secondary : null, borderRadius: radius),
-          child: InsetShadow(
-            shadows: pressed ? context.duvet.shadowPressed : const [],
-            borderRadius: radius,
-            child: Icon(icon, size: 24, color: colors.foreground),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => IconAction(icon: icon, label: label, onPressed: onPressed);
 }
 
 /// Picks a Space's icon as it is: resized, Android's picker would make a GIF

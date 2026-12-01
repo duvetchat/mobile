@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 class _NoLinks implements DeepLinkSource {
   @override
@@ -99,8 +100,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // A choice on the room permissions card shown, its card scrolled to it.
+  // The room permissions card shown, scrolled back to its top.
+  Future<void> cardTop(WidgetTester tester) async {
+    await tester.drag(find.byType(PageView), const Offset(0, 5000));
+    await tester.pumpAndSettle();
+  }
+
+  // A choice on the room permissions card shown, its card scrolled to it from its top: a row's choices stand one
+  // under another when they don't fit side by side (large text, the test's wide font), so the one sought can be above
+  // where the card was left.
   Future<void> onCard(WidgetTester tester, String row, String choice) async {
+    await cardTop(tester);
     final found = find.descendant(of: find.bySemanticsLabel(row), matching: find.text(choice)).hitTestable();
     await tester.dragUntilVisible(found, find.byType(PageView), const Offset(0, -150));
     await tester.pumpAndSettle();
@@ -834,15 +844,16 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the hint says it moves; a room alone in its category has nowhere to go', (tester) async {
+    testWidgets('a tap shows the options, in a screen reader\'s words; one alone in its category has no moves', (
+      tester,
+    ) async {
       await pumpSettings(tester, setUp: twoAndTwo);
       await tapLabel(tester, RegExp(r'^Rooms'));
-      expect(
-        nodeOf(tester, 'Category Work').getSemanticsData().hint,
-        'Double tap for options, or use actions to move it with its rooms',
-      );
-      expect(find.bySemanticsLabel('# general, Double tap for options, or use actions to move it'), findsOneWidget);
-      expect(find.bySemanticsLabel('# crit, Double tap for options'), findsOneWidget);
+      // No hint of its own (mobile#54): TalkBack says "double tap to show options", and offers the moves as actions.
+      expect(tapHintOf(nodeOf(tester, 'Category Work')), 'show options');
+      expect(nodeOf(tester, 'Category Work').getSemanticsData().hint, isEmpty);
+      expect(tapHintOf(nodeOf(tester, '# general')), 'show options');
+      expect(movesOn(tester, '# general'), isNotEmpty);
       expect(movesOn(tester, RegExp(r'^# crit')), isEmpty);
       semantics.dispose();
     });
@@ -1133,7 +1144,7 @@ void main() {
     expect(find.bySemanticsLabel('lounge, Voice room'), findsOneWidget);
     await tapLabel(tester, 'lounge, Voice room');
     expect(find.bySemanticsLabel('Rename'), findsNothing);
-    await tapLabel(tester, RegExp(r'^# general, Double tap for options'));
+    await tapLabel(tester, '# general');
     expect(find.bySemanticsLabel('Rename'), findsOneWidget);
     semantics.dispose();
   });
@@ -1352,6 +1363,19 @@ void main() {
     await tapLabel(tester, 'Custom color');
     final hex = find.descendant(of: find.byType(ColorPick), matching: find.byType(EditableText));
     const error = 'Use #RRGGBB, as #30A46C';
+    // Typing scrolls the field into view, and can scroll the preview above out of it: the kinds of color stand one
+    // under another when they don't fit side by side (large text, the test's wide font). Scrolled back to it, not
+    // dragged: the color wheel in the sheet's middle takes a drag.
+    Future<void> seePreview() async {
+      await tester.ensureVisible(
+        find.descendant(
+          of: find.byType(ListView).last,
+          matching: find.bySemanticsLabel(RegExp('^Preview: '), skipOffstage: false),
+          skipOffstage: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
     // Half a code waits; a wrong one is turned down and changes nothing.
     await tester.enterText(hex, '#12345');
@@ -1365,13 +1389,15 @@ void main() {
     await tester.enterText(hex, '#123456');
     await tester.pumpAndSettle();
     expect(find.text(error), findsNothing);
-    expect(find.bySemanticsLabel('Preview: Moderator, #123456'), findsOneWidget);
     expect(find.bySemanticsLabel('Custom color, #123456'), findsOneWidget);
+    await seePreview();
+    expect(find.bySemanticsLabel('Preview: Moderator, #123456'), findsOneWidget);
 
     await tapLabel(tester, 'Gradient');
     await tapLabel(tester, 'End');
     await tester.enterText(hex, '#ABCDEF');
     await tester.pumpAndSettle();
+    await seePreview();
     expect(find.bySemanticsLabel('Preview: Moderator, gradient, #123456 to #ABCDEF'), findsOneWidget);
     await tapLabel(tester, 'Done');
     await tapLabel(tester, 'Save');
@@ -1471,10 +1497,8 @@ void main() {
         },
       );
       await tapLabel(tester, RegExp(r'^Roles'));
-      final helpers = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Helpers')).last);
-      expect(helpers.getSemanticsData().label, isNot(contains('use actions to move it')));
+      // Its moves are the list's, as every role's: a move past the user's highest role is refused, and says why.
       final admins = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Admins, ')).last);
-      expect(admins.getSemanticsData().label, contains('use actions to move it'));
       admins.owner!.performAction(
         admins.id,
         SemanticsAction.customAction,
@@ -1710,14 +1734,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(DuvetChip, 'Maya'), findsOneWidget);
     expect(find.text('Theirs alone, over what their roles say'), findsOneWidget);
-    await tester.tap(
-      find.descendant(of: find.bySemanticsLabel('Send messages'), matching: find.text('Deny')).hitTestable(),
-    );
-    await tester.pumpAndSettle();
+    await onCard(tester, 'Send messages', 'Deny');
     const maya = FakeRepository.maya;
     expect(repository.admin.last, 'overwrite r-general $maya +0 -${Perm.sendMessages}');
     expect(repository.overwrites('s-guild', 'r-general').single.targetType, 1);
 
+    await cardTop(tester);
     await tester.tap(find.bySemanticsLabel('Remove Maya’s own permissions'));
     await tester.pumpAndSettle();
     expect(repository.admin.last, 'overwrite r-general $maya +0 -0');

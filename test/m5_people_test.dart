@@ -4,6 +4,7 @@ import 'package:duvet/main.dart';
 import 'package:duvet/members_sheet.dart';
 import 'package:duvet/people.dart' show ProfileActivities, inlineActivityImage, playbackTime;
 import 'package:duvet/theme.dart';
+import 'package:duvet/widgets/avatar.dart';
 import 'package:duvet/widgets/chrome.dart';
 import 'package:duvet/widgets/role_name.dart';
 import 'package:duvet/widgets/rows.dart';
@@ -47,6 +48,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Their avatar beside their message; screen readers have it among the message's actions (mobile#54).
+  Future<void> tapAvatar(WidgetTester tester, String name) async {
+    await tester.tap(find.byWidgetPredicate((w) => w is UserAvatar && w.name == name).last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('an avatar opens a profile: bio, roles, Add friend, Mention', (tester) async {
     final repository = await pumpApp(
       tester,
@@ -59,7 +66,7 @@ void main() {
     await tester.tap(find.text('# general'));
     await tester.pumpAndSettle();
 
-    await tapLabel(tester, 'Leo’s profile');
+    await tapAvatar(tester, 'Leo');
     expect(find.text('ROLES IN DESIGN GUILD'), findsOneWidget);
     expect(find.text('Moderator'), findsOneWidget);
     expect(find.text('Nothing here yet.'), findsOneWidget);
@@ -115,7 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('# general'));
     await tester.pumpAndSettle();
-    await tapLabel(tester, 'Leo’s profile');
+    await tapAvatar(tester, 'Leo');
 
     expect(find.text('ACTIVITIES'), findsOneWidget);
     expect(find.text('Celeste'), findsOneWidget);
@@ -370,7 +377,7 @@ void main() {
     await tester.tap(find.text('# general'));
     await tester.pumpAndSettle();
 
-    await tapLabel(tester, 'Leo’s profile');
+    await tapAvatar(tester, 'Leo');
     expect(find.text('MUTUAL SPACES'), findsOneWidget);
     expect(
       find.descendant(
@@ -402,7 +409,7 @@ void main() {
     await tester.tap(find.text('# general'));
     await tester.pumpAndSettle();
 
-    await tapLabel(tester, 'Leo’s profile');
+    await tapAvatar(tester, 'Leo');
     expect(find.bySemanticsLabel('Add friend'), findsNothing);
     await tapLabel(tester, 'Accept request');
     expect(repository.friendCalls, ['accept req-leo']);
@@ -593,7 +600,7 @@ void main() {
       'hi',
       setUp: (r) => r.roleTags[_leo] = const [RoleTag('Plain'), RoleTag('Crew', color: 0xFFE5484D)],
     );
-    await tapLabel(tester, 'Leo’s profile');
+    await tapAvatar(tester, 'Leo');
     final name = find.byWidgetPredicate((w) => w is RoleName && w.name == 'leo' && w.style == DuvetType.title);
     expect(tester.widget<RoleName>(name).colors, const RoleTag('Crew', color: 0xFFE5484D).colors);
     final text = tester.widget<Text>(find.descendant(of: name, matching: find.byType(Text)));
@@ -897,7 +904,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('# general'));
       await tester.pumpAndSettle();
-      await tapLabel(tester, 'Leo’s profile');
+      await tapAvatar(tester, 'Leo');
     }
 
     Future<void> openEditor(WidgetTester tester) async {

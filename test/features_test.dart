@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 const _maya = FakeRepository.maya;
 final _me = FakeRepository.me.id;
@@ -302,7 +303,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       // Read with its time, which closes the run.
-      expect(find.bySemanticsLabel(RegExp(r'^ping @Maya and @Gaby\n09:00$')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nping @Maya and @Gaby\n09:00$')), findsOneWidget);
       // Only the bubble that mentions the user is lit, from the mention.
       expect(find.byType(PrismBubble), findsOneWidget);
       expect(find.descendant(of: find.byType(PrismBubble), matching: find.byType(PrismAnchor)), findsOneWidget);
@@ -352,7 +353,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel(RegExp(r'^see #design or #unknown\n09:00$')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nsee #design or #unknown\n09:00$')), findsOneWidget);
       await tester.tapOnText(find.textRange.ofSubstring('#unknown'));
       await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
@@ -392,7 +393,7 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Mention suggestions')), findsNothing);
       await send(tester);
       expect(repository.sent.last.content, 'thanks <@$_maya>');
-      expect(find.bySemanticsLabel(RegExp(r'^thanks @Maya\n')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nthanks @Maya\n')), findsOneWidget);
       semantics.dispose();
     });
 
@@ -546,7 +547,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       final gif = find.bySemanticsLabel('GIF, dance.gif');
-      expect(tester.getSemantics(gif).hint, 'Double tap to play');
+      // What its tap does, in TalkBack's own words ("double tap to play").
+      expect(tapHintOf(tester.getSemantics(gif)), 'play');
       expect(find.text('GIF ▶'), findsOneWidget);
       await tester.tap(gif);
       // A double tap replies: a single tap waits to be sure it isn't one.

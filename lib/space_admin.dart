@@ -1420,13 +1420,9 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
             leading: r.kind == AdminRoomKind.voice
                 ? ExcludeSemantics(child: Icon(FLucideIcons.volume2, size: 20, color: colors.mutedForeground))
                 : null,
-            detail: switch ([
-              if (r.kind == AdminRoomKind.voice) context.l10n.chatVoiceRoom,
-              if (mine) list.length > 1 ? context.l10n.spaceDoubleTapOrMove : context.l10n.peopleDoubleTapOptions,
-            ]) {
-              [] => null,
-              final parts => parts.join('. '),
-            },
+            // Its moves are the list's actions, which screen readers offer.
+            detail: r.kind == AdminRoomKind.voice ? context.l10n.chatVoiceRoom : null,
+            tapHint: context.l10n.tapHintOptions,
             onTap: mine ? () => _options(r) : null,
           ),
           i,
@@ -1460,13 +1456,9 @@ class _RoomsAdminPageState extends State<RoomsAdminPage> {
       final header = Semantics(
         button: mine,
         label: context.l10n.spaceCategoryNamed(c.name),
-        hint: !mine
-            ? null
-            : categories.length > 1
-            ? context.l10n.spaceDoubleTapOrMoveCategory
-            : context.l10n.peopleDoubleTapOptions,
         excludeSemantics: true,
         onTap: mine ? () => _options(c) : null,
+        onTapHint: mine ? context.l10n.tapHintOptions : null,
         // All of the row takes the tap, not only the name.
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -1860,10 +1852,7 @@ class _RoomPermissionsPageState extends State<RoomPermissionsPage> {
             for (final (group, perms) in _groups) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-                child: Semantics(
-                  header: true,
-                  child: Text(group.toUpperCase(), style: DuvetType.overline.copyWith(color: colors.mutedForeground)),
-                ),
+                child: OverlineText(group, style: DuvetType.overline.copyWith(color: colors.mutedForeground)),
               ),
               for (final p in perms)
                 Padding(
@@ -2592,15 +2581,10 @@ class _RolesPageState extends State<RolesPage> {
           : context.l10n.peopleMemberCountShort(r.memberCount);
       final body = Semantics(
         button: true,
-        label: [
-          r.name,
-          if (r.hoisted) context.l10n.roleShownSeparately,
-          members,
-          rolePowers(r),
-          if (moves && ranked.length > 1) context.l10n.roleDoubleTapOrMove,
-        ].join(', '),
+        label: [r.name, if (r.hoisted) context.l10n.roleShownSeparately, members, rolePowers(r)].join(', '),
         excludeSemantics: true,
         onTap: () => _edit(r),
+        onTapHint: context.l10n.tapHintEdit,
         // Pressed, the row's `base-sunken` highlight, as every row's.
         child: Pressable(
           onTap: () => _edit(r),
@@ -3107,7 +3091,7 @@ class _InvitesAdminPageState extends State<InvitesAdminPage> {
               ListRow(
                 title: i.code,
                 snippet: '#${i.roomName} · ${i.createdBy} · ${_until(i.expiresAt)}',
-                detail: context.l10n.spaceInviteDoubleTapRevoke,
+                tapHint: context.l10n.tapHintRevoke,
                 onTap: () => _revoke(i),
               ),
         ],
@@ -3231,7 +3215,7 @@ class _BansAdminPageState extends State<BansAdminPage> {
                   b.reason ?? context.l10n.spaceBansNoReasonGiven,
                 ].join(' · '),
                 trailing: MaterialLocalizations.of(context).formatCompactDate(b.at),
-                detail: context.l10n.spaceBansDoubleTapUnban,
+                tapHint: context.l10n.tapHintSeeBan,
                 onTap: () => _open(b),
               ),
         ],
@@ -3548,7 +3532,7 @@ class MemberAdminPage extends StatelessWidget {
               children: [
                 ListRow(
                   title: m.userId,
-                  detail: context.l10n.commonDoubleTapCopy,
+                  tapHint: context.l10n.tapHintCopy,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: m.userId));
                     adminToast(context, context.l10n.peopleIdCopied);
@@ -3820,9 +3804,9 @@ class _AssetsPageState extends State<AssetsPage> {
                       container: true,
                       button: may,
                       label: _kind == AssetKind.emoji ? ':${a.name}:' : a.name,
-                      hint: may ? context.l10n.peopleDoubleTapOptions : null,
                       excludeSemantics: true,
                       onTap: may ? () => _options(a) : null,
+                      onTapHint: may ? context.l10n.tapHintOptions : null,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: may ? () => _options(a) : null,
@@ -4044,7 +4028,7 @@ class _WebhooksPageState extends State<WebhooksPage> {
                 ),
                 title: w.name,
                 snippet: context.l10n.webhookPostsIn(w.roomName),
-                detail: context.l10n.peopleDoubleTapOptions,
+                tapHint: context.l10n.tapHintOptions,
                 onTap: () => _options(w),
               ),
         ],

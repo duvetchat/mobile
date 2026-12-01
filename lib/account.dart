@@ -32,6 +32,7 @@ import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
 import 'widgets/code_highlight.dart';
 import 'widgets/custom_status.dart';
+import 'widgets/depth.dart' show FocusTarget;
 import 'widgets/emoji_picker.dart';
 import 'widgets/ghost_art.dart';
 import 'widgets/glass.dart';
@@ -1026,31 +1027,35 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         ),
                         Positioned(
                           right: 12,
-                          top: bannerHeight - 12 - 44,
+                          top: bannerHeight - 12 - 48,
                           child: Semantics(
                             container: true,
                             button: true,
                             label: context.l10n.peopleProfileChangeBanner,
                             excludeSemantics: true,
                             onTap: () => _edit(ProfileImage.banner, has: banner != null),
-                            child: GestureDetector(
-                              onTap: () => _edit(ProfileImage.banner, has: banner != null),
-                              child: GlassSurface(
-                                borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-                                child: SizedBox(
-                                  height: 44,
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(FLucideIcons.image, size: 24, color: colors.foreground),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          context.l10n.spaceOverviewBanner,
-                                          style: DuvetType.label.copyWith(color: colors.foreground),
-                                        ),
-                                      ],
+                            child: FocusTarget(
+                              onPressed: () => _edit(ProfileImage.banner, has: banner != null),
+                              child: GestureDetector(
+                                onTap: () => _edit(ProfileImage.banner, has: banner != null),
+                                child: GlassSurface(
+                                  borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+                                  // A whole touch target, taller with large text.
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(minHeight: 48),
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(FLucideIcons.image, size: 24, color: colors.foreground),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            context.l10n.spaceOverviewBanner,
+                                            style: DuvetType.label.copyWith(color: colors.foreground),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1067,37 +1072,45 @@ class _EditProfilePageState extends State<EditProfilePage> {
                             label: context.l10n.settingsChangeProfilePhoto,
                             excludeSemantics: true,
                             onTap: () => _edit(ProfileImage.avatar, has: hasAvatar),
-                            child: GestureDetector(
-                              onTap: () => _edit(ProfileImage.avatar, has: hasAvatar),
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: colors.card, width: 4),
-                                    ),
-                                    child: _avatar != null
-                                        ? ClipOval(
-                                            child: Image.file(File(_avatar!), width: 88, height: 88, fit: BoxFit.cover),
-                                          )
-                                        : UserAvatar(name: profile.displayName, url: avatarNow, size: 88),
-                                  ),
-                                  Positioned(
-                                    right: -8,
-                                    bottom: -8,
-                                    child: Container(
-                                      width: 40,
-                                      height: 40,
+                            child: FocusTarget(
+                              onPressed: () => _edit(ProfileImage.avatar, has: hasAvatar),
+                              child: GestureDetector(
+                                onTap: () => _edit(ProfileImage.avatar, has: hasAvatar),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    DecoratedBox(
                                       decoration: BoxDecoration(
-                                        color: colors.card,
-                                        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-                                        boxShadow: tokens.shadowControl,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: colors.card, width: 4),
                                       ),
-                                      child: Icon(FLucideIcons.camera, size: 24, color: colors.foreground),
+                                      child: _avatar != null
+                                          ? ClipOval(
+                                              child: Image.file(
+                                                File(_avatar!),
+                                                width: 88,
+                                                height: 88,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            )
+                                          : UserAvatar(name: profile.displayName, url: avatarNow, size: 88),
                                     ),
-                                  ),
-                                ],
+                                    Positioned(
+                                      right: -8,
+                                      bottom: -8,
+                                      child: Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          color: colors.card,
+                                          borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                                          boxShadow: tokens.shadowControl,
+                                        ),
+                                        child: Icon(FLucideIcons.camera, size: 24, color: colors.foreground),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -2105,20 +2118,23 @@ class _CustomStatusSheetState extends State<_CustomStatusSheet> {
               label: _emoji == null ? context.l10n.statusCustomEmojiPick : context.l10n.statusChangeEmoji,
               excludeSemantics: true,
               onTap: _pickEmoji,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _pickEmoji,
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Center(
-                    child: switch (_emoji) {
-                      final emoji? => Text.rich(
-                        TextSpan(
-                          children: statusSpans(context, CustomStatus(emoji: emoji), const TextStyle(), size: 22),
+              child: FocusTarget(
+                onPressed: _pickEmoji,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _pickEmoji,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: switch (_emoji) {
+                        final emoji? => Text.rich(
+                          TextSpan(
+                            children: statusSpans(context, CustomStatus(emoji: emoji), const TextStyle(), size: 22),
+                          ),
                         ),
-                      ),
-                      null => Icon(FLucideIcons.smilePlus, size: 22, color: colors.mutedForeground),
-                    },
+                        null => Icon(FLucideIcons.smilePlus, size: 22, color: colors.mutedForeground),
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -2785,45 +2801,48 @@ class _ReplyGesturePickerState extends State<_ReplyGesturePicker> with SingleTic
                 label: text,
                 excludeSemantics: true,
                 onTap: () => widget.onChanged(gesture),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    widget.onChanged(gesture);
-                  },
-                  child: AnimatedContainer(
-                    duration: still ? Duration.zero : DuvetTokens.pressOut,
-                    height: 104,
-                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-                    decoration: BoxDecoration(
-                      color: gesture == widget.value ? tokens.selectedFill : colors.secondary,
-                      borderRadius: radius,
-                      boxShadow: gesture == widget.value ? tokens.shadowControl : null,
-                    ),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: gesture == widget.value
-                              ? AnimatedBuilder(
-                                  animation: _loop,
-                                  builder: (context, _) =>
-                                      _ReplyGestureDemo(gesture: gesture, t: _loop.value, picked: true),
-                                )
-                              : _ReplyGestureDemo(gesture: gesture, t: _pose, picked: false),
-                        ),
-                        const SizedBox(height: 8),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            text,
-                            maxLines: 1,
-                            style: DuvetType.label.copyWith(
-                              fontSize: 14,
-                              color: gesture == widget.value ? colors.foreground : colors.mutedForeground,
+                child: FocusTarget(
+                  onPressed: () => widget.onChanged(gesture),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      widget.onChanged(gesture);
+                    },
+                    child: AnimatedContainer(
+                      duration: still ? Duration.zero : DuvetTokens.pressOut,
+                      height: 104,
+                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                      decoration: BoxDecoration(
+                        color: gesture == widget.value ? tokens.selectedFill : colors.secondary,
+                        borderRadius: radius,
+                        boxShadow: gesture == widget.value ? tokens.shadowControl : null,
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: gesture == widget.value
+                                ? AnimatedBuilder(
+                                    animation: _loop,
+                                    builder: (context, _) =>
+                                        _ReplyGestureDemo(gesture: gesture, t: _loop.value, picked: true),
+                                  )
+                                : _ReplyGestureDemo(gesture: gesture, t: _pose, picked: false),
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              text,
+                              maxLines: 1,
+                              style: DuvetType.label.copyWith(
+                                fontSize: 14,
+                                color: gesture == widget.value ? colors.foreground : colors.mutedForeground,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

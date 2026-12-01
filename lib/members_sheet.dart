@@ -288,12 +288,9 @@ class _MembersSheetState extends State<_MembersSheet> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            '${label.toUpperCase()} — ${members.length}',
-                            style: DuvetType.overline.copyWith(color: colors.mutedForeground),
-                          ),
+                        child: OverlineText(
+                          '$label — ${members.length}',
+                          style: DuvetType.overline.copyWith(color: colors.mutedForeground),
                         ),
                       ),
                     ),
@@ -408,7 +405,7 @@ class _MemberRow extends StatelessWidget {
         labelIcon: owner ? OwnerCrown(offline: isOffline(presence)) : null,
         status: member.customStatus,
         detail: detail,
-        hint: me ? null : context.l10n.peopleDoubleTapOptions,
+        tapHint: me ? null : context.l10n.tapHintOptions,
         leading: PresenceAvatar(member: member, presence: presence, mobileOnly: mobileOnly, size: 48),
         banner: member.bannerUrl,
         bannerOffline: isOffline(presence),
