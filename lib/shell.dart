@@ -163,8 +163,8 @@ class Shell extends ChangeNotifier {
         : const <Route<Object?>>[];
     final i = routes.indexOf(current);
     final under = i > 0 ? routes[i - 1] : null;
-    // On top, above the switcher's sheet still closing: a chat under it that the pane then takes (the phone turned on
-    // its side meanwhile) would stay on screen till the sheet is gone, its page twice.
+    // On top, over the switcher's sheet still closing, as before #387: the pick shows whole at once, not under the
+    // sheet's close.
     if (current.isCurrent) {
       navigator.pushReplacement(route);
     } else {
@@ -213,9 +213,11 @@ class Shell extends ChangeNotifier {
     final paneNav = pane.currentState;
     if (rootNav == null || paneNav == null) return;
     if (_wide) {
-      // Only chats over the home screen: one over Friends, or under an open sheet, stays where it is.
+      // Only chats over the home screen: one over Friends, or under an open sheet, stays where it is. All of them wait
+      // while a route popped from the root still closes: what's under it stays on screen till it's gone, and a chat
+      // moved then would be on screen twice.
       final over = rootObserver.routes.skip(1).toList();
-      if (over.isEmpty || !over.every((r) => r is PaneRoute && r.isActive)) return;
+      if (over.isEmpty || rootObserver._leaving.isNotEmpty || !over.every((r) => r is PaneRoute && r.isActive)) return;
       final moved = [for (final r in over) (r as PaneRoute).moved()..instant = true];
       for (final r in over) {
         rootNav.removeRoute(r);
@@ -265,6 +267,10 @@ class ShellScope extends InheritedNotifier<Shell> {
 class RouteStack extends NavigatorObserver {
   final VoidCallback onChange;
   final routes = <Route<Object?>>[];
+
+  // Those popped and still closing: what's under one stays on screen till it's gone, a route removed meanwhile too.
+  final _leaving = <Route<Object?>>{};
+
   RouteStack(this.onChange);
 
   @override
@@ -278,6 +284,13 @@ class RouteStack extends NavigatorObserver {
   @override
   void didPop(Route<Object?> route, Route<Object?>? previousRoute) {
     routes.remove(route);
+    if (route is TransitionRoute<Object?> && _leaving.add(route)) {
+      route.completed.whenComplete(() {
+        _leaving.remove(route);
+        // Not once its navigator is gone: the shell may be disposed with it.
+        if (navigator != null) onChange();
+      });
+    }
     onChange();
   }
 

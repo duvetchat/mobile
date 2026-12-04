@@ -264,6 +264,35 @@ void main() {
     expect(find.byType(DuvetNavRail), findsOneWidget);
   });
 
+  // The sheet paints the chat under it till its close ends: moved into the pane before, the chat's page would be on
+  // screen twice.
+  testWidgets('a chat with a sheet open over it moves into the pane once the sheet has closed, turned meanwhile', (
+    tester,
+  ) async {
+    await pumpApp(tester, phone);
+    await tester.tap(find.text('Maya'));
+    await tester.pumpAndSettle();
+    final state = tester.state(find.byType(ChatView));
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pinned messages'));
+    await tester.pumpAndSettle();
+
+    await resize(tester, phoneOnItsSide);
+    // Under the sheet, still over everything.
+    expect(find.text('Pinned'), findsOneWidget);
+    expect(tester.getRect(find.byType(ChatView)).left, 0);
+
+    // The sheet's scrim, beside it.
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Pinned'), findsNothing);
+    expect(find.byType(ChatView, skipOffstage: false), findsOneWidget);
+    expect(tester.state(find.byType(ChatView)), same(state));
+    expect(tester.getRect(find.byType(ChatView)).left, ShellSizes.rail + ShellSizes.list(phoneOnItsSide.width) + 2);
+  });
+
   testWidgets('the pane empties when its conversation is left', (tester) async {
     final repository = await pumpApp(tester, tablet);
     await tester.tap(find.text('Design crew'));
