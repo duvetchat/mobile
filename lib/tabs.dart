@@ -1,3 +1,4 @@
+import 'package:duvet_client/duvet.dart' as duvet show VoiceParticipant;
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
@@ -9,6 +10,7 @@ import 'data/recent_chats.dart';
 import 'data/repository.dart';
 import 'data/scope.dart';
 import 'data/voice.dart';
+import 'encryption/gate.dart';
 import 'members_sheet.dart';
 import 'people.dart';
 import 'search.dart';
@@ -27,6 +29,7 @@ import 'widgets/now.dart';
 import 'widgets/rows.dart';
 import 'widgets/sheets.dart' show LoadingSkeleton, placeholderNames, placeholderRows;
 import 'widgets/skeleton.dart' show Bone;
+import 'l10n/l10n.dart';
 
 /// The unified inbox: the recent chats, rooms and DMs alike, then the DMs
 /// never opened here; the newest first.
@@ -70,7 +73,7 @@ class ChatsTab extends StatelessWidget {
         // The requests to the user, counted on Friends as on the desktop's.
         final asking = repository.friends.value.incoming.length;
         return LargeTitlePage(
-          title: 'Chats',
+          title: context.l10n.shellChats,
           titleLeading: const AppIcon(size: 32),
           titleTrailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -79,9 +82,9 @@ class ChatsTab extends StatelessWidget {
               IconAction(
                 icon: FLucideIcons.users,
                 label: switch (asking) {
-                  0 => 'Friends',
-                  1 => 'Friends, 1 friend request',
-                  _ => 'Friends, $asking friend requests',
+                  0 => context.l10n.peopleFriends,
+                  1 => context.l10n.peopleFriendsWithRequests(1),
+                  _ => context.l10n.peopleFriendsWithRequests(asking),
                 },
                 badge: asking,
                 onPressed: () => Navigator.of(
@@ -91,7 +94,7 @@ class ChatsTab extends StatelessWidget {
               ),
               IconAction(
                 icon: FLucideIcons.squarePen,
-                label: 'New conversation',
+                label: context.l10n.peopleNewConversation,
                 onPressed: () => Navigator.of(
                   context,
                   rootNavigator: true,
@@ -108,10 +111,12 @@ class ChatsTab extends StatelessWidget {
                 const GlobalSearch(),
                 // Opened from what's saved: says so, in the chrome of the list.
                 if (status == LiveStatus.offline)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: ConnectionBanner(text: 'Offline', detail: '· showing saved messages'),
+                    child: ConnectionBanner(text: context.l10n.shellOffline, detail: context.l10n.shellShowingSaved),
                   ),
+                // Where this device's encrypted conversations stand, while they need the person.
+                const EncryptionBanner(),
                 // Calls going on in the user's conversations, as their chat's
                 // CallBanner has them; not the user's own still ringing the
                 // others from another device: nothing to join yet.
@@ -133,13 +138,13 @@ class ChatsTab extends StatelessWidget {
               SliverPadding(
                 padding: const EdgeInsets.only(top: 16),
                 sliver: SliverToBoxAdapter(
-                  child: LoadingSkeleton(label: 'Loading chats', children: placeholderRows(avatar: 48)),
+                  child: LoadingSkeleton(label: context.l10n.shellLoadingChats, children: placeholderRows(avatar: 48)),
                 ),
               )
             else if (rows.isEmpty)
-              const SliverFillRemaining(
+              SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyState(mascot: MascotState.empty, text: 'No conversations yet'),
+                child: EmptyState(mascot: MascotState.empty, text: context.l10n.shellNoConversations),
               )
             else
               SliverPadding(
@@ -162,12 +167,13 @@ class ChatsTab extends StatelessWidget {
                         title: row.title,
                         hash: row.target is RoomTarget,
                         titleSuffix: row.space == null ? null : '· ${row.space}',
+                        status: row.status,
                         snippet: typingSentence(repository.typingNow.value[row.target.id] ?? const []) ?? row.snippet,
                         trailing: row.at == null ? null : shortTime(row.at!),
                         unread: repository.shownUnread(row.target.id),
                         selected: shell?.openId == row.target.id,
                         mentions: repository.shownMentions(row.target.id),
-                        detail: row.pinned ? 'pinned' : null,
+                        detail: row.pinned ? context.l10n.shellPinned : null,
                         titleIcon: row.pinned
                             ? Icon(FLucideIcons.pin, size: 14, color: context.theme.colors.mutedForeground)
                             : null,
@@ -179,12 +185,12 @@ class ChatsTab extends StatelessWidget {
                             items: [
                               GlassMenuItem(
                                 icon: row.pinned ? FLucideIcons.pinOff : FLucideIcons.pin,
-                                label: row.pinned ? 'Unpin' : 'Pin to top',
+                                label: row.pinned ? context.l10n.shellUnpin : context.l10n.shellPinToTop,
                                 value: 'pin',
                               ),
-                              const GlassMenuItem(
+                              GlassMenuItem(
                                 icon: FLucideIcons.bell,
-                                label: 'Notifications',
+                                label: context.l10n.shellNotificationsMenu,
                                 value: 'notifications',
                               ),
                             ],
@@ -220,7 +226,7 @@ class ChatsTab extends StatelessWidget {
     final repository = context.repository;
     final voice = context.voice;
     final summary = repository.conversations.value.where((c) => c.id == conversationId).firstOrNull;
-    final title = summary?.title ?? 'Call';
+    final title = summary?.title ?? context.l10n.callFallbackTitle;
     return CallPresenceCard(
       key: ValueKey('call-$conversationId'),
       icon: FLucideIcons.phoneCall,
@@ -231,7 +237,7 @@ class ChatsTab extends StatelessWidget {
       },
       title: title,
       detail: voice.participants(conversationId).isEmpty
-          ? 'Call in progress'
+          ? context.l10n.callInProgress
           : voiceSnippet(repository, voice, conversationId),
       onJoin: () => callConversation(context, conversationId),
     );
@@ -266,7 +272,7 @@ class ChatsTab extends StatelessWidget {
     String? preview(RecentChat chat, {required bool named}) {
       final text = chat.previewText;
       if (text == null) return null;
-      if (chat.previewAuthorId != null && chat.previewAuthorId == me) return 'You: $text';
+      if (chat.previewAuthorId != null && chat.previewAuthorId == me) return deviceL10n.chatYouPrefix(text);
       return named && chat.previewAuthor != null ? '${chat.previewAuthor}: $text' : text;
     }
 
@@ -305,6 +311,7 @@ class ChatsTab extends StatelessWidget {
               snippet: preview(chat, named: summary?.isGroup ?? false),
               leading: avatar(title, summary),
               at: chat.at,
+              status: summary?.customStatus,
             );
           }(),
         },
@@ -314,9 +321,10 @@ class ChatsTab extends StatelessWidget {
             target: c.target,
             title: c.title,
             chatTitle: c.title,
-            snippet: c.isGroup ? '${c.memberCount} members' : null,
+            snippet: c.isGroup ? deviceL10n.chatGroupMembers(c.memberCount) : null,
             leading: avatar(c.title, c),
             at: c.updatedAt,
+            status: c.customStatus,
           ),
     ];
     // A pinned room that dropped out of the recents comes back from its Space,
@@ -364,6 +372,9 @@ class _ChatRow {
   final Widget? leading;
   final DateTime? at;
   final bool pinned;
+
+  /// A DM's other person's custom status.
+  final CustomStatus? status;
   const _ChatRow({
     required this.target,
     required this.title,
@@ -373,6 +384,7 @@ class _ChatRow {
     this.leading,
     this.at,
     this.pinned = false,
+    this.status,
   });
 
   _ChatRow pinnedRow() => _ChatRow(
@@ -384,6 +396,7 @@ class _ChatRow {
     leading: leading,
     at: at,
     pinned: true,
+    status: status,
   );
 }
 
@@ -431,7 +444,7 @@ class SpacesTab extends StatelessWidget {
         ];
         void none() {}
         return LargeTitlePage(
-          title: 'Spaces',
+          title: context.l10n.shellSpaces,
           titleLeading: const AppIcon(size: 32),
           titleTrailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -446,7 +459,7 @@ class SpacesTab extends StatelessWidget {
               repository.status.value == LiveStatus.connecting
                   ? SliverToBoxAdapter(
                       child: LoadingSkeleton(
-                        label: 'Loading spaces',
+                        label: context.l10n.shellLoadingSpaces,
                         children: [
                           switch (prefs.view) {
                             SpaceView.grid => Padding(
@@ -494,20 +507,20 @@ class SpacesTab extends StatelessWidget {
                         ],
                       ),
                     )
-                  : const SliverFillRemaining(
+                  : SliverFillRemaining(
                       hasScrollBody: false,
-                      child: EmptyState(mascot: MascotState.empty, text: 'You’re not in any spaces'),
+                      child: EmptyState(mascot: MascotState.empty, text: context.l10n.shellNoSpaces),
                     )
             else
               switch (prefs.view) {
                 SpaceView.grid => SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   sliver: SliverGrid.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
-                      mainAxisExtent: 160,
+                      mainAxisExtent: SpaceCard.heightOf(context),
                     ),
                     itemCount: spaces.length,
                     itemBuilder: (context, i) => Builder(
@@ -531,7 +544,7 @@ class SpacesTab extends StatelessWidget {
                         leading: SpaceIcon(space: spaces[i]),
                         title: spaces[i].name,
                         snippet: switch (spaces[i].onlineCount) {
-                          final n? => '$n online',
+                          final n? => context.l10n.shellOnlineCount(n),
                           null => null,
                         },
                         unread: news(spaces[i]),
@@ -657,9 +670,9 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
             children: [
               Positioned.fill(
                 child: space == null
-                    ? const EmptyState(icon: FLucideIcons.layoutGrid, text: 'This space is gone')
+                    ? EmptyState(icon: FLucideIcons.layoutGrid, text: context.l10n.shellSpaceGone)
                     : space.sections.isEmpty && space.bannerUrl == null
-                    ? const EmptyState(icon: FLucideIcons.hash, text: 'No rooms here yet')
+                    ? EmptyState(icon: FLucideIcons.hash, text: context.l10n.shellNoRooms)
                     : ListView(
                         controller: _scroll,
                         // A list with its own controller only scrolls once full; a short one bounces too.
@@ -693,9 +706,9 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
                                 ),
                               ),
                           if (space.sections.isEmpty)
-                            const SizedBox(
+                            SizedBox(
                               height: 240,
-                              child: EmptyState(icon: FLucideIcons.hash, text: 'No rooms here yet'),
+                              child: EmptyState(icon: FLucideIcons.hash, text: context.l10n.shellNoRooms),
                             ),
                           for (final (i, section) in space.sections.indexed) ...[
                             // Outside any category: a plain header. A category
@@ -709,7 +722,7 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
                                 onToggle: () => repository.setCategoryCollapsed(id, !collapsed.contains(id)),
                               )
                             else if (section.rooms.isNotEmpty)
-                              Overline(section.name ?? 'Rooms'),
+                              Overline(section.name ?? context.l10n.shellRooms),
                             CategoryFold(
                               key: ValueKey('fold-${section.id ?? i}'),
                               open: !collapsed.contains(section.id),
@@ -728,7 +741,7 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
                                               typingSentence(repository.typingNow.value[room.id] ?? const []) ??
                                               switch (latest[room.id]) {
                                                 final m? =>
-                                                  '${m.authorId == me ? 'You' : m.authorName}: ${repository.previewOf(m)}',
+                                                  '${m.authorId == me ? context.l10n.commonYou : m.authorName}: ${repository.previewOf(m)}',
                                                 null => null,
                                               },
                                           unread: repository.shownUnread(room.id),
@@ -748,8 +761,15 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
                                         key: ValueKey(room.id),
                                         leading: Icon(FLucideIcons.volume2, size: 24, color: colors.mutedForeground),
                                         title: room.name,
+                                        titleIcon: moderationMarks(context, voice.participants(room.id)),
                                         snippet: voiceSnippet(repository, voice, room.id),
-                                        detail: voice.target?.id == room.id ? 'you’re in voice here' : null,
+                                        detail: switch ([
+                                          if (voice.target?.id == room.id) context.l10n.callYouAreInVoiceHere,
+                                          ...moderationNotes(repository, voice.participants(room.id)),
+                                        ]) {
+                                          final notes when notes.isNotEmpty => notes.join(', '),
+                                          _ => null,
+                                        },
                                         onTap: () => openVoiceRoom(context, room),
                                       ),
                                     },
@@ -770,7 +790,7 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
                   onTitle: space == null
                       ? null
                       : () => showSpaceMenu(_titleAnchor.currentContext ?? context, space: space),
-                  titleLabel: space == null ? null : '${space.name}, Space menu',
+                  titleLabel: space == null ? null : context.l10n.shellSpaceMenuLabel(space.name),
                   hairline: _scrolled,
                   onBack: () => Navigator.of(context).maybePop(),
                 ),
@@ -785,23 +805,50 @@ class _SpaceDirectoryState extends State<SpaceDirectory> {
 
 /// Who's in a voice room, for its row: "Maya, Leo and 2 more", or no one,
 /// then what is live there, as Now's room cards say it: "· sharing screen".
+/// A moderator's mute and deafen among [people], each with its own mark in red (mobile#416); none without them.
+Widget? moderationMarks(BuildContext context, List<duvet.VoiceParticipant> people) {
+  final muted = people.any((p) => p.serverMuted && !p.serverDeafened);
+  final deafened = people.any((p) => p.serverDeafened);
+  if (!muted && !deafened) return null;
+  final red = context.theme.colors.destructive;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (muted) Icon(FLucideIcons.micOff, size: 14, color: red),
+      if (muted && deafened) const SizedBox(width: 4),
+      if (deafened) Icon(FLucideIcons.headphoneOff, size: 14, color: red),
+    ],
+  );
+}
+
+/// Who among [people] a moderator muted or deafened, as screen readers hear it.
+List<String> moderationNotes(ChatRepository repository, List<duvet.VoiceParticipant> people) => [
+  for (final p in people)
+    if (p.serverDeafened || p.serverMuted)
+      (p.serverDeafened
+          ? deviceL10n.callDeafenedByModerator(repository.nameOf(p.userId) ?? deviceL10n.commonSomeone)
+          : deviceL10n.callMutedByModerator(repository.nameOf(p.userId) ?? deviceL10n.commonSomeone)),
+];
+
 String voiceSnippet(ChatRepository repository, VoiceController voice, String roomId) {
   final me = repository.profile.value?.id;
+  final you = deviceL10n.commonYou;
   final known = {for (final m in repository.people) m.userId: m.displayName};
   final people = voice.participants(roomId);
   final names = [
-    for (final p in people) p.userId == me ? 'You' : known[p.userId] ?? repository.nameOf(p.userId) ?? 'Someone',
+    for (final p in people)
+      p.userId == me ? you : known[p.userId] ?? repository.nameOf(p.userId) ?? deviceL10n.commonSomeone,
   ];
-  if (voice.target?.id == roomId && !names.contains('You')) names.insert(0, 'You');
+  if (voice.target?.id == roomId && !names.contains(you)) names.insert(0, you);
   final live = switch (liveIn(people)) {
-    NowLive.screen => ' · sharing screen',
-    NowLive.camera => ' · camera on',
+    NowLive.screen => ' · ${deviceL10n.callSharingScreen}',
+    NowLive.camera => ' · ${deviceL10n.callCameraOn}',
     null => '',
   };
   return switch (names.length) {
-        0 => 'No one’s here',
+        0 => deviceL10n.callNoOneHere,
         1 || 2 => names.join(', '),
-        final n => '${names.take(2).join(', ')} and ${n - 2} more',
+        final n => deviceL10n.callNamesAndMore(names.take(2).join(', '), n - 2),
       } +
       live;
 }
@@ -814,12 +861,12 @@ class CallsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     return LargeTitlePage(
-      title: 'Calls',
+      title: context.l10n.shellCalls,
       titleLeading: const AppIcon(size: 32),
       header: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
         child: Text(
-          'Calls on this phone. Duvet keeps no call history, so your other devices’ calls aren’t here.',
+          context.l10n.callHistoryPhoneOnly,
           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
         ),
       ),
@@ -837,14 +884,14 @@ class LiveIndicator extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: context.repository.status,
     builder: (context, status, _) => status == LiveStatus.connecting
-        ? const Padding(
+        ? Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
-            child: FCircularProgress(size: .sm, semanticsLabel: 'Connecting'),
+            child: FCircularProgress(size: .sm, semanticsLabel: context.l10n.shellConnecting),
           )
         : status == LiveStatus.reconnecting
-        ? const Padding(
+        ? Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
-            child: FCircularProgress(size: .sm, semanticsLabel: 'Reconnecting'),
+            child: FCircularProgress(size: .sm, semanticsLabel: context.l10n.shellReconnecting),
           )
         : const SizedBox.shrink(),
   );

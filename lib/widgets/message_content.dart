@@ -21,6 +21,7 @@ import '../data/markdown.dart';
 import '../deep_links.dart';
 import '../data/message_tokens.dart';
 import '../data/models.dart';
+import '../e2e/decrypted_files.dart';
 import '../theme.dart';
 import 'apng.dart';
 import 'attachment_link.dart';
@@ -29,10 +30,13 @@ import 'depth.dart';
 import 'glass.dart';
 import 'media.dart';
 import 'media_actions.dart';
+import 'sealed_file.dart';
 import 'prism.dart';
 import 'role_name.dart';
+import 'rows.dart' show OverlineText;
 import 'skeleton.dart';
 import 'youtube_dock.dart';
+import '../l10n/l10n.dart';
 
 /// What a bubble needs to show names and custom emoji.
 class MessageDirectory {
@@ -264,7 +268,7 @@ class _MessageTextState extends State<MessageText> {
           RoomToken(:final roomId) => [
             switch (widget.directory.roomOf(roomId)) {
               // Hidden or gone: no name, nothing to open.
-              null => TextSpan(text: '#unknown', style: style),
+              null => TextSpan(text: '#${context.l10n.chatRoomUnknown}', style: style),
               final room => TextSpan(
                 text: '#${(rooms[roomId] = room).name}',
                 recognizer: switch (widget.onRoom) {
@@ -495,18 +499,19 @@ class _MessageTextState extends State<MessageText> {
     final seen = <String, int>{};
     final actions = {
       ...widget.messageActions,
-      if (spoilers && !_revealed) const CustomSemanticsAction(label: 'Reveal spoiler'): _reveal,
-      for (final url in links) CustomSemanticsAction(label: 'Open $url'): () => _open(url),
+      if (spoilers && !_revealed) CustomSemanticsAction(label: context.l10n.chatRevealSpoiler): _reveal,
+      for (final url in links) CustomSemanticsAction(label: context.l10n.chatOpenUrl(url)): () => _open(url),
       if (widget.onMention case final onMention?)
         for (final MapEntry(key: id, value: name) in mentions.entries)
           CustomSemanticsAction(
             label: named[name]! > 1
-                ? 'Open $name’s profile, mention ${seen[name] = (seen[name] ?? 0) + 1}'
-                : 'Open $name’s profile',
+                ? context.l10n.chatOpenProfileMention(name, seen[name] = (seen[name] ?? 0) + 1)
+                : context.l10n.chatOpenProfile(name),
           ): () =>
               onMention(id),
       if (widget.onRoom case final onRoom?)
-        for (final room in rooms.values) CustomSemanticsAction(label: 'Open #${room.name}'): () => onRoom(room),
+        for (final room in rooms.values)
+          CustomSemanticsAction(label: context.l10n.chatOpenRoom(room.name)): () => onRoom(room),
     };
 
     return Semantics(
@@ -542,16 +547,36 @@ class MessageAttachments extends StatelessWidget {
   /// A double tap on a picture: its message's (a reply). A single tap then
   /// waits for the second before it opens the picture.
   final VoidCallback? onDoubleTap;
+
+  /// Its message, whose deletion takes an encrypted file's decrypted copy along.
+  final String messageId;
   const MessageAttachments({
     required this.attachments,
     this.maxWidth = 260,
     this.uploadProgress,
     this.onDoubleTap,
+    required this.messageId,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
+    // An encrypted conversation's files: each from its decrypted copy, as its bytes say (lib/widgets/sealed_file.dart).
+    if (attachments.any((a) => a.sealed != null)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, a) in attachments.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+              child: a.sealed == null
+                  ? _FileTile(attachment: a, width: maxWidth)
+                  : SealedFileView(attachment: a, messageId: messageId, width: maxWidth),
+            ),
+        ],
+      );
+    }
     final images = attachments.where((a) => a.isImage).toList();
     final files = attachments.where((a) => !a.isImage).toList();
     Widget tile(MessageAttachment f) => f.isVideo
@@ -642,7 +667,7 @@ class DeletedAttachment extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final a = attachment;
-    final label = voice ? 'Voice note deleted' : 'Attachment deleted';
+    final label = voice ? context.l10n.chatVoiceNoteDeleted : context.l10n.chatAttachmentDeleted;
     final (w, h) = (a.width ?? 0, a.height ?? 0);
     final scale = w > 0 && h > 0 ? math.min(1.0, math.min(maxWidth / w, 260 / h)) : 0.0;
     // Never smaller than its words: a deleted emoji-sized picture keeps a box they fit in.
@@ -706,33 +731,36 @@ class _SpoilerCoverState extends State<_SpoilerCover> {
     if (_revealed) return widget.child;
     final a = widget.attachment;
     final kind = a.isVideo
-        ? 'Video'
+        ? context.l10n.mediaKindVideo
         : a.isAudio
-        ? 'Audio file'
-        : 'File';
+        ? context.l10n.mediaAudioFile
+        : context.l10n.mediaKindFile;
     return Semantics(
       container: true,
       button: true,
-      label: 'Spoiler, $kind, ${a.displayName}',
-      hint: 'Double tap to reveal',
+      label: '${context.l10n.mediaSpoiler}, $kind, ${a.displayName}',
       excludeSemantics: true,
       onTap: _reveal,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _reveal,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              IgnorePointer(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.decal),
-                  child: widget.child,
+      onTapHint: context.l10n.tapHintReveal,
+      child: FocusTarget(
+        onPressed: _reveal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _reveal,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                IgnorePointer(
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.decal),
+                    child: widget.child,
+                  ),
                 ),
-              ),
-              const _Badge(text: 'Spoiler'),
-            ],
+                _Badge(text: context.l10n.mediaSpoiler),
+              ],
+            ),
           ),
         ),
       ),
@@ -794,35 +822,38 @@ class _PictureState extends State<_Picture> {
     final height = math.min(widget.width / ratio, 320.0);
     final width = widget.square ? widget.width : math.min(widget.width, height * ratio);
     final still = MediaQuery.disableAnimationsOf(context) && !_playing;
-    final kind = a.isGif ? 'GIF' : 'Photo';
+    final kind = a.isGif ? context.l10n.mediaKindGif : context.l10n.mediaKindPhoto;
     // A spoiler: blurred under a cover until tapped.
     if (a.isSpoiler && !_revealed) {
       return Semantics(
         container: true,
         image: true,
         button: true,
-        label: 'Spoiler, $kind, ${a.displayName}',
-        hint: 'Double tap to reveal',
+        label: '${context.l10n.mediaSpoiler}, $kind, ${a.displayName}',
         excludeSemantics: true,
         onTap: () => setState(() => _revealed = true),
-        child: GestureDetector(
-          onTap: () => setState(() => _revealed = true),
-          onDoubleTap: widget.onDoubleTap,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-            child: Container(
-              width: width,
-              height: height,
-              color: colors.secondary,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24, tileMode: TileMode.decal),
-                    child: TickerMode(enabled: false, child: _image(a, width / 4)),
-                  ),
-                  const Center(child: _Badge(text: 'Spoiler')),
-                ],
+        onTapHint: context.l10n.tapHintReveal,
+        child: FocusTarget(
+          onPressed: () => setState(() => _revealed = true),
+          child: GestureDetector(
+            onTap: () => setState(() => _revealed = true),
+            onDoubleTap: widget.onDoubleTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+              child: Container(
+                width: width,
+                height: height,
+                color: colors.secondary,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24, tileMode: TileMode.decal),
+                      child: TickerMode(enabled: false, child: _image(a, width / 4)),
+                    ),
+                    Center(child: _Badge(text: context.l10n.mediaSpoiler)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -835,27 +866,30 @@ class _PictureState extends State<_Picture> {
       image: true,
       button: true,
       label: '$kind, ${a.displayName}',
-      hint: a.isGif && still ? 'Double tap to play' : 'Double tap to open',
       excludeSemantics: true,
       onTap: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
-      child: GestureDetector(
-        onTap: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
-        onDoubleTap: widget.onDoubleTap,
-        child: Hero(
-          tag: _heroTag(a),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-            child: Container(
-              width: width,
-              height: height,
-              color: colors.secondary,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // A still GIF shows its first frame: images pause with tickers.
-                  TickerMode(enabled: !still, child: _image(a, width)),
-                  if (a.isGif) Positioned(left: 8, bottom: 8, child: _Badge(text: still ? 'GIF ▶' : 'GIF')),
-                ],
+      onTapHint: a.isGif && still ? context.l10n.tapHintPlay : context.l10n.tapHintOpen,
+      child: FocusTarget(
+        onPressed: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
+        child: GestureDetector(
+          onTap: a.isGif && still ? () => setState(() => _playing = true) : () => _open(context),
+          onDoubleTap: widget.onDoubleTap,
+          child: Hero(
+            tag: _heroTag(a),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+              child: Container(
+                width: width,
+                height: height,
+                color: colors.secondary,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // A still GIF shows its first frame: images pause with tickers.
+                    TickerMode(enabled: !still, child: _image(a, width)),
+                    if (a.isGif) Positioned(left: 8, bottom: 8, child: _Badge(text: still ? 'GIF ▶' : 'GIF')),
+                  ],
+                ),
               ),
             ),
           ),
@@ -925,7 +959,7 @@ Widget _image(MessageAttachment a, double width, {BoxFit fit = BoxFit.cover, boo
               child: Semantics(
                 container: true,
                 button: true,
-                label: 'Couldn’t load the picture. Try again',
+                label: context.l10n.mediaPictureLoadFailed,
                 excludeSemantics: true,
                 onTap: reload,
                 child: GestureDetector(
@@ -938,7 +972,7 @@ Widget _image(MessageAttachment a, double width, {BoxFit fit = BoxFit.cover, boo
                       children: [
                         Icon(FLucideIcons.imageOff, color: muted),
                         const SizedBox(height: 8),
-                        Text('Tap to try again', style: DuvetType.caption.copyWith(color: muted)),
+                        Text(context.l10n.mediaTapToRetry, style: DuvetType.caption.copyWith(color: muted)),
                       ],
                     ),
                   ),
@@ -1009,7 +1043,7 @@ class _FileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final a = attachment;
-    final kind = a.displayName.contains('.') ? a.displayName.split('.').last.toUpperCase() : 'File';
+    final kind = a.displayName.contains('.') ? a.displayName.split('.').last.toUpperCase() : context.l10n.mediaKindFile;
     return Builder(
       // Under the tile, so the options menu opens on it.
       builder: (context) {
@@ -1018,54 +1052,57 @@ class _FileTile extends StatelessWidget {
           container: true,
           button: true,
           label: '$kind, ${a.displayName}, ${_size(a.sizeBytes)}',
-          hint: onTap == null ? null : 'Double tap for options',
           excludeSemantics: true,
           onTap: onTap,
-          child: GestureDetector(
-            onTap: onTap,
-            child: Container(
-              width: width,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.card,
-                borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-                boxShadow: context.duvet.shadowRest,
-              ),
-              child: Row(
-                children: [
-                  // A file's kind in a recess, a rounded square.
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: colors.secondary,
-                      borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+          onTapHint: onTap == null ? null : context.l10n.tapHintOptions,
+          child: FocusTarget(
+            onPressed: onTap,
+            child: GestureDetector(
+              onTap: onTap,
+              child: Container(
+                width: width,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.card,
+                  borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+                  boxShadow: context.duvet.shadowRest,
+                ),
+                child: Row(
+                  children: [
+                    // A file's kind in a recess, a rounded square.
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: colors.secondary,
+                        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                      ),
+                      child: InsetShadow(
+                        shadows: context.duvet.shadowWell,
+                        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                        child: Icon(FLucideIcons.fileText, size: 20, color: colors.foreground),
+                      ),
                     ),
-                    child: InsetShadow(
-                      shadows: context.duvet.shadowWell,
-                      borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-                      child: Icon(FLucideIcons.fileText, size: 20, color: colors.foreground),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            a.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DuvetType.rowTitle.copyWith(color: colors.foreground),
+                          ),
+                          Text(
+                            '$kind · ${_size(a.sizeBytes)}',
+                            style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          a.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DuvetType.rowTitle.copyWith(color: colors.foreground),
-                        ),
-                        Text(
-                          '$kind · ${_size(a.sizeBytes)}',
-                          style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1075,7 +1112,7 @@ class _FileTile extends StatelessWidget {
   }
 
   static String _size(int bytes) {
-    if (bytes <= 0) return 'unknown size';
+    if (bytes <= 0) return deviceL10n.mediaUnknownSize;
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -1086,11 +1123,11 @@ Future<void> _fileMenu(BuildContext anchor, MessageAttachment a) async {
   final link = linkSource(anchor, a);
   final picked = await showGlassMenu(
     anchor,
-    label: 'File options',
-    items: const [
-      GlassMenuItem(icon: FLucideIcons.externalLink, label: 'Open', value: 'open'),
-      GlassMenuItem(icon: FLucideIcons.share2, label: 'Share', value: 'share'),
-      GlassMenuItem(icon: FLucideIcons.link, label: 'Copy link', value: 'copy'),
+    label: anchor.l10n.mediaFileOptions,
+    items: [
+      GlassMenuItem(icon: FLucideIcons.externalLink, label: anchor.l10n.commonOpen, value: 'open'),
+      GlassMenuItem(icon: FLucideIcons.share2, label: anchor.l10n.commonShare, value: 'share'),
+      GlassMenuItem(icon: FLucideIcons.link, label: anchor.l10n.commonCopyLink, value: 'copy'),
     ],
   );
   try {
@@ -1104,7 +1141,7 @@ Future<void> _fileMenu(BuildContext anchor, MessageAttachment a) async {
     }
   } catch (_) {
     if (anchor.mounted) {
-      showFToast(context: anchor, title: const Text('Couldn’t open the file'), duration: const Duration(seconds: 3));
+      showFToast(context: anchor, title: Text(anchor.l10n.mediaFileOpenFailed), duration: const Duration(seconds: 3));
     }
   }
 }
@@ -1114,12 +1151,53 @@ class StickerView extends StatelessWidget {
   final String url;
   final String? name;
 
+  /// A default sticker's pictures: the one for the theme, animated, or still when the system asks for less motion.
+  final DefaultStickerArt? art;
+
   /// A tap opens it full screen, to zoom in, as a picture does.
   final bool zoomable;
-  const StickerView({required this.url, this.name, this.zoomable = false, super.key});
+
+  // Its square alone: a default sticker whose pictures aren't known yet.
+  final bool _loading;
+  const StickerView({required this.url, this.name, this.zoomable = false, super.key}) : art = null, _loading = false;
+
+  /// A default sticker: its animation (an animated WebP, which [Image] plays as an animated custom emoji's), for the
+  /// theme's background.
+  StickerView.defaultOne(DefaultStickerArt this.art, {this.zoomable = false, super.key})
+    : url = '',
+      name = art.name.isEmpty ? null : art.name,
+      _loading = false;
+
+  /// A default sticker whose pictures come with the API's list of them, on its way: its pulsing square until then.
+  const StickerView.loading({super.key}) : url = '', name = null, art = null, zoomable = false, _loading = true;
+
+  static const _square = SkeletonBox(
+    width: 160,
+    height: 160,
+    borderRadius: BorderRadius.all(Radius.circular(DuvetTokens.radiusButton)),
+  );
+
+  String _url(BuildContext context) => switch (art) {
+    final art? => art.url(
+      dark: Theme.of(context).brightness == Brightness.dark,
+      still: MediaQuery.disableAnimationsOf(context),
+    ),
+    null => url,
+  };
+
+  /// The viewer's backdrop is always black: a default sticker opens as its picture for a dark background.
+  String _openedUrl(BuildContext context) => switch (art) {
+    final art? => art.url(dark: true, still: MediaQuery.disableAnimationsOf(context)),
+    null => url,
+  };
 
   void _open(BuildContext context) => openImageViewer(context, [
-    MessageAttachment(id: 'sticker:$url', filename: name ?? 'Sticker', contentType: 'image/png', url: url),
+    MessageAttachment(
+      id: 'sticker:${_openedUrl(context)}',
+      filename: name ?? context.l10n.chatPreviewSticker,
+      contentType: art == null ? 'image/png' : 'image/webp',
+      url: _openedUrl(context),
+    ),
   ]);
 
   @override
@@ -1127,31 +1205,34 @@ class StickerView extends StatelessWidget {
     container: true,
     image: true,
     button: zoomable,
-    label: name == null ? 'Sticker' : 'Sticker, $name',
-    hint: zoomable ? 'Double tap to open' : null,
+    label: name == null ? context.l10n.chatPreviewSticker : context.l10n.mediaStickerNamed(name!),
     excludeSemantics: true,
     onTap: zoomable ? () => _open(context) : null,
-    child: GestureDetector(onTap: zoomable ? () => _open(context) : null, child: _sticker(context)),
+    onTapHint: zoomable ? context.l10n.tapHintOpen : null,
+    child: FocusTarget(
+      onPressed: zoomable ? () => _open(context) : null,
+      child: GestureDetector(
+        onTap: zoomable ? () => _open(context) : null,
+        child: _loading ? _square : _sticker(context),
+      ),
+    ),
   );
 
   Widget _sticker(BuildContext context) => Image(
-    image: cachedImage(url, cacheWidth: (160 * MediaQuery.devicePixelRatioOf(context)).round()),
+    image: cachedImage(_url(context), cacheWidth: (160 * MediaQuery.devicePixelRatioOf(context)).round()),
     width: 160,
     height: 160,
     fit: BoxFit.contain,
     // Not behind the sticker once it's there: stickers are see-through.
-    frameBuilder: (context, child, frame, sync) => frame == null && !sync
-        ? const SkeletonBox(
-            width: 160,
-            height: 160,
-            borderRadius: BorderRadius.all(Radius.circular(DuvetTokens.radiusButton)),
-          )
-        : child,
+    frameBuilder: (context, child, frame, sync) => frame == null && !sync ? _square : child,
     errorBuilder: (context, _, _) => SizedBox(
       width: 160,
       height: 160,
       child: Center(
-        child: Text('Sticker unavailable', style: TextStyle(color: context.theme.colors.mutedForeground)),
+        child: Text(
+          context.l10n.mediaStickerUnavailable,
+          style: TextStyle(color: context.theme.colors.mutedForeground),
+        ),
       ),
     ),
   );
@@ -1208,7 +1289,7 @@ class EmbedCard extends StatelessWidget {
         return VideoTile(
           attachment: MessageAttachment(
             id: e.videoUrl!,
-            filename: e.title ?? 'Video',
+            filename: e.title ?? context.l10n.mediaKindVideo,
             contentType: e.videoContentType ?? 'video/mp4',
             url: e.videoUrl!,
             width: e.imageWidth,
@@ -1235,7 +1316,7 @@ class EmbedCard extends StatelessWidget {
       return Semantics(
         image: !play,
         button: play,
-        label: play ? 'Video preview. Play' : 'Image preview',
+        label: play ? context.l10n.mediaVideoPreviewPlay : context.l10n.mediaImagePreview,
         child: GestureDetector(onTap: play ? () => MessageText.openLink(link) : null, child: bare),
       );
     }
@@ -1321,8 +1402,9 @@ class EmbedCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          f.name.toUpperCase(),
+                        OverlineText(
+                          f.name,
+                          header: false,
                           style: DuvetType.tabLabel.copyWith(
                             color: colors.mutedForeground,
                             fontWeight: FontWeight.w600,
@@ -1358,56 +1440,62 @@ class EmbedCard extends StatelessWidget {
     return Semantics(
       container: true,
       button: link != null,
-      hint: link != null ? 'Double tap to open' : null,
+      onTap: link == null ? null : () => MessageText.openLink(link),
+      onTapHint: link == null ? null : context.l10n.tapHintOpen,
       child: Builder(
-        builder: (context) => GestureDetector(
-          onTap: link == null ? null : () => MessageText.openLink(link),
-          child: Container(
-            width: width,
-            clipBehavior: stripe == null ? Clip.none : Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: colors.card,
-              borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-              boxShadow: context.duvet.shadowRest,
-            ),
-            child: Stack(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (e.thumbnailUrl == null)
-                        text
-                      else
-                        // A small picture beside the text, as the desktop's card.
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: text),
-                            const SizedBox(width: 12),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-                              child: Image(
-                                image: cachedImage(e.thumbnailUrl!, cacheWidth: (64 * dpr).round()),
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                                excludeFromSemantics: true,
-                                frameBuilder: (_, child, frame, sync) =>
-                                    frame == null && !sync ? const SkeletonBox(width: 64, height: 64) : child,
-                                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        builder: (context) => FocusTarget(
+          onPressed: link == null ? null : () => MessageText.openLink(link),
+          child: GestureDetector(
+            // Its node above takes the tap, with what it does.
+            excludeFromSemantics: true,
+            onTap: link == null ? null : () => MessageText.openLink(link),
+            child: Container(
+              width: width,
+              clipBehavior: stripe == null ? Clip.none : Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.card,
+                borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+                boxShadow: context.duvet.shadowRest,
+              ),
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (e.thumbnailUrl == null)
+                          text
+                        else
+                          // A small picture beside the text, as the desktop's card.
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: text),
+                              const SizedBox(width: 12),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                                child: Image(
+                                  image: cachedImage(e.thumbnailUrl!, cacheWidth: (64 * dpr).round()),
+                                  width: 64,
+                                  height: 64,
+                                  fit: BoxFit.cover,
+                                  excludeFromSemantics: true,
+                                  frameBuilder: (_, child, frame, sync) =>
+                                      frame == null && !sync ? const SkeletonBox(width: 64, height: 64) : child,
+                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      if (media(width - 24) case final m?) Padding(padding: const EdgeInsets.only(top: 8), child: m),
-                    ],
+                            ],
+                          ),
+                        if (media(width - 24) case final m?) Padding(padding: const EdgeInsets.only(top: 8), child: m),
+                      ],
+                    ),
                   ),
-                ),
-                if (stripe != null)
-                  Positioned(left: 0, top: 0, bottom: 0, width: 4, child: DecoratedBox(decoration: stripe)),
-              ],
+                  if (stripe != null)
+                    Positioned(left: 0, top: 0, bottom: 0, width: 4, child: DecoratedBox(decoration: stripe)),
+                ],
+              ),
             ),
           ),
         ),
@@ -1514,7 +1602,8 @@ class _YouTubeTileState extends State<_YouTubeTile> with AutomaticKeepAliveClien
     return Semantics(
       container: true,
       button: !playing,
-      label: 'YouTube video${widget.title == null ? '' : ', ${widget.title}'}${playing ? '' : '. Play'}',
+      label:
+          '${context.l10n.mediaYoutubeVideo}${widget.title == null ? '' : ', ${widget.title}'}${playing ? '' : '. ${context.l10n.mediaPlay}'}',
       explicitChildNodes: playing,
       excludeSemantics: !playing,
       onTap: playing ? null : _play,
@@ -1862,18 +1951,25 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
     final link = linkSource(context, a);
     try {
       final saved = await MediaActions.instance.saveToGallery(await link(), a.displayName);
-      _toast(saved ? 'Saved to your photos' : 'Duvet can’t save to your photos');
+      _toast(saved ? deviceL10n.mediaSavedToPhotos : deviceL10n.mediaCantSaveToPhotos);
     } catch (_) {
-      _toast('Couldn’t save the photo');
+      _toast(deviceL10n.mediaPhotoSaveFailed);
     }
   }
 
   Future<void> _share(MessageAttachment a) async {
     final link = linkSource(context, a);
     try {
-      await MediaActions.instance.share(await link(), a.displayName, a.contentType);
+      if (a.sealed != null) {
+        // A decrypted copy, under its cleaned name from a copy beside the folder's, which nothing else keeps (task 19's
+        // review, M1).
+        final copy = await DecryptedFiles.instance.aside('share', a.displayName, from: a.url);
+        await MediaActions.instance.shareFile(copy.path, a.displayName, a.contentType);
+      } else {
+        await MediaActions.instance.share(await link(), a.displayName, a.contentType);
+      }
     } catch (_) {
-      _toast('Couldn’t share the photo');
+      _toast(deviceL10n.mediaPhotoShareFailed);
     }
   }
 
@@ -1925,7 +2021,9 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
         scopesRoute: true,
         namesRoute: true,
         explicitChildNodes: true,
-        label: widget.gallery.length > 1 ? 'Photo ${_index + 1} of ${widget.gallery.length}' : 'Photo',
+        label: widget.gallery.length > 1
+            ? context.l10n.mediaPhotoOf(_index + 1, widget.gallery.length)
+            : context.l10n.mediaKindPhoto,
         child: Scaffold(
           backgroundColor: _ground.withValues(alpha: fade),
           body: Stack(
@@ -1960,7 +2058,7 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
                             container: true,
                             image: true,
                             label:
-                                '${a.isGif ? 'GIF' : 'Photo'}, ${a.displayName}, ${i + 1} of ${widget.gallery.length}',
+                                '${a.isGif ? context.l10n.mediaKindGif : context.l10n.mediaKindPhoto}, ${a.displayName}, ${context.l10n.commonIndexOf(i + 1, widget.gallery.length)}',
                             child: RawGestureDetector(
                               gestures: {
                                 if (!_zoomed && !_pinching)
@@ -2029,7 +2127,7 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
                               const SizedBox(width: 8),
                               Semantics(
                                 button: true,
-                                label: 'Close',
+                                label: context.l10n.commonClose,
                                 excludeSemantics: true,
                                 onTap: () => Navigator.of(context).pop(),
                                 child: GestureDetector(
@@ -2049,7 +2147,7 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
                                     ),
                                     if (widget.gallery.length > 1)
                                       Text(
-                                        '${_index + 1} of ${widget.gallery.length}',
+                                        context.l10n.commonIndexOf(_index + 1, widget.gallery.length),
                                         style: DuvetType.caption.copyWith(color: const Color(0xFF949392)),
                                       ),
                                   ],
@@ -2057,7 +2155,7 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
                               ),
                               Semantics(
                                 button: true,
-                                label: 'Rotate',
+                                label: context.l10n.mediaRotate,
                                 excludeSemantics: true,
                                 onTap: _rotate,
                                 child: GestureDetector(
@@ -2077,7 +2175,9 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
                   ),
                 ),
               ),
-              if (!current.local)
+              // A decrypted copy is saved and shared, with no link to copy: its path opens nothing elsewhere (task 19's
+              // review, M8).
+              if (!current.local || current.sealed != null)
                 Positioned(
                   left: 0,
                   right: 0,
@@ -2092,13 +2192,14 @@ class _ImageViewerState extends State<ImageViewer> with TickerProviderStateMixin
                           padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + padding.bottom),
                           child: Row(
                             children: [
-                              action(FLucideIcons.download, 'Save', () => _save(current)),
-                              action(FLucideIcons.share2, 'Share', () => _share(current)),
-                              action(FLucideIcons.link, 'Copy link', () async {
-                                final link = linkSource(context, current);
-                                await Clipboard.setData(ClipboardData(text: await link()));
-                                _toast('Link copied');
-                              }),
+                              action(FLucideIcons.download, context.l10n.commonSave, () => _save(current)),
+                              action(FLucideIcons.share2, context.l10n.commonShare, () => _share(current)),
+                              if (!current.local)
+                                action(FLucideIcons.link, context.l10n.commonCopyLink, () async {
+                                  final link = linkSource(context, current);
+                                  await Clipboard.setData(ClipboardData(text: await link()));
+                                  _toast(deviceL10n.commonLinkCopied);
+                                }),
                             ],
                           ),
                         ),

@@ -219,7 +219,7 @@ void main() {
     for (final change in ['Team options', 'Invite by email', 'New application']) {
       expect(find.bySemanticsLabel(RegExp('^$change')), findsNothing, reason: change);
     }
-    expect(find.bySemanticsLabel(RegExp('Double tap to remove')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Double tap for options')), findsNothing);
     await tester.tap(find.text('Helper'));
     await tester.pumpAndSettle();
     expect(copied, 'https://duvet.chat/invite?bot=b-1');
@@ -248,9 +248,73 @@ void main() {
     expect(find.text('Verify your email first'), findsOneWidget);
 
     await tapLabel(tester, RegExp(r'^leo'));
+    await tapLabel(tester, 'Remove from team');
     await tapLabel(tester, 'Remove');
     expect(repository.admin.last, 'team kick t-acme ${FakeRepository.leo}');
     expect(find.text('leo'), findsNothing);
+    semantics.dispose();
+  });
+
+  /// Acme, the user's, with leo in it, open; [setUp] then.
+  Future<FakeRepository> openAcme(WidgetTester tester, {void Function(FakeRepository r)? setUp}) async {
+    final repository = await pumpPortal(
+      tester,
+      setUp: (r) {
+        r.teamList = [DevTeam(id: 't-acme', name: 'Acme', ownerId: FakeRepository.me.id)];
+        r.teamMemberList['t-acme'] = [
+          FakeRepository.everyone.first,
+          const Member(userId: FakeRepository.leo, username: 'leo'),
+        ];
+        setUp?.call(r);
+      },
+    );
+    await tapLabel(tester, RegExp(r'^Acme'));
+    return repository;
+  }
+
+  testWidgets('the owner hands the team on to a member, after asking; then it\'s theirs to manage', (tester) async {
+    final repository = await openAcme(tester);
+    await tapLabel(tester, RegExp(r'^leo'));
+    await tapLabel(tester, 'Transfer ownership');
+    expect(find.text('Transfer Acme to leo?'), findsOneWidget);
+    expect(find.textContaining('You stay in the team'), findsOneWidget);
+    await tapLabel(tester, 'Transfer');
+    expect(repository.admin.last, 'team owner t-acme ${FakeRepository.leo}');
+    expect(find.text('leo owns Acme now'), findsOneWidget);
+    // The page is theirs now: the user sees it as any member does.
+    for (final change in ['Team options', 'Invite by email', 'New application']) {
+      expect(find.bySemanticsLabel(RegExp('^$change')), findsNothing, reason: change);
+    }
+    expect(find.bySemanticsLabel(RegExp(r'^leo, Admin')), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a transfer the server refuses says why, and the team stays the user\'s', (tester) async {
+    final repository = await openAcme(
+      tester,
+      setUp: (r) => r.refusals['transferTeam'] = 'The new owner must verify their email first',
+    );
+    await tapLabel(tester, RegExp(r'^leo'));
+    await tapLabel(tester, 'Transfer ownership');
+    await tapLabel(tester, 'Transfer');
+    expect(repository.admin.last, 'team owner t-acme ${FakeRepository.leo}');
+    expect(find.text('The new owner must verify their email first'), findsOneWidget);
+    expect(find.bySemanticsLabel('Team options'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a team handed on from another phone (TEAM_UPDATE) shows its new owner on its page and in the list', (
+    tester,
+  ) async {
+    final repository = await openAcme(tester);
+    expect(find.bySemanticsLabel('Team options'), findsOneWidget);
+    repository.teamElsewhere(const DevTeam(id: 't-acme', name: 'Acme', ownerId: FakeRepository.leo));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Team options'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'^leo, Admin')), findsOneWidget);
+    await tapLabel(tester, 'Back');
+    expect(find.bySemanticsLabel(RegExp(r'^Acme, Owner')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'^Acme')), findsWidgets);
     semantics.dispose();
   });
 

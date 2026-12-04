@@ -14,23 +14,25 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/duvet_repository.dart' show avatarUrlOn, duvetRouter;
 import '../data/links.dart' show isDuvetId;
+import '../data/models.dart' show ConversationTarget;
+import '../l10n/l10n.dart';
 import 'call_decline.dart';
 import 'push_history.dart';
 import 'push_message.dart';
 
 /// The channel every message's notification goes through. Android fixes its sound and importance as it creates it.
-const messagesChannel = AndroidNotificationChannel(
+AndroidNotificationChannel get messagesChannel => AndroidNotificationChannel(
   'messages',
-  'Messages',
+  deviceL10n.pushChannelMessages,
   importance: Importance.high,
   sound: RawResourceAndroidNotificationSound('message_notification'),
 );
 
 /// The channel of the calls that ring the user: the app's own ring (res/raw/voice_calling), as a ringtone, which
 /// Android's ringer volume sets.
-const callsChannel = AndroidNotificationChannel(
+AndroidNotificationChannel get callsChannel => AndroidNotificationChannel(
   'calls',
-  'Calls',
+  deviceL10n.pushChannelCalls,
   importance: Importance.max,
   sound: RawResourceAndroidNotificationSound('voice_calling'),
   audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
@@ -76,6 +78,9 @@ final _plugin = FlutterLocalNotificationsPlugin();
 /// tests replace.
 @visibleForTesting
 Future<Directory> Function() pushDirectory = getApplicationSupportDirectory;
+
+/// The notifications' history, where this isolate keeps it ([pushDirectory]).
+Future<PushHistory> pushHistory() async => PushHistory(await pushDirectory());
 
 /// How far apart the notifications' posts keep: Android drops the updates of an app that posts faster than about five
 /// a second.
@@ -177,6 +182,9 @@ Future<void> showPush(Push push) {
       return _showCall(push).then((_) {}, onError: (Object e) => debugPrint('push: a call: $e'));
     case CallEndPush():
       return endCallNotification(push).catchError((Object e) => debugPrint('push: a call\'s end: $e'));
+    case EncryptedMessagePush():
+      // Not opened (the background handler opens one first: background.dart): who wrote, and that a message came.
+      return showPush(push.shown(const {}));
     case MessagePush() || SignedOutPush():
   }
   final shown = Completer<void>();
@@ -203,8 +211,8 @@ Future<void> _showWaiting() async {
           await _showMessages([for (final (push, _) in batch) push as MessagePush], alert: alert);
         case SignedOutPush():
           await _showSignedOut(alert: alert);
-        case CallPush() || CallEndPush():
-        // Never waiting: showPush shows them at once.
+        case CallPush() || CallEndPush() || EncryptedMessagePush():
+        // Never waiting: showPush shows them at once, or opened.
       }
     } catch (e) {
       debugPrint('push: showing: $e');
@@ -286,8 +294,8 @@ Future<bool> _showCall(CallPush push, {bool fromApp = false}) async {
   final withPhoto = photo != null && await photo.exists();
   await _plugin.show(
     id: id,
-    title: push.initiatorName.isEmpty ? 'Someone' : push.initiatorName,
-    body: push.place.isEmpty ? 'Incoming call' : 'Incoming call · ${push.place}',
+    title: push.initiatorName.isEmpty ? deviceL10n.commonSomeone : push.initiatorName,
+    body: push.place.isEmpty ? deviceL10n.callIncoming : deviceL10n.callIncomingIn(push.place),
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         callsChannel.id,
@@ -305,9 +313,9 @@ Future<bool> _showCall(CallPush push, {bool fromApp = false}) async {
         additionalFlags: Int32List.fromList(const [_flagInsistent]),
         largeIcon: withPhoto ? FilePathAndroidBitmap(photo.path) : null,
         when: push.startedAt.millisecondsSinceEpoch,
-        actions: const [
-          AndroidNotificationAction(declineAction, 'Decline'),
-          AndroidNotificationAction(answerAction, 'Answer', showsUserInterface: true),
+        actions: [
+          AndroidNotificationAction(declineAction, deviceL10n.callDecline),
+          AndroidNotificationAction(answerAction, deviceL10n.callAnswer, showsUserInterface: true),
         ],
       ),
     ),
@@ -323,16 +331,33 @@ Future<void> forgetChat(String chatId) async {
 }
 
 // Shows a chat's [pushes] in its notification, with the chat's last messages, once each author's photo is here
-// ([avatarWait] at most), so it shows once.
+// ([avatarWait] at most), so it shows once. A conversation's lines are what this device's database holds of them, as
+// the pushes that bring them read them: the history keeps none of their text, and a line no push read is left out (a
+// message deleted since, or one this device doesn't hold).
 Future<void> _showMessages(List<MessagePush> pushes, {required bool alert}) async {
   final dir = await pushDirectory();
   final history = PushHistory(dir);
+  // A message shown already isn't shown, nor sounded, again: the app shows a conversation's it couldn't tell in front
+  // once it went to the back (MessagePush.away), and its push may come after.
+  final shown = {for (final line in await history.read(pushes.first.chatId)) line.messageId};
+  pushes = [
+    for (final push in pushes)
+      if (!shown.contains(push.messageId)) push,
+  ];
+  if (pushes.isEmpty) return;
   final kept = await history.addAll(pushes);
   await Future.wait({for (final push in kept) push.authorAvatar}.map((avatar) => _keepPhoto(dir, avatar)));
   // The chat came on screen meanwhile, which took its messages away (forgetChat): they stay away.
-  final now = await history.read(pushes.first.chatId);
+  var now = await history.read(pushes.first.chatId);
   final ids = {for (final push in pushes) push.messageId};
   if (!now.any((push) => ids.contains(push.messageId))) return;
+  if (pushes.first.target is ConversationTarget) {
+    final texts = {for (final push in pushes) ...push.earlier, for (final push in pushes) push.messageId: push.text};
+    now = [
+      for (final line in now)
+        if (texts[line.messageId] case final text?) line.withText(text),
+    ];
+  }
   await _show(dir, now.last, now, alert: alert);
 }
 
@@ -359,7 +384,7 @@ Future<void> _showSignedOut({required bool alert}) async {
 Future<void> _show(Directory dir, MessagePush push, List<MessagePush> history, {required bool alert}) async {
   final messages = [for (final p in history) Message(p.text, p.sentAt.toLocal(), await _person(dir, p))];
   final style = MessagingStyleInformation(
-    const Person(name: 'You'),
+    Person(name: deviceL10n.commonYou),
     conversationTitle: push.place.isEmpty ? null : push.place,
     groupConversation: push.place.isNotEmpty,
     messages: messages,

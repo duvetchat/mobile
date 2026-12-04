@@ -17,10 +17,12 @@ import '../data/images.dart';
 import '../data/models.dart';
 import '../data/ogg.dart';
 import '../data/appearance.dart' show ownBubble;
+import '../e2e/notices.dart';
 import '../theme.dart';
 import 'attachment_link.dart';
 import 'depth.dart';
 import 'skeleton.dart';
+import '../l10n/l10n.dart';
 
 // -----------------------------------------------------------------------------
 // Playback
@@ -55,6 +57,10 @@ class PlaybackState {
 /// last. Tests swap in their own [instance].
 abstract class AudioPlayback {
   ValueListenable<PlaybackState> get state;
+
+  /// The last file that wouldn't load or play, by its ID: a decrypted one is then a card to save (task 19's review,
+  /// M3).
+  ValueListenable<String?> get failed;
 
   /// Plays [url] as [id], from where it was paused if it's the same.
   /// [title] and [artist] name it in the playback bar and the system's media
@@ -160,6 +166,10 @@ class JustAudioPlayback implements AudioPlayback {
   VoiceNoteHandler? _handler;
   final _state = ValueNotifier(PlaybackState.idle);
   final _speeds = ValueNotifier(const <String, double>{});
+  final _failed = ValueNotifier<String?>(null);
+
+  @override
+  ValueListenable<String?> get failed => _failed;
 
   @override
   ValueListenable<Map<String, double>> get speeds => _speeds;
@@ -185,6 +195,8 @@ class JustAudioPlayback implements AudioPlayback {
       }
     };
     final player = handler.player;
+    // Not Android's abort (10000000): that's one load giving way to the next.
+    player.errorStream.where((e) => e.code != 10000000).listen((_) => _failed.value = _last?.id);
     player.positionStream.listen((p) => _update(position: p));
     player.durationStream.listen((d) => _update(duration: d));
     player.playerStateStream.listen((s) {
@@ -248,6 +260,7 @@ class JustAudioPlayback implements AudioPlayback {
           }
           // A note that won't load mustn't stay in the bar and the notification.
           debugPrint('Voice note $id failed to load: $e');
+          _failed.value = id;
           await handler.stop();
           return;
         }
@@ -381,8 +394,12 @@ class VoiceNotePlayer extends StatelessWidget {
     required this.mine,
     required this.authorName,
     this.authorAvatarUrl,
+    this.bars,
     super.key,
   });
+
+  /// Its bars, when its message carries its waveform (an encrypted voice note's): else ones seeded by the file.
+  final List<double>? bars;
 
   @override
   Widget build(BuildContext context) {
@@ -391,7 +408,7 @@ class VoiceNotePlayer extends StatelessWidget {
     final playback = AudioPlayback.instance;
     final bubble = ownBubble;
     final ink = mine ? bubble.ink : colors.foreground;
-    final bars = fallbackBars(attachment.id, 30);
+    final bars = this.bars ?? fallbackBars(attachment.id, 30);
     return ValueListenableBuilder(
       valueListenable: playback.state,
       builder: (context, state, _) {
@@ -403,10 +420,14 @@ class VoiceNotePlayer extends StatelessWidget {
             ? 0.0
             : position.inMilliseconds / duration.inMilliseconds;
         final time = active && position > Duration.zero ? clock(position) : (duration == null ? '' : clock(duration));
-        final who = mine ? 'Your voice note' : 'Voice note from $authorName';
+        final who = mine ? context.l10n.mediaYourVoiceNote : context.l10n.mediaVoiceNoteFrom(authorName);
         return Semantics(
           container: true,
-          label: [who, if (duration != null) clock(duration), if (playing) 'playing, ${clock(position)} in'].join(', '),
+          label: [
+            who,
+            if (duration != null) clock(duration),
+            if (playing) context.l10n.mediaPlayingAt(clock(position)),
+          ].join(', '),
           child: Container(
             width: 260,
             padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
@@ -420,13 +441,13 @@ class VoiceNotePlayer extends StatelessWidget {
                 _PlaySquare(
                   playing: playing,
                   onAccent: mine,
-                  label: playing ? 'Pause' : 'Play voice note',
+                  label: playing ? context.l10n.mediaPause : context.l10n.mediaPlayVoiceNote,
                   onPressed: () => playing
                       ? playback.pause()
                       : playback.play(
                           attachment.id,
                           attachment.url,
-                          title: 'Voice message',
+                          title: context.l10n.mediaVoiceMessage,
                           artist: authorName,
                           artUrl: authorAvatarUrl,
                           link: linkSource(context, attachment),
@@ -490,7 +511,7 @@ class _SpeedButton extends StatelessWidget {
         return Semantics(
           container: true,
           button: true,
-          label: 'Speed, $shown',
+          label: context.l10n.mediaSpeed(shown),
           excludeSemantics: true,
           onTap: next,
           child: GestureDetector(
@@ -529,7 +550,10 @@ class _SpeedButton extends StatelessWidget {
 /// An audio file: play, its name, a scrub bar and "1:12 / 4:30".
 class AudioFileTile extends StatelessWidget {
   final MessageAttachment attachment;
-  const AudioFileTile({required this.attachment, super.key});
+
+  /// What follows its name: a decrypted file's Save and Share.
+  final Widget? trailing;
+  const AudioFileTile({required this.attachment, this.trailing, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -548,7 +572,10 @@ class AudioFileTile extends StatelessWidget {
             : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
         return Semantics(
           container: true,
-          label: ['Audio file ${attachment.displayName}', if (duration != null) clock(duration)].join(', '),
+          label: [
+            context.l10n.mediaAudioFileNamed(attachment.displayName),
+            if (duration != null) clock(duration),
+          ].join(', '),
           child: Container(
             width: 268,
             padding: const EdgeInsets.all(12),
@@ -562,13 +589,15 @@ class AudioFileTile extends StatelessWidget {
                 _PlaySquare(
                   playing: playing,
                   onAccent: false,
-                  label: playing ? 'Pause' : 'Play ${attachment.displayName}',
+                  label: playing ? context.l10n.mediaPause : context.l10n.mediaPlayNamed(attachment.displayName),
                   onPressed: () => playing
                       ? playback.pause()
                       : playback.play(
                           attachment.id,
                           attachment.url,
-                          title: attachment.displayName,
+                          // The media session's title leaves the app (the lock screen, a car's display): an encrypted
+                          // conversation's file goes under the app's own word, never its name (mobile#356).
+                          title: attachment.sealed == null ? attachment.displayName : context.l10n.mediaAudioFile,
                           link: linkSource(context, attachment),
                         ),
                 ),
@@ -591,13 +620,14 @@ class AudioFileTile extends StatelessWidget {
                       const SizedBox(height: 8),
                       ExcludeSemantics(
                         child: Text(
-                          duration == null ? 'Audio' : '${clock(position)} / ${clock(duration)}',
+                          duration == null ? context.l10n.mediaAudio : '${clock(position)} / ${clock(duration)}',
                           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                         ),
                       ),
                     ],
                   ),
                 ),
+                ?trailing,
               ],
             ),
           ),
@@ -679,7 +709,10 @@ const videoBackdrop = Color(0xFF2B2D33);
 
 /// The play mark over a video's poster.
 class PlayMark extends StatelessWidget {
-  const PlayMark({super.key});
+  const PlayMark({this.icon = FLucideIcons.play, super.key});
+
+  /// What a tap does: plays, or shows a picture.
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -690,7 +723,7 @@ class PlayMark extends StatelessWidget {
       borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
       border: Border.all(color: DuvetTokens.mediaScrimEdge),
     ),
-    child: const Icon(FLucideIcons.play, color: DuvetTokens.mediaInk, size: 24),
+    child: Icon(icon, color: DuvetTokens.mediaInk, size: 24),
   );
 }
 
@@ -875,7 +908,7 @@ class _VideoTileState extends State<VideoTile> {
     return Semantics(
       container: true,
       button: true,
-      label: 'Video, ${attachment.displayName}. Play',
+      label: context.l10n.mediaVideoPlayLabel(attachment.displayName),
       excludeSemantics: true,
       onTap: attachment.local ? null : open,
       child: GestureDetector(
@@ -920,24 +953,25 @@ class _VideoTileState extends State<VideoTile> {
   }
 }
 
-/// Plays [attachment] full screen ([VideoPage]).
-void openVideo(BuildContext context, MessageAttachment attachment) => Navigator.of(context, rootNavigator: true).push(
-  PageRouteBuilder<void>(
-    opaque: false,
-    barrierColor: Colors.black,
-    transitionDuration: DuvetTokens.panelIn,
-    reverseTransitionDuration: DuvetTokens.panelOut,
-    // On near-black, as the image viewer: light icons in the system bars.
-    pageBuilder: (_, _, _) => AnnotatedRegion<SystemUiOverlayStyle>(
-      value: Duvet.systemBarsOver(Brightness.dark),
-      child: VideoPage(attachment: attachment),
-    ),
-    transitionsBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: DuvetTokens.decelerate),
-      child: child,
-    ),
-  ),
-);
+/// Plays [attachment] full screen ([VideoPage]); one that won't play offers [onSave], when given.
+void openVideo(BuildContext context, MessageAttachment attachment, {VoidCallback? onSave}) =>
+    Navigator.of(context, rootNavigator: true).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: Colors.black,
+        transitionDuration: DuvetTokens.panelIn,
+        reverseTransitionDuration: DuvetTokens.panelOut,
+        // On near-black, as the image viewer: light icons in the system bars.
+        pageBuilder: (_, _, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Duvet.systemBarsOver(Brightness.dark),
+          child: VideoPage(attachment: attachment, onSave: onSave),
+        ),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: DuvetTokens.decelerate),
+          child: child,
+        ),
+      ),
+    );
 
 /// The controls over a full-screen picture or video: a tap hides them, and the
 /// system bars with them, to leave it the whole screen; another brings them
@@ -1018,11 +1052,18 @@ class FadingControls extends StatelessWidget {
 /// which a tap hides and brings back; swipe down or Close to leave.
 class VideoPage extends StatefulWidget {
   final MessageAttachment attachment;
-  const VideoPage({required this.attachment, super.key});
+
+  /// A decrypted video's Save, offered when it won't play here (an HEVC this phone doesn't decode, say).
+  final VoidCallback? onSave;
+  const VideoPage({required this.attachment, this.onSave, super.key});
 
   /// Builds the controller; tests swap in their own.
   @visibleForTesting
-  static VideoPlayerController Function(Uri url) controllerFor = VideoPlayerController.networkUrl;
+  static VideoPlayerController Function(Uri url) controllerFor = defaultController;
+
+  /// A video at [url]: a file of this device's (a decrypted video's copy) from where it is, any other from its host.
+  static VideoPlayerController defaultController(Uri url) =>
+      url.isScheme('file') ? VideoPlayerController.file(File.fromUri(url)) : VideoPlayerController.networkUrl(url);
 
   static final _playing = <Object>{};
 
@@ -1104,7 +1145,7 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: 'Video, ${widget.attachment.displayName}',
+      label: context.l10n.mediaVideoLabel(widget.attachment.displayName),
       child: Scaffold(
         backgroundColor: Color.fromRGBO(10, 10, 11, (1 - _drag.abs() / 400).clamp(0.3, 1)),
         body: GestureDetector(
@@ -1126,7 +1167,17 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
                   offset: Offset(0, _drag),
                   child: Center(
                     child: _error != null
-                        ? Text('Couldn’t play this video', style: DuvetType.body.copyWith(color: ink))
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(context.l10n.mediaVideoFailed, style: DuvetType.body.copyWith(color: ink)),
+                              if (widget.onSave case final save?)
+                                TextButton(
+                                  onPressed: save,
+                                  child: Text(Notice.fileSave.said, style: DuvetType.body.copyWith(color: ink)),
+                                ),
+                            ],
+                          )
                         : value.isInitialized && controller != null
                         ? AspectRatio(aspectRatio: value.aspectRatio, child: VideoPlayer(controller))
                         : const CircularProgressIndicator(color: ink),
@@ -1140,7 +1191,7 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
                   shown: controlsShown,
                   child: Semantics(
                     button: true,
-                    label: 'Close',
+                    label: context.l10n.commonClose,
                     excludeSemantics: true,
                     onTap: () => Navigator.of(context).pop(),
                     child: GestureDetector(
@@ -1163,7 +1214,7 @@ class _VideoPageState extends State<VideoPage> with HidingControls {
                       children: [
                         Semantics(
                           button: true,
-                          label: value.isPlaying ? 'Pause' : 'Play',
+                          label: value.isPlaying ? context.l10n.mediaPause : context.l10n.mediaPlay,
                           excludeSemantics: true,
                           onTap: () => value.isPlaying ? controller.pause() : controller.play(),
                           child: GestureDetector(

@@ -1,11 +1,38 @@
 /// What the UI shows, independent of the Duvet client's wire models.
 library;
 
-import 'admin.dart' show RoleColors;
+import '../e2e/files.dart' show ShownFile;
+import '../l10n/l10n.dart';
+import 'admin.dart' show Bucket, RoleColors;
 import 'bots.dart';
 
 export 'admin.dart';
 export 'bots.dart';
+
+/// Whether a file of [contentType] is a picture the app draws. An SVG, or any type with XML, isn't: Flutter's codecs
+/// read no SVG, and the API serves one as a download, never inline (its streamedFileHeaders), so it's shown as a file.
+bool isPictureType(String contentType) {
+  final type = contentType.toLowerCase().split(';').first.trim();
+  return type.startsWith('image/') && !type.contains('xml') && !type.contains('svg');
+}
+
+/// The flag of Duvet staff, who set anyone's flags and badges (the API's FlagStaff).
+const staffFlag = 1 << 0;
+
+/// What someone set beside their name (mobile#435): a line of text, an emoji, or both.
+class CustomStatus {
+  final String? text;
+
+  /// A Unicode emoji, fully qualified, or a custom emoji's ID.
+  final String? emoji;
+  const CustomStatus({this.text, this.emoji});
+
+  /// The status of [text] and [emoji] as the API gives them: none when both are missing or empty.
+  static CustomStatus? of(String? text, String? emoji) {
+    final (t, e) = (text?.trim() ?? '', emoji?.trim() ?? '');
+    return t.isEmpty && e.isEmpty ? null : CustomStatus(text: t.isEmpty ? null : t, emoji: e.isEmpty ? null : e);
+  }
+}
 
 /// The signed-in user.
 class Profile {
@@ -25,6 +52,12 @@ class Profile {
   /// what others see while they're connected.
   final Presence status;
 
+  /// What Duvet marks them as, as the API numbers its flags: [staffFlag] among them.
+  final int flags;
+
+  /// What they set beside their name, if anything.
+  final CustomStatus? customStatus;
+
   const Profile({
     required this.id,
     required this.username,
@@ -34,9 +67,14 @@ class Profile {
     this.bio,
     this.emailVerified = true,
     this.status = Presence.online,
+    this.flags = 0,
+    this.customStatus,
   });
 
   String get displayName => alias?.isNotEmpty == true ? alias! : username;
+
+  /// Duvet staff: they set anyone's flags and badges, from their profile.
+  bool get staff => flags & staffFlag != 0;
 
   /// The same profile, with [status] chosen.
   Profile withStatus(Presence status) => Profile(
@@ -48,6 +86,8 @@ class Profile {
     bio: bio,
     emailVerified: emailVerified,
     status: status,
+    flags: flags,
+    customStatus: customStatus,
   );
 }
 
@@ -123,6 +163,10 @@ class ChatMessage {
   /// conversation ends); null on any other message.
   final CallNotice? call;
 
+  /// A history share's notice (an [isNotice] the API posts once a member shared an encrypted conversation's history
+  /// with another, its type 4): with whom, and how far back; null on any other message.
+  final SharedHistoryNotice? sharedHistory;
+
   final List<MessageAttachment> attachments;
 
   /// Its files deleted since it was sent: placeholders, apart from
@@ -131,6 +175,13 @@ class ChatMessage {
 
   /// The sticker it is, if it's one: a sticker message has no text.
   final String? stickerUrl;
+
+  /// The default sticker it is, by its ID (`<pack>/<sticker>`), if it's one: one the API ships, drawn for the theme
+  /// ([DefaultStickerArt]). A message has one sticker at most, this or [stickerUrl].
+  final String? defaultStickerId;
+
+  /// Whether it's a sticker, a Space's or a default one.
+  bool get isSticker => stickerUrl != null || defaultStickerId != null;
 
   /// Link previews and bot cards.
   final List<MessageEmbed> embeds;
@@ -177,6 +228,41 @@ class ChatMessage {
   /// A bot's answer to a command or a component: who used which.
   final MessageInteraction? interaction;
 
+  /// An encrypted conversation's message this device's own database doesn't hold opened (PLAN-E2E-CLIENTES.md, «La
+  /// vista de una conversación»): it shows as waiting for it, with no text.
+  final bool waiting;
+
+  /// A [waiting] message numbered before this device joined its conversation's group, which the device doesn't hold:
+  /// it was never sealed for this device and nothing will deliver it, so it says it's not on this device instead
+  /// (mobile#409). Only a shared history or a backup brings it.
+  final bool beforeDevice;
+
+  /// The user's own message this device still sends, from before the app started again: a failed send, with Retry
+  /// and Dismiss.
+  final bool pending;
+
+  /// A [pending] message with files whose sealed bytes went with the app (it started again): it can only be dismissed,
+  /// which its row says at once.
+  final bool filesGone;
+
+  /// An encrypted conversation's message's files as the API lists them, by ID: the signed URL of each one's sealed
+  /// bytes, which [attachments] draws from once this device's database says what they are (lib/e2e/files.dart).
+  final Map<String, String> sealedLinks;
+
+  /// Who shared it with this device, by name, when a shared history brought it.
+  final String? sharedBy;
+
+  /// An encrypted conversation's message's number in its conversation's queue: its text and files are what this
+  /// device's own database holds of it.
+  final int? seq;
+
+  /// An encrypted conversation's message, whose text and files are what this device's own database holds of it.
+  bool get encrypted => seq != null;
+
+  /// An encrypted conversation's message this device hasn't applied yet (numbered past what it applied): it loads,
+  /// neither empty nor waiting (M2 of the desktop's task 16 review).
+  final bool loading;
+
   const ChatMessage({
     required this.id,
     required this.authorId,
@@ -188,9 +274,11 @@ class ChatMessage {
     this.nonce,
     this.isNotice = false,
     this.call,
+    this.sharedHistory,
     this.attachments = const [],
     this.deletedAttachments = const [],
     this.stickerUrl,
+    this.defaultStickerId,
     this.embeds = const [],
     this.reply,
     this.reactions = const [],
@@ -205,6 +293,14 @@ class ChatMessage {
     this.isLoading = false,
     this.isComponentsV2 = false,
     this.interaction,
+    this.waiting = false,
+    this.beforeDevice = false,
+    this.pending = false,
+    this.filesGone = false,
+    this.sealedLinks = const {},
+    this.sharedBy,
+    this.seq,
+    this.loading = false,
   });
 
   int get attachmentCount => attachments.length;
@@ -227,6 +323,13 @@ class ChatMessage {
     List<Reaction>? reactions,
     bool? pinned,
     MessageReply? reply,
+    bool? waiting,
+    bool? beforeDevice,
+    String? sharedBy,
+    int? seq,
+    bool? loading,
+    List<MessageAttachment>? attachments,
+    bool? isVoice,
   }) => ChatMessage(
     id: id ?? this.id,
     authorId: authorId,
@@ -238,13 +341,15 @@ class ChatMessage {
     nonce: nonce ?? this.nonce,
     isNotice: isNotice,
     call: call,
-    attachments: attachments,
+    sharedHistory: sharedHistory,
+    attachments: attachments ?? this.attachments,
     deletedAttachments: deletedAttachments,
     stickerUrl: stickerUrl,
+    defaultStickerId: defaultStickerId,
     embeds: embeds,
     reply: reply ?? this.reply,
     reactions: reactions ?? this.reactions,
-    isVoice: isVoice,
+    isVoice: isVoice ?? this.isVoice,
     pinned: pinned ?? this.pinned,
     components: components,
     rawComponents: rawComponents,
@@ -255,6 +360,14 @@ class ChatMessage {
     isLoading: isLoading,
     isComponentsV2: isComponentsV2,
     interaction: interaction,
+    waiting: waiting ?? this.waiting,
+    beforeDevice: beforeDevice ?? this.beforeDevice,
+    pending: pending,
+    filesGone: filesGone,
+    sealedLinks: sealedLinks,
+    sharedBy: sharedBy ?? this.sharedBy,
+    seq: seq ?? this.seq,
+    loading: loading ?? this.loading,
   );
 
   /// This message as an edit, or a link preview that came late, leaves it.
@@ -263,35 +376,50 @@ class ChatMessage {
   /// has none of the files, reactions, reply or pin, which stay, and it can't
   /// change who wrote it, whom the event names without their Space nickname,
   /// if at all.
-  ChatMessage updatedBy(ChatMessage update) => ChatMessage(
-    id: id,
-    authorId: authorId,
-    authorName: authorName,
-    authorAvatarUrl: authorAvatarUrl,
-    content: update.content,
-    createdAt: createdAt,
-    edited: update.edited,
-    nonce: nonce,
-    isNotice: isNotice,
-    call: call,
-    attachments: attachments,
-    deletedAttachments: deletedAttachments,
-    stickerUrl: update.stickerUrl,
-    embeds: update.embeds,
-    reply: reply,
-    reactions: reactions,
-    isVoice: isVoice,
-    pinned: pinned,
-    components: update.components,
-    rawComponents: update.rawComponents,
-    fromBot: fromBot,
-    fromWebhook: fromWebhook,
-    webhookId: webhookId,
-    isEphemeral: isEphemeral,
-    isLoading: update.isLoading,
-    isComponentsV2: update.isComponentsV2,
-    interaction: update.interaction ?? interaction,
-  );
+  ///
+  /// An encrypted conversation's message takes none of it: its text, edit and quote are what this device's own
+  /// database holds, which the chat reads again (I4 of task 17's review).
+  ChatMessage updatedBy(ChatMessage update) => encrypted
+      ? this
+      : ChatMessage(
+          id: id,
+          authorId: authorId,
+          authorName: authorName,
+          authorAvatarUrl: authorAvatarUrl,
+          content: update.content,
+          createdAt: createdAt,
+          edited: update.edited,
+          nonce: nonce,
+          isNotice: isNotice,
+          call: call,
+          sharedHistory: sharedHistory,
+          attachments: attachments,
+          deletedAttachments: deletedAttachments,
+          stickerUrl: update.stickerUrl,
+          defaultStickerId: update.defaultStickerId,
+          embeds: update.embeds,
+          reply: reply,
+          reactions: reactions,
+          isVoice: isVoice,
+          pinned: pinned,
+          components: update.components,
+          rawComponents: update.rawComponents,
+          fromBot: fromBot,
+          fromWebhook: fromWebhook,
+          webhookId: webhookId,
+          isEphemeral: isEphemeral,
+          isLoading: update.isLoading,
+          isComponentsV2: update.isComponentsV2,
+          interaction: update.interaction ?? interaction,
+          waiting: update.waiting,
+          beforeDevice: update.beforeDevice,
+          pending: pending,
+          filesGone: filesGone,
+          sealedLinks: sealedLinks,
+          sharedBy: sharedBy,
+          seq: seq,
+          loading: update.loading,
+        );
 
   /// This message once [change] took place: the name and avatar of its
   /// author, if they're the one who changed (a webhook's message keeps the
@@ -316,9 +444,11 @@ class ChatMessage {
       nonce: nonce,
       isNotice: isNotice,
       call: call,
+      sharedHistory: sharedHistory,
       attachments: attachments,
       deletedAttachments: deletedAttachments,
       stickerUrl: stickerUrl,
+      defaultStickerId: defaultStickerId,
       embeds: embeds,
       reply: quote ?? reply,
       reactions: reactions,
@@ -333,6 +463,14 @@ class ChatMessage {
       isLoading: isLoading,
       isComponentsV2: isComponentsV2,
       interaction: interaction,
+      waiting: waiting,
+      beforeDevice: beforeDevice,
+      pending: pending,
+      filesGone: filesGone,
+      sealedLinks: sealedLinks,
+      sharedBy: sharedBy,
+      seq: seq,
+      loading: loading,
     );
   }
 
@@ -351,9 +489,11 @@ class ChatMessage {
       nonce: nonce,
       isNotice: isNotice,
       call: call,
+      sharedHistory: sharedHistory,
       attachments: [for (final a in attachments) a.id == attachmentId ? a.withUrl(url) : a],
       deletedAttachments: deletedAttachments,
       stickerUrl: stickerUrl,
+      defaultStickerId: defaultStickerId,
       embeds: embeds,
       reply: reply,
       reactions: reactions,
@@ -368,6 +508,14 @@ class ChatMessage {
       isLoading: isLoading,
       isComponentsV2: isComponentsV2,
       interaction: interaction,
+      waiting: waiting,
+      beforeDevice: beforeDevice,
+      pending: pending,
+      filesGone: filesGone,
+      sealedLinks: sealedLinks,
+      sharedBy: sharedBy,
+      seq: seq,
+      loading: loading,
     );
   }
 
@@ -395,7 +543,61 @@ class ChatMessage {
 
   /// Whether [userId] reacted with the emoji [key] ([Reaction.key]).
   bool reactedWith(String userId, String key) => reactions.any((r) => r.key == key && r.users.contains(userId));
+
+  /// This message with what this device's own database holds of it now, as [held] has it (an encrypted conversation's,
+  /// read again): its text, whether it was edited, waits (or isn't on this device) or was shared, and its reply's
+  /// quote; what else it shows (reactions, a pin) stays. Itself when that's what it has.
+  ChatMessage heldAs(ChatMessage held) {
+    final quote = switch ((reply, held.reply)) {
+      (final shown?, final now?) when shown.content != now.content && !shown.deleted => shown.withContent(now.content),
+      _ => reply,
+    };
+    final files = _filesOf(held);
+    if (content == held.content &&
+        edited == held.edited &&
+        waiting == held.waiting &&
+        beforeDevice == held.beforeDevice &&
+        loading == held.loading &&
+        sharedBy == held.sharedBy &&
+        identical(quote, reply) &&
+        identical(files, attachments) &&
+        isVoice == held.isVoice) {
+      return this;
+    }
+    return copyWith(
+      content: held.content,
+      edited: held.edited,
+      waiting: held.waiting,
+      beforeDevice: held.beforeDevice,
+      loading: held.loading,
+      sharedBy: held.sharedBy,
+      reply: quote,
+      attachments: files,
+      isVoice: held.isVoice,
+    );
+  }
+
+  /// The files [held] says the message has: this message's own while they're the same ones with their links, as a link
+  /// renewed here ([withAttachmentLink]) is newer than the one [held] was made with; otherwise [held]'s, each this
+  /// message already shows at a link keeping it. A message that came live before the device held its row shows none
+  /// until its row is read (mobile#404).
+  List<MessageAttachment> _filesOf(ChatMessage held) {
+    final shown = {for (final a in attachments) a.id: a};
+    MessageAttachment kept(MessageAttachment file) => switch (shown[file.id]) {
+      final mine? when mine.url.isNotEmpty || file.url.isEmpty => mine,
+      _ => file,
+    };
+    if (shown.length == held.attachments.length && held.attachments.every((a) => identical(kept(a), shown[a.id]))) {
+      return attachments;
+    }
+    return [for (final a in held.attachments) kept(a)];
+  }
 }
+
+/// What a history share's notice says (PLAN-E2E-CLIENTES.md, «La vista de una conversación»): the member its author
+/// shared the conversation's history with ([toUserId], named [toName] as the app knew them then, none for the
+/// reader), and how far back it went ([range]: day, week, month or all).
+typedef SharedHistoryNotice = ({String toUserId, String? toName, String range});
 
 /// What a call notice says about its call: who was in it, by user ID, its
 /// caller first, then each member who joined its voice; and when it started
@@ -504,6 +706,15 @@ class MessageAttachment {
   /// Still on this device: the message carrying it is being sent.
   final bool local;
 
+  /// An encrypted conversation's file, as its message's envelope says it on this device (lib/e2e/files.dart's
+  /// shownFile): drawn only from its decrypted copy, its [url] the API's signed one of its sealed bytes, or empty when
+  /// the message's API row doesn't list it. Its [filename] is its cleaned name and its [contentType] only its sender's
+  /// word, for the layout.
+  final ShownFile? sealed;
+
+  /// A [sealed] file's thumbnail of its own: the API's signed URL of its sealed bytes.
+  final String? thumbnailUrl;
+
   const MessageAttachment({
     required this.id,
     required this.filename,
@@ -513,6 +724,8 @@ class MessageAttachment {
     this.height,
     this.sizeBytes = 0,
     this.local = false,
+    this.sealed,
+    this.thumbnailUrl,
   });
 
   /// When its link stops working: the `exp` of a link the API signed (for 24
@@ -547,9 +760,11 @@ class MessageAttachment {
     height: height,
     sizeBytes: sizeBytes,
     local: local,
+    sealed: sealed,
+    thumbnailUrl: thumbnailUrl,
   );
 
-  bool get isImage => contentType.startsWith('image/');
+  bool get isImage => isPictureType(contentType);
   bool get isVideo => contentType.startsWith('video/');
   bool get isAudio => contentType.startsWith('audio/');
 
@@ -664,7 +879,11 @@ class Member {
     this.isBot = false,
     this.bio,
     this.bannerUrl,
+    this.customStatus,
   });
+
+  /// What they set beside their name, if anything.
+  final CustomStatus? customStatus;
 
   String get displayName => alias?.isNotEmpty == true ? alias! : username;
 }
@@ -704,13 +923,60 @@ class Sticker {
   final String attachmentId;
   final String url;
   final String spaceId;
+
+  /// A default sticker's pictures: one the API ships, which anyone may send anywhere; null for a Space's sticker. A
+  /// default sticker's [id] is its ID (`<pack>/<sticker>`), and it has no attachment, URL or Space.
+  final DefaultStickerArt? art;
   const Sticker({
     required this.id,
     required this.name,
     required this.attachmentId,
     required this.url,
     required this.spaceId,
+    this.art,
   });
+
+  /// A default sticker as the picker lists it.
+  Sticker.defaultOne(DefaultStickerArt this.art)
+    : id = art.id,
+      name = art.name,
+      attachmentId = '',
+      url = '',
+      spaceId = '';
+
+  /// The default sticker's ID, for one of those; null for a Space's sticker.
+  String? get defaultId => art?.id;
+
+  /// The sticker as a message sends it, one string (data/default_stickers.dart): a default sticker's ID, or a Space's
+  /// sticker's attachment ID.
+  String get sendId => art?.id ?? attachmentId;
+}
+
+/// A default sticker's pictures, for a light and a dark background: its animation as an animated WebP, which an
+/// [Image] plays as it plays an animated custom emoji, and its still picture, for reduced motion.
+class DefaultStickerArt {
+  /// Its ID, `<pack>/<sticker>`, which a message names it by.
+  final String id;
+  final String name;
+  final String packName;
+  final List<String> tags;
+  final ({String light, String dark}) animated;
+  final ({String light, String dark}) still;
+
+  const DefaultStickerArt({
+    required this.id,
+    required this.name,
+    required this.packName,
+    this.tags = const [],
+    required this.animated,
+    required this.still,
+  });
+
+  /// The picture for a dark background when [dark], else for a light one; the still one when [still].
+  String url({required bool dark, bool still = false}) {
+    final files = still ? this.still : animated;
+    return dark ? files.dark : files.light;
+  }
 }
 
 /// [items] by their Space ([spaceOf]), as a picker heads them: in [spaces]' order, [first]'s first. Those of a Space
@@ -845,26 +1111,43 @@ class MyFile {
     this.inMessage = false,
   });
 
-  bool get isImage => contentType.startsWith('image/');
+  bool get isImage => isPictureType(contentType);
   bool get isAudio => contentType.startsWith('audio/');
 }
 
-/// How much of their storage the user has used, in bytes.
-/// A bucket of the user's own: what it holds, its own limit if it has one,
-/// and whether it's the one that keeps their uploads.
+/// A bucket as its meter shows it: what it holds, its own limit if it has
+/// one, and whether it's the one that keeps the uploads.
 typedef BucketUsage = ({String name, int used, int? max, bool active});
 
+/// How much of their storage the user has used, in bytes.
 class StorageInfo {
   /// The default storage's: what it holds, and its quota.
   final int used;
   final int max;
 
+  /// The default storage's limit for one file; null when it isn't known.
+  final int? uploadLimit;
+
   /// The user's own buckets; one at most is active, and keeps the uploads
   /// instead of the default storage.
-  final List<BucketUsage> buckets;
-  const StorageInfo({required this.used, required this.max, this.buckets = const []});
+  final List<Bucket> buckets;
+  const StorageInfo({required this.used, required this.max, this.uploadLimit, this.buckets = const []});
 
-  BucketUsage? get activeBucket => buckets.where((b) => b.active).firstOrNull;
+  Bucket? get activeBucket => buckets.where((b) => b.active).firstOrNull;
+}
+
+/// A bucket's deletion refused while it holds [files]: they're moved, or deleted with it, first.
+class BucketHasFiles implements Exception {
+  final int files;
+  const BucketHasFiles(this.files);
+}
+
+/// A storage transfer refused as its files don't fit in its target: [missingBytes] short, as the API said with its
+/// [reason].
+class NotEnoughRoom implements Exception {
+  final String reason;
+  final int missingBytes;
+  const NotEnoughRoom(this.reason, this.missingBytes);
 }
 
 enum ProfileImage { avatar, banner }
@@ -898,6 +1181,10 @@ class SearchQuery {
 
   /// The last message of the page before: the next page starts after it.
   final String? cursor;
+
+  /// A search of this device's database (a conversation's, or every conversation's): the rows of the pages before,
+  /// which the next page starts past.
+  final int offset;
   const SearchQuery(
     this.text, {
     this.spaceId,
@@ -910,6 +1197,7 @@ class SearchQuery {
     this.before,
     this.after,
     this.cursor,
+    this.offset = 0,
   });
 
   /// Nothing to look for: the API refuses it.
@@ -923,8 +1211,8 @@ class SearchQuery {
       before == null &&
       after == null;
 
-  /// The same search, from the page after [cursor].
-  SearchQuery from(String cursor) => SearchQuery(
+  /// The same search, from the page after [cursor], or past [offset] rows of this device's.
+  SearchQuery from({String? cursor, int offset = 0}) => SearchQuery(
     text,
     spaceId: spaceId,
     conversationId: conversationId,
@@ -936,11 +1224,12 @@ class SearchQuery {
     before: before,
     after: after,
     cursor: cursor,
+    offset: offset,
   );
 }
 
-/// A page of a message search, and how many it found in all (up to 1000).
-typedef SearchPage = ({List<SearchHit> hits, int total});
+/// A page of a message search, how many it found in all (up to 1000), and where the next page starts: null at the end.
+typedef SearchPage = ({List<SearchHit> hits, int total, SearchQuery? next});
 
 /// A file the server refused as too large (HTTP 413).
 class UploadTooLarge implements Exception {
@@ -954,6 +1243,13 @@ class ActionFailed implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// An account's deletion refused while it owns these Spaces and teams: each is handed on or deleted first.
+class AccountOwnsPlaces implements Exception {
+  final List<({String id, String name})> spaces;
+  final List<({String id, String name})> teams;
+  const AccountOwnsPlaces({this.spaces = const [], this.teams = const []});
 }
 
 /// A Space an invite leads to, as its link previews it.
@@ -998,6 +1294,37 @@ final class MessageDeleted extends MessageEvent {
   const MessageDeleted(this.messageId);
 }
 
+/// What this device's own database holds of the chat's messages changed (an encrypted conversation's, after an apply,
+/// a send, an edit, a deletion or an import): what shows of them is read again ([ChatRepository.withContent]).
+final class ContentChanged extends MessageEvent {
+  const ContentChanged({this.imported = false});
+
+  /// A shared history, a catch-up or a day of the backup came in: rows from before the user joined that a page left out
+  /// may show now, so its pages are read again (Ruling 15; I3 of task 31's review).
+  final bool imported;
+}
+
+/// An edit or a deletion of the user's in an encrypted conversation the server refused for good: shown done on this
+/// device, it never reached the others, which the app says wherever the person is (M3 of task 17's review). A share
+/// of the conversation's history that ended for good after the person was told it went ([share]) is said the same way.
+final class ChangeRefused {
+  const ChangeRefused(this.conversationId, this.messageId, {required this.deletion, this.share = false});
+  final String conversationId;
+  final String messageId;
+  final bool deletion;
+
+  /// A share of the conversation's history the person was told went, which ended for good ([messageId]: its package).
+  final bool share;
+}
+
+/// What the start of a chat says (PLAN-E2E-CLIENTES.md, «La vista de una conversación»): a conversation from before
+/// end-to-end encryption ([legacy]) says when its older messages went ([cutoverAt], as the server gives it), and one
+/// whose rows from before the user joined it gave way says so, once ([beforeJoining]).
+typedef ChatStart = ({bool legacy, DateTime? cutoverAt, bool beforeJoining});
+
+/// A chat's start that says nothing: a room's, or a conversation's from after the cutover.
+const ChatStart quietStart = (legacy: false, cutoverAt: null, beforeJoining: false);
+
 /// Someone pinned a message, or unpinned it, here or on another device.
 final class MessagePinned extends MessageEvent {
   final String messageId;
@@ -1040,6 +1367,11 @@ final class ReactionChanged extends MessageEvent {
     this.emojiId,
   });
 }
+
+/// A conversation's message whose notice the app couldn't show, gone to the back while it waited for the message's text
+/// (DuvetRepository): for the phone's notifications, with its group's name as [place] (empty for a DM) and this
+/// device's text of it, readable ([text], null without one).
+typedef AwayNotice = ({ConversationTarget target, ChatMessage message, String place, String? text});
 
 /// A notice at the top of the app that someone mentioned the user in a chat
 /// that isn't on screen: who, where, and what they wrote. Tapping it opens
@@ -1095,15 +1427,15 @@ String? typingSentence(Iterable<TypingUser> users) {
   return [
     if (typing.isNotEmpty)
       switch (typing) {
-        [final one] => '$one is typing…',
-        [final a, final b] => '$a and $b are typing…',
-        _ => 'Several people are typing…',
+        [final one] => deviceL10n.chatTypingOne(one),
+        [final a, final b] => deviceL10n.chatTypingTwo(a, b),
+        _ => deviceL10n.chatTypingSeveral,
       },
     if (recording.isNotEmpty)
       switch (recording) {
-        [final one] => '$one is recording a voice message',
-        [final a, final b] => '$a and $b are recording voice messages',
-        _ => 'Several people are recording voice messages',
+        [final one] => deviceL10n.chatRecordingOne(one),
+        [final a, final b] => deviceL10n.chatRecordingTwo(a, b),
+        _ => deviceL10n.chatRecordingSeveral,
       },
   ].join(' · ');
 }
@@ -1130,6 +1462,9 @@ class ConversationSummary {
   /// The group's own name, if it has one (else [title] lists its people).
   final String? name;
 
+  /// The other user's custom status, for a DM.
+  final CustomStatus? customStatus;
+
   const ConversationSummary({
     required this.id,
     required this.title,
@@ -1140,6 +1475,7 @@ class ConversationSummary {
     this.updatedAt,
     this.ownerId,
     this.name,
+    this.customStatus,
   });
 
   ConversationTarget get target => ConversationTarget(id);

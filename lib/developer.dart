@@ -10,6 +10,7 @@ import 'app_commands.dart';
 import 'data/links.dart' show botInviteLink;
 import 'data/models.dart';
 import 'data/scope.dart';
+import 'l10n/l10n.dart';
 import 'space_admin.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
@@ -22,13 +23,13 @@ import 'widgets/skeleton.dart' show Bone;
 
 // The developer portal, as the desktop's Settings → Developer: teams, their
 // members and invites, their applications and the applications' bots. Only a
-// team's owner is its admin, and only an admin may change anything in it, so
-// the rest see it read-only.
+// team's owner changes anything in it here, as on the desktop, so the rest see
+// it read-only.
 
 /// Copies the link that adds the bot to a Space.
 void copyBotInvite(BuildContext context, String botUserId) {
   Clipboard.setData(ClipboardData(text: botInviteLink(botUserId)));
-  adminToast(context, 'Invite link copied');
+  adminToast(context, context.l10n.devInviteLinkCopied);
 }
 
 /// The user's teams, and the invites to others waiting on them.
@@ -41,11 +42,22 @@ class DeveloperPage extends StatefulWidget {
 
 class _DeveloperPageState extends State<DeveloperPage> {
   late Future<List<DevTeam>> _teams;
+  StreamSubscription<DevTeam>? _changed;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _teams = context.repository.teams();
+    // A team handed on, here or elsewhere: its owner as the list says.
+    _changed ??= context.repository.teamChanged.listen((_) {
+      if (mounted) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _changed?.cancel();
+    super.dispose();
   }
 
   void _reload() => setState(() {
@@ -58,14 +70,14 @@ class _DeveloperPageState extends State<DeveloperPage> {
   }
 
   Future<void> _new() async {
-    final got = await askName<void>(context, title: 'New team', action: 'Create');
+    final got = await askName<void>(context, title: context.l10n.devNewTeam, action: context.l10n.commonCreate);
     if (got == null || !mounted) return;
     final repository = context.repository;
     try {
       final team = await repository.createTeam(got.$1);
       if (mounted) await _open(team);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t create the team');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.devTeamCreateFailed);
     }
   }
 
@@ -73,11 +85,11 @@ class _DeveloperPageState extends State<DeveloperPage> {
     final repository = context.repository;
     final done = await adminTry(
       context,
-      accept ? 'Couldn’t join ${invite.teamName}' : 'Couldn’t decline the invite',
+      accept ? context.l10n.devTeamJoinFailed(invite.teamName) : context.l10n.devInviteDeclineFailed,
       () => accept ? repository.acceptTeamInvite(invite.id) : repository.declineTeamInvite(invite.id),
     );
     if (done && accept && mounted) {
-      adminToast(context, 'You joined ${invite.teamName}');
+      adminToast(context, context.l10n.devTeamJoined(invite.teamName));
       _reload();
     }
   }
@@ -95,11 +107,11 @@ class _DeveloperPageState extends State<DeveloperPage> {
           final invites = repository.teamInvites.value;
           final teams = snapshot.data;
           return AdminPage(
-            title: 'Developer',
-            actions: [IconAction(icon: FLucideIcons.plus, label: 'New team', onPressed: _new)],
+            title: context.l10n.settingsGroupDeveloper,
+            actions: [IconAction(icon: FLucideIcons.plus, label: context.l10n.devNewTeam, onPressed: _new)],
             children: [
               if (invites.isNotEmpty) ...[
-                const Overline('Team invites'),
+                Overline(context.l10n.devTeamInvites),
                 AdminPanel(
                   children: [
                     for (final invite in invites)
@@ -115,17 +127,20 @@ class _DeveloperPageState extends State<DeveloperPage> {
                                   children: [
                                     Text(invite.teamName, style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
                                     Text(
-                                      'Invited by ${invite.invitedBy}',
+                                      context.l10n.settingsTeamInvitedBy(invite.invitedBy),
                                       style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                                     ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              DuvetButton(label: 'Decline', onPressed: () => _answer(invite, accept: false)),
+                              DuvetButton(
+                                label: context.l10n.callDecline,
+                                onPressed: () => _answer(invite, accept: false),
+                              ),
                               const SizedBox(width: 8),
                               DuvetButton(
-                                label: 'Accept',
+                                label: context.l10n.callAccept,
                                 variant: ButtonVariant.primary,
                                 onPressed: () => _answer(invite, accept: true),
                               ),
@@ -136,12 +151,12 @@ class _DeveloperPageState extends State<DeveloperPage> {
                   ],
                 ),
               ],
-              const Overline('Teams'),
+              Overline(context.l10n.settingsTeamsTitle),
               if (snapshot.hasError)
-                const ListNote('Couldn’t load your teams')
+                ListNote(context.l10n.devTeamsLoadFailed)
               else if (teams == null)
                 LoadingSkeleton(
-                  label: 'Loading teams',
+                  label: context.l10n.devTeamsLoading,
                   children: [
                     AdminPanel(
                       children: [
@@ -152,7 +167,7 @@ class _DeveloperPageState extends State<DeveloperPage> {
                   ],
                 )
               else if (teams.isEmpty)
-                const ListNote('No teams yet. Make one to build applications and bots.')
+                ListNote(context.l10n.devTeamsNone)
               else
                 AdminPanel(
                   children: [
@@ -160,7 +175,7 @@ class _DeveloperPageState extends State<DeveloperPage> {
                       GlassRow(
                         icon: FLucideIcons.users,
                         label: team.name,
-                        detail: team.ownerId == me ? 'Owner' : null,
+                        detail: team.ownerId == me ? context.l10n.commonOwner : null,
                         onPressed: () => _open(team),
                       ),
                   ],
@@ -183,13 +198,29 @@ class TeamPage extends StatefulWidget {
 }
 
 class _TeamPageState extends State<TeamPage> {
+  late DevTeam _team = widget.team;
   late String _name = widget.team.name;
   late Future<(List<Member>, List<DevApp>)> _data;
+  StreamSubscription<DevTeam>? _changed;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _data = _load();
+    // Handed on, here or elsewhere (TEAM_UPDATE): the new owner manages it from then on.
+    _changed ??= context.repository.teamChanged.listen((team) {
+      if (team.id != _team.id || !mounted) return;
+      setState(() {
+        _team = team;
+        _name = team.name;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _changed?.cancel();
+    super.dispose();
   }
 
   Future<(List<Member>, List<DevApp>)> _load() {
@@ -201,7 +232,7 @@ class _TeamPageState extends State<TeamPage> {
     _data = _load();
   });
 
-  bool get _owner => widget.team.ownerId == context.repository.profile.value?.id;
+  bool get _owner => _team.ownerId == context.repository.profile.value?.id;
 
   Future<void> _options() async {
     final picked = await showGlassSheet<String>(
@@ -211,10 +242,14 @@ class _TeamPageState extends State<TeamPage> {
         controller: scroll,
         children: [
           SheetTitle(title: _name),
-          GlassRow(icon: FLucideIcons.pencil, label: 'Rename', onPressed: () => Navigator.of(context).pop('rename')),
+          GlassRow(
+            icon: FLucideIcons.pencil,
+            label: context.l10n.commonRename,
+            onPressed: () => Navigator.of(context).pop('rename'),
+          ),
           GlassRow(
             icon: FLucideIcons.trash2,
-            label: 'Delete team',
+            label: context.l10n.devDeleteTeam,
             destructive: true,
             onPressed: () => Navigator.of(context).pop('delete'),
           ),
@@ -225,20 +260,24 @@ class _TeamPageState extends State<TeamPage> {
     final repository = context.repository;
     switch (picked) {
       case 'rename':
-        final got = await askName<void>(context, title: 'Rename $_name', initial: _name);
+        final got = await askName<void>(context, title: context.l10n.commonRenameNamed(_name), initial: _name);
         if (got == null || !mounted) return;
-        if (await adminTry(context, 'Couldn’t rename the team', () => repository.renameTeam(widget.team.id, got.$1))) {
+        if (await adminTry(
+          context,
+          context.l10n.devTeamRenameFailed,
+          () => repository.renameTeam(widget.team.id, got.$1),
+        )) {
           setState(() => _name = got.$1);
         }
       case 'delete':
         final sure = await confirmDestructive(
           context,
-          title: 'Delete $_name?',
-          body: 'All its applications will be deleted, and their bots with them.',
-          action: 'Delete team',
+          title: context.l10n.spaceDeleteNamed(_name),
+          body: context.l10n.devDeleteTeamBody,
+          action: context.l10n.devDeleteTeam,
         );
         if (!sure || !mounted) return;
-        if (await adminTry(context, 'Couldn’t delete the team', () => repository.deleteTeam(widget.team.id)) &&
+        if (await adminTry(context, context.l10n.devTeamDeleteFailed, () => repository.deleteTeam(widget.team.id)) &&
             mounted) {
           Navigator.of(context).pop();
         }
@@ -246,37 +285,93 @@ class _TeamPageState extends State<TeamPage> {
   }
 
   Future<void> _invite() async {
-    final got = await askName<void>(context, title: 'Invite to $_name', label: 'Email', action: 'Invite');
+    final got = await askName<void>(
+      context,
+      title: context.l10n.devInviteToTeam(_name),
+      label: context.l10n.authEmailLabel,
+      action: context.l10n.commonInvite,
+    );
     if (got == null || !mounted) return;
     final repository = context.repository;
-    if (await adminTry(context, 'Couldn’t invite them', () => repository.inviteToTeam(widget.team.id, got.$1)) &&
+    if (await adminTry(context, context.l10n.devInviteFailed, () => repository.inviteToTeam(widget.team.id, got.$1)) &&
         mounted) {
-      adminToast(context, 'Invite sent');
+      adminToast(context, context.l10n.settingsTeamInviteSent);
+    }
+  }
+
+  /// What the owner does with a member: hands the team on to them, or takes them out of it.
+  Future<void> _memberOptions(Member m) async {
+    final picked = await showGlassSheet<String>(
+      context,
+      label: m.displayName,
+      builder: (context, scroll) => ListView(
+        controller: scroll,
+        children: [
+          SheetTitle(title: m.displayName),
+          GlassRow(
+            icon: FLucideIcons.crown,
+            label: context.l10n.settingsTeamTransfer,
+            onPressed: () => Navigator.of(context).pop('transfer'),
+          ),
+          GlassRow(
+            icon: FLucideIcons.userMinus,
+            label: context.l10n.devRemoveFromTeam,
+            destructive: true,
+            onPressed: () => Navigator.of(context).pop('remove'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (picked) {
+      case 'transfer':
+        await _transfer(m);
+      case 'remove':
+        await _remove(m);
+    }
+  }
+
+  Future<void> _transfer(Member m) async {
+    final sure = await confirmDestructive(
+      context,
+      title: context.l10n.devTransferTitle(_name, m.displayName),
+      body: context.l10n.devTransferBody,
+      action: context.l10n.devTransfer,
+    );
+    if (!sure || !mounted) return;
+    final repository = context.repository;
+    if (await adminTry(context, context.l10n.devTransferFailed, () => repository.transferTeam(_team.id, m.userId)) &&
+        mounted) {
+      adminToast(context, context.l10n.settingsTeamTransferDone(m.displayName, _name));
     }
   }
 
   Future<void> _remove(Member m) async {
     final sure = await confirmDestructive(
       context,
-      title: 'Remove ${m.displayName}?',
-      body: 'They lose access to $_name and its applications.',
-      action: 'Remove',
+      title: context.l10n.e2eDeviceRemoveTitle(m.displayName),
+      body: context.l10n.devRemoveMemberBody(_name),
+      action: context.l10n.commonRemove,
     );
     if (!sure || !mounted) return;
     final repository = context.repository;
-    await adminTry(context, 'Couldn’t remove them', () => repository.removeTeamMember(widget.team.id, m.userId));
+    await adminTry(
+      context,
+      context.l10n.devRemoveMemberFailed,
+      () => repository.removeTeamMember(widget.team.id, m.userId),
+    );
     if (mounted) _reload();
   }
 
   Future<void> _newApp() async {
-    final got = await askName<void>(context, title: 'New application', action: 'Create');
+    final got = await askName<void>(context, title: context.l10n.devNewApplication, action: context.l10n.commonCreate);
     if (got == null || !mounted) return;
     final repository = context.repository;
     try {
       final app = await repository.createApplication(widget.team.id, got.$1);
       if (mounted) await _openApp(app);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t create the application');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.devAppCreateFailed);
     }
     if (mounted) _reload();
   }
@@ -295,20 +390,22 @@ class _TeamPageState extends State<TeamPage> {
         final data = snapshot.data;
         return AdminPage(
           title: _name,
-          actions: [if (owner) IconAction(icon: FLucideIcons.ellipsis, label: 'Team options', onPressed: _options)],
+          actions: [
+            if (owner) IconAction(icon: FLucideIcons.ellipsis, label: context.l10n.devTeamOptions, onPressed: _options),
+          ],
           children: [
             if (snapshot.hasError)
-              const ListNote('Couldn’t load the team')
+              ListNote(context.l10n.devTeamLoadFailed)
             else if (data == null)
               LoadingSkeleton(
-                label: 'Loading the team',
+                label: context.l10n.devTeamLoading,
                 children: [
-                  const Overline('Members'),
+                  Overline(context.l10n.peopleMembersTitle),
                   AdminPanel(children: placeholderRows(avatar: 40).take(2).toList()),
                 ],
               )
             else ...[
-              const Overline('Members'),
+              Overline(context.l10n.peopleMembersTitle),
               AdminPanel(
                 children: [
                   for (final m in data.$1)
@@ -317,9 +414,9 @@ class _TeamPageState extends State<TeamPage> {
                         child: UserAvatar(name: m.displayName, url: m.avatarUrl, size: 40),
                       ),
                       title: m.displayName,
-                      snippet: m.userId == widget.team.ownerId ? 'Admin' : '@${m.username}',
-                      detail: owner && m.userId != widget.team.ownerId ? 'Double tap to remove' : null,
-                      onTap: owner && m.userId != widget.team.ownerId ? () => _remove(m) : null,
+                      snippet: m.userId == _team.ownerId ? context.l10n.settingsTeamAdmin : '@${m.username}',
+                      tapHint: context.l10n.tapHintOptions,
+                      onTap: owner && m.userId != _team.ownerId ? () => _memberOptions(m) : null,
                     ),
                 ],
               ),
@@ -327,12 +424,14 @@ class _TeamPageState extends State<TeamPage> {
               if (owner) ...[
                 const SizedBox(height: 8),
                 AdminPanel(
-                  children: [GlassRow(icon: FLucideIcons.mail, label: 'Invite by email', onPressed: _invite)],
+                  children: [
+                    GlassRow(icon: FLucideIcons.mail, label: context.l10n.devInviteByEmail, onPressed: _invite),
+                  ],
                 ),
               ],
-              const Overline('Applications'),
+              Overline(context.l10n.settingsAppsTitle),
               if (data.$2.isEmpty && !owner)
-                const ListNote('No applications yet.')
+                ListNote(context.l10n.settingsAppsNone)
               else
                 AdminPanel(
                   children: [
@@ -341,20 +440,21 @@ class _TeamPageState extends State<TeamPage> {
                           ? GlassRow(
                               icon: app.botUserId == null ? FLucideIcons.appWindow : FLucideIcons.bot,
                               label: app.name,
-                              detail: app.botUserId == null ? null : 'Bot',
+                              detail: app.botUserId == null ? null : context.l10n.devBot,
                               onPressed: () => _openApp(app),
                             )
                           // Members can't change it, but may add a private app's bot: its link to copy.
                           : ListRow(
                               title: app.name,
                               snippet: app.description,
-                              detail: app.botUserId == null ? null : 'Double tap to copy its bot’s invite link',
+                              tapHint: context.l10n.tapHintCopyBotInvite,
                               onTap: switch (app.botUserId) {
                                 final id? => () => copyBotInvite(context, id),
                                 null => null,
                               },
                             ),
-                    if (owner) GlassRow(icon: FLucideIcons.plus, label: 'New application', onPressed: _newApp),
+                    if (owner)
+                      GlassRow(icon: FLucideIcons.plus, label: context.l10n.devNewApplication, onPressed: _newApp),
                   ],
                 ),
             ],
@@ -412,41 +512,40 @@ class _ApplicationPageState extends State<ApplicationPage> {
       final app = await repository.updateApplication(_app, name: name, description: description, public: public);
       if (mounted) setState(() => _app = app);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t change the application');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.devAppChangeFailed);
     }
   }
 
   Future<void> _rename() async {
-    final got = await askName<void>(context, title: 'Rename ${_app.name}', initial: _app.name);
+    final got = await askName<void>(context, title: context.l10n.commonRenameNamed(_app.name), initial: _app.name);
     if (got != null && mounted) await _update(name: got.$1);
   }
 
   Future<void> _describe() async {
-    final got = await askDescription(context, title: 'Description', initial: _app.description ?? '');
+    final got = await askDescription(context, title: context.l10n.commonDescription, initial: _app.description ?? '');
     if (got != null && mounted) await _update(description: got);
   }
 
   Future<void> _delete() async {
     final sure = await confirmDestructive(
       context,
-      title: 'Delete ${_app.name}?',
-      body: 'Its bot is deleted with it, and removed from every Space.',
-      action: 'Delete application',
+      title: context.l10n.spaceDeleteNamed(_app.name),
+      body: context.l10n.devDeleteAppBody,
+      action: context.l10n.devDeleteApplication,
     );
     if (!sure || !mounted) return;
     final repository = context.repository;
-    if (await adminTry(context, 'Couldn’t delete the application', () => repository.deleteApplication(_app)) &&
-        mounted) {
+    if (await adminTry(context, context.l10n.devAppDeleteFailed, () => repository.deleteApplication(_app)) && mounted) {
       Navigator.of(context).pop();
     }
   }
 
   Future<void> _showToken(String token) => showSecretOnce(
     context,
-    title: 'Bot token',
-    body: 'Copy it now: it won’t be shown again. Anyone with it can act as the bot.',
+    title: context.l10n.devBotToken,
+    body: context.l10n.devBotTokenBody,
     secret: token,
-    copyLabel: 'Copy token',
+    copyLabel: context.l10n.devCopyToken,
   );
 
   Future<void> _createBot() async {
@@ -455,7 +554,7 @@ class _ApplicationPageState extends State<ApplicationPage> {
       final token = await repository.createBot(_app);
       if (mounted) await _showToken(token);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t create the bot');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.devBotCreateFailed);
     }
     if (mounted) await _refresh();
   }
@@ -463,9 +562,9 @@ class _ApplicationPageState extends State<ApplicationPage> {
   Future<void> _resetToken() async {
     final sure = await confirmDestructive(
       context,
-      title: 'Reset the token?',
-      body: 'The old token stops working at once.',
-      action: 'Reset token',
+      title: context.l10n.devResetTokenTitle,
+      body: context.l10n.devResetTokenBody,
+      action: context.l10n.roomWebhookResetToken,
     );
     if (!sure || !mounted) return;
     final repository = context.repository;
@@ -473,20 +572,20 @@ class _ApplicationPageState extends State<ApplicationPage> {
       final token = await repository.resetBotToken(_app);
       if (mounted) await _showToken(token);
     } catch (e) {
-      if (mounted) adminToast(context, e is ActionFailed ? e.message : 'Couldn’t reset the token');
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : context.l10n.devResetTokenFailed);
     }
   }
 
   Future<void> _deleteBot() async {
     final sure = await confirmDestructive(
       context,
-      title: 'Delete the bot?',
-      body: 'It will be removed from every Space it is in.',
-      action: 'Delete bot',
+      title: context.l10n.devDeleteBotTitle,
+      body: context.l10n.devDeleteBotBody,
+      action: context.l10n.settingsBotDelete,
     );
     if (!sure || !mounted) return;
     final repository = context.repository;
-    await adminTry(context, 'Couldn’t delete the bot', () => repository.deleteBot(_app));
+    await adminTry(context, context.l10n.devBotDeleteFailed, () => repository.deleteBot(_app));
     if (mounted) await _refresh();
   }
 
@@ -525,14 +624,14 @@ class _ApplicationPageState extends State<ApplicationPage> {
     final has = (banner ? bot.bannerUrl : bot.avatarUrl) != null;
     final choice = await showPictureSheet(
       context,
-      title: banner ? 'Banner' : 'Picture',
-      remove: has ? (banner ? 'Remove banner' : 'Remove picture') : null,
+      title: banner ? context.l10n.spaceOverviewBanner : context.l10n.devPicture,
+      remove: has ? (banner ? context.l10n.devRemoveBanner : context.l10n.devRemovePicture) : null,
     );
     if (choice == null || !mounted) return;
     if (choice != PictureChoice.remove) return _picture(banner: banner, camera: choice == PictureChoice.take);
     await (banner
-        ? _updateBot('Couldn’t remove its banner', removeBanner: true)
-        : _updateBot('Couldn’t remove its picture', removeAvatar: true));
+        ? _updateBot(context.l10n.devRemoveBannerFailed, removeBanner: true)
+        : _updateBot(context.l10n.devRemovePictureFailed, removeAvatar: true));
   }
 
   /// A new picture or banner, cropped here: the API stores what it's sent, whole.
@@ -551,14 +650,14 @@ class _ApplicationPageState extends State<ApplicationPage> {
       cropped = banner ? await saveBannerImage(path, crop) : await saveSquareImage(path, crop, avatarSide);
     } catch (e) {
       debugPrint('bot picture: $e');
-      if (mounted) adminToast(context, 'Couldn’t read this picture');
+      if (mounted) adminToast(context, context.l10n.mediaPictureReadFailed);
       return;
     }
     if (!mounted) return;
     try {
       await (banner
-          ? _updateBot('Couldn’t change its banner', bannerPath: cropped)
-          : _updateBot('Couldn’t change its picture', avatarPath: cropped));
+          ? _updateBot(context.l10n.devChangeBannerFailed, bannerPath: cropped)
+          : _updateBot(context.l10n.devChangePictureFailed, avatarPath: cropped));
     } finally {
       // Best effort: the page needn't wait for it.
       unawaited(File(cropped).delete().then((_) {}, onError: (Object e) => debugPrint('bot picture: $e')));
@@ -566,19 +665,24 @@ class _ApplicationPageState extends State<ApplicationPage> {
   }
 
   Future<void> _username(Member bot) async {
-    final got = await askName<void>(context, title: 'Username', label: 'Username', initial: bot.username);
-    if (got != null && mounted) await _updateBot('Couldn’t change its username', username: got.$1);
+    final got = await askName<void>(
+      context,
+      title: context.l10n.authUsernameLabel,
+      label: context.l10n.authUsernameLabel,
+      initial: bot.username,
+    );
+    if (got != null && mounted) await _updateBot(context.l10n.devChangeUsernameFailed, username: got.$1);
   }
 
   Future<void> _alias(Member bot) async {
     final got = await askName<void>(
       context,
-      title: 'Display name',
-      label: 'Display name',
+      title: context.l10n.settingsDisplayName,
+      label: context.l10n.settingsDisplayName,
       initial: bot.alias ?? '',
       maxLength: maxDisplayNameLength,
     );
-    if (got != null && mounted) await _updateBot('Couldn’t change its display name', alias: got.$1);
+    if (got != null && mounted) await _updateBot(context.l10n.devChangeDisplayNameFailed, alias: got.$1);
   }
 
   @override
@@ -587,14 +691,14 @@ class _ApplicationPageState extends State<ApplicationPage> {
     return AdminPage(
       title: _app.name,
       children: [
-        const Overline('Application'),
+        Overline(context.l10n.devApplication),
         AdminPanel(
           children: [
-            GlassRow(icon: FLucideIcons.pencil, label: 'Name', detail: _app.name, onPressed: _rename),
+            GlassRow(icon: FLucideIcons.pencil, label: context.l10n.commonName, detail: _app.name, onPressed: _rename),
             GlassRow(
               icon: FLucideIcons.fileText,
-              label: 'Description',
-              detail: _app.description?.isNotEmpty == true ? _app.description : 'None',
+              label: context.l10n.commonDescription,
+              detail: _app.description?.isNotEmpty == true ? _app.description : context.l10n.commonNone,
               onPressed: _describe,
             ),
             Semantics(
@@ -607,9 +711,9 @@ class _ApplicationPageState extends State<ApplicationPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Public', style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
+                          Text(context.l10n.devPublic, style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
                           Text(
-                            _app.public ? 'Anyone can add its bot' : 'Only the team’s members can add its bot',
+                            _app.public ? context.l10n.devPublicOn : context.l10n.devPublicOff,
                             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                           ),
                         ],
@@ -617,7 +721,7 @@ class _ApplicationPageState extends State<ApplicationPage> {
                     ),
                     const SizedBox(width: 12),
                     DuvetSwitch(
-                      label: 'Public',
+                      label: context.l10n.devPublic,
                       value: _app.public,
                       onChanged: (on) => _update(public: on),
                     ),
@@ -627,32 +731,32 @@ class _ApplicationPageState extends State<ApplicationPage> {
             ),
           ],
         ),
-        const Overline('Commands'),
+        Overline(context.l10n.chatCommandsLabel),
         AdminPanel(
           children: [
             GlassRow(
               icon: FLucideIcons.squareSlash,
-              label: 'Commands',
-              detail: 'What people type / to use',
+              label: context.l10n.chatCommandsLabel,
+              detail: context.l10n.devCommandsDetail,
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CommandsPage(app: _app))),
             ),
           ],
         ),
-        const Overline('Bot'),
+        Overline(context.l10n.devBot),
         if (_bot == null)
           AdminPanel(
-            children: [GlassRow(icon: FLucideIcons.bot, label: 'Create bot', onPressed: _createBot)],
+            children: [GlassRow(icon: FLucideIcons.bot, label: context.l10n.settingsBotCreate, onPressed: _createBot)],
           )
         else
           FutureBuilder(
             future: _bot,
             builder: (context, snapshot) {
               final bot = snapshot.data;
-              if (snapshot.hasError) return const ListNote('Couldn’t load the bot');
+              if (snapshot.hasError) return ListNote(context.l10n.devBotLoadFailed);
               if (bot == null) {
                 return LoadingSkeleton(
-                  label: 'Loading the bot',
+                  label: context.l10n.peopleBotInviteLoading,
                   children: [
                     AdminPanel(
                       children: [
@@ -666,35 +770,40 @@ class _ApplicationPageState extends State<ApplicationPage> {
               final rows = [
                 GlassRow(
                   icon: FLucideIcons.atSign,
-                  label: 'Username',
+                  label: context.l10n.authUsernameLabel,
                   detail: bot.username,
                   onPressed: () => _username(bot),
                 ),
                 GlassRow(
                   icon: FLucideIcons.pencil,
-                  label: 'Display name',
-                  detail: bot.alias ?? 'None',
+                  label: context.l10n.settingsDisplayName,
+                  detail: bot.alias ?? context.l10n.commonNone,
                   onPressed: () => _alias(bot),
                 ),
                 if (bot.alias != null)
                   GlassRow(
                     icon: FLucideIcons.eraser,
-                    label: 'Remove display name',
-                    onPressed: () => _updateBot('Couldn’t remove its display name', clearAlias: true),
+                    label: context.l10n.devRemoveDisplayName,
+                    onPressed: () => _updateBot(context.l10n.devRemoveDisplayNameFailed, clearAlias: true),
                   ),
                 GlassRow(
                   icon: FLucideIcons.link,
-                  label: 'Copy invite link',
-                  detail: 'Adds the bot to a Space',
+                  label: context.l10n.devCopyInviteLink,
+                  detail: context.l10n.devCopyInviteLinkDetail,
                   onPressed: () => copyBotInvite(context, bot.userId),
                 ),
                 GlassRow(
                   icon: FLucideIcons.refreshCw,
-                  label: 'Reset token',
-                  detail: 'The old one stops working',
+                  label: context.l10n.roomWebhookResetToken,
+                  detail: context.l10n.devResetTokenDetail,
                   onPressed: _resetToken,
                 ),
-                GlassRow(icon: FLucideIcons.trash2, label: 'Delete bot', destructive: true, onPressed: _deleteBot),
+                GlassRow(
+                  icon: FLucideIcons.trash2,
+                  label: context.l10n.settingsBotDelete,
+                  destructive: true,
+                  onPressed: _deleteBot,
+                ),
               ];
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -702,7 +811,7 @@ class _ApplicationPageState extends State<ApplicationPage> {
                   AdminPanel(
                     children: [
                       PictureRow(
-                        label: 'Picture',
+                        label: context.l10n.devPicture,
                         set: bot.avatarUrl != null,
                         onPressed: () => _editPicture(bot, banner: false),
                         thumb: ExcludeSemantics(
@@ -710,7 +819,7 @@ class _ApplicationPageState extends State<ApplicationPage> {
                         ),
                       ),
                       PictureRow(
-                        label: 'Banner',
+                        label: context.l10n.spaceOverviewBanner,
                         set: bot.bannerUrl != null,
                         onPressed: () => _editPicture(bot, banner: true),
                         thumb: PictureThumb(
@@ -726,7 +835,7 @@ class _ApplicationPageState extends State<ApplicationPage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     child: Text(
-                      'Shown wherever the bot is added to a Space.',
+                      context.l10n.devBotShownWhere,
                       style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                     ),
                   ),
@@ -738,7 +847,12 @@ class _ApplicationPageState extends State<ApplicationPage> {
         const SizedBox(height: 16),
         AdminPanel(
           children: [
-            GlassRow(icon: FLucideIcons.trash2, label: 'Delete application', destructive: true, onPressed: _delete),
+            GlassRow(
+              icon: FLucideIcons.trash2,
+              label: context.l10n.devDeleteApplication,
+              destructive: true,
+              onPressed: _delete,
+            ),
           ],
         ),
       ],

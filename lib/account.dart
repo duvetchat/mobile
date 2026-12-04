@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:duvet_client/duvet.dart' show maxBioLength;
+import 'package:duvet_client/duvet.dart' show maxBioLength, maxStatusTextLength;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -16,24 +16,42 @@ import 'data/images.dart';
 import 'data/launcher_icon.dart';
 import 'data/links.dart';
 import 'data/models.dart';
+import 'data/repository.dart' show ChatRepository;
 import 'data/scope.dart';
-import 'developer.dart' show DeveloperPage;
+import 'developer.dart' show DeveloperPage, TeamPage;
+import 'encryption/devices.dart' show DevicesPage, signOut;
 import 'login.dart';
 import 'people.dart';
 import 'sounds_settings.dart';
-import 'space_admin.dart' show AdminPage, AdminPanel, avatarSide, confirmDestructive, saveBannerImage, saveSquareImage;
+import 'space_admin.dart'
+    show
+        AdminPage,
+        AdminPanel,
+        BucketFormPage,
+        SpaceSettingsPage,
+        adminToast,
+        adminTry,
+        avatarSide,
+        confirmDestructive,
+        saveBannerImage,
+        saveSquareImage;
+import 'storage.dart';
 import 'tabs.dart' show LiveIndicator;
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets/avatar.dart';
 import 'widgets/chrome.dart';
 import 'widgets/code_highlight.dart';
+import 'widgets/custom_status.dart';
+import 'widgets/depth.dart' show FocusTarget;
+import 'widgets/emoji_picker.dart';
 import 'widgets/ghost_art.dart';
 import 'widgets/glass.dart';
 import 'widgets/picture_edit.dart';
 import 'widgets/rows.dart';
 import 'widgets/sheets.dart' show LoadingSkeleton, placeholderNames;
 import 'widgets/unsaved_changes.dart';
+import 'l10n/l10n.dart';
 
 void _toast(BuildContext context, String text) {
   if (context.mounted) showFToast(context: context, title: Text(text), duration: const Duration(seconds: 3));
@@ -81,7 +99,7 @@ class _FormPage extends StatelessWidget {
             left: 8,
             child: IconAction(
               icon: FLucideIcons.chevronLeft,
-              label: 'Back',
+              label: context.l10n.commonBack,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
@@ -92,18 +110,21 @@ class _FormPage extends StatelessWidget {
 }
 
 String? _error(Object e) => e.toString().contains('409')
-    ? 'That username or email is taken'
+    ? deviceL10n.authTaken
     : e.toString().contains('400')
-    ? 'Check what you typed'
-    : 'Couldn’t reach Duvet. Check your connection.';
+    ? deviceL10n.authCheckTyped
+    : deviceL10n.errorCantReachDuvet;
 
 // -----------------------------------------------------------------------------
 // Sign up
 // -----------------------------------------------------------------------------
 
+/// What a password field says of a password over the API's 72 bytes, the most bcrypt reads.
+String get _passwordTooLong => deviceL10n.authPasswordTooLong;
+
 /// How strong a password is, 0 to 4, and what would make it stronger.
 ({int score, String hint}) passwordStrength(String p) {
-  if (p.isEmpty) return (score: 0, hint: 'At least 8 characters');
+  if (p.isEmpty) return (score: 0, hint: deviceL10n.authPasswordAtLeast8);
   var score = 0;
   if (p.length >= 8) score++;
   if (p.length >= 12) score++;
@@ -111,10 +132,10 @@ String? _error(Object e) => e.toString().contains('409')
   if (RegExp(r'[^A-Za-z0-9]').hasMatch(p)) score++;
   score = math.min(score, 4);
   final hint = switch (score) {
-    _ when p.length < 8 => 'Too short: at least 8 characters',
-    4 => 'Strong',
-    3 => 'Good. Make it longer to make it strong.',
-    _ => 'Fair. Add a number or a symbol.',
+    _ when p.length < 8 => deviceL10n.authPasswordTooShort,
+    4 => deviceL10n.authPasswordStrong,
+    3 => deviceL10n.authPasswordGood,
+    _ => deviceL10n.authPasswordFair,
   };
   return (score: score, hint: hint);
 }
@@ -190,21 +211,21 @@ class _SignUpScreenState extends State<SignUpScreen> {
   // As the desktop's.
   void _showTerms() => showGlassDialogSheet<void>(
     context,
-    label: 'Terms of use',
+    label: context.l10n.authTermsTitle,
     builder: (context) => Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Terms of use', style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
+          Text(context.l10n.authTermsTitle, style: DuvetType.title.copyWith(color: context.theme.colors.foreground)),
           const SizedBox(height: 12),
           Text(
-            'By creating an account, you agree to follow community guidelines and use Duvet respectfully.',
+            context.l10n.authTermsText,
             style: DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground),
           ),
           const SizedBox(height: 24),
-          DuvetButton(label: 'Close', expand: true, onPressed: () => Navigator.of(context).pop()),
+          DuvetButton(label: context.l10n.commonClose, expand: true, onPressed: () => Navigator.of(context).pop()),
         ],
       ),
     ),
@@ -225,10 +246,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
         _terms;
     void toggleTerms() => setState(() => _terms = !_terms);
     return _FormPage(
-      title: 'Create your account',
-      lead: 'One account for every Space you join.',
+      title: context.l10n.authSignUpTitle,
+      lead: context.l10n.authSignUpLead,
       action: DuvetButton(
-        label: 'Create account',
+        label: context.l10n.authCreateAccount,
         variant: ButtonVariant.primary,
         expand: true,
         busy: _busy,
@@ -240,9 +261,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('Already have an account?', style: DuvetType.snippet.copyWith(color: colors.mutedForeground)),
+            Text(context.l10n.authSignUpHaveAccount, style: DuvetType.snippet.copyWith(color: colors.mutedForeground)),
             TextAction(
-              label: 'Sign in',
+              label: context.l10n.authSignIn,
               onPressed: () =>
                   Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LoginScreen())),
             ),
@@ -251,44 +272,44 @@ class _SignUpScreenState extends State<SignUpScreen> {
       ],
       children: [
         DuvetTextField(
-          label: 'Display name (optional)',
+          label: context.l10n.authDisplayNameLabel,
           controller: _alias,
           autofocus: true,
           autofillHints: const [AutofillHints.name],
           textInputAction: TextInputAction.next,
           error: _aliasLength > maxDisplayNameLength
-              ? 'Too long: $_aliasLength of $maxDisplayNameLength characters'
+              ? context.l10n.commonTooLong(_aliasLength, maxDisplayNameLength)
               : null,
         ),
         const SizedBox(height: 16),
         DuvetTextField(
-          label: 'Username',
+          label: context.l10n.authUsernameLabel,
           controller: _username,
           autofillHints: const [AutofillHints.newUsername],
           textInputAction: TextInputAction.next,
-          helper: 'It’s how people mention you.',
-          error: _nameLength > maxUsernameLength ? 'Too long: $_nameLength of $maxUsernameLength characters' : null,
+          helper: context.l10n.authUsernameHelper,
+          error: _nameLength > maxUsernameLength ? context.l10n.commonTooLong(_nameLength, maxUsernameLength) : null,
         ),
         const SizedBox(height: 16),
         DuvetTextField(
-          label: 'Email',
+          label: context.l10n.authEmailLabel,
           controller: _email,
           keyboardType: TextInputType.emailAddress,
           autofillHints: const [AutofillHints.email],
           textInputAction: TextInputAction.next,
-          error: _email.text.isNotEmpty && !_validEmail ? 'That doesn’t look like an email' : null,
+          error: _email.text.isNotEmpty && !_validEmail ? context.l10n.authNotAnEmail : null,
         ),
         const SizedBox(height: 16),
         DuvetTextField(
-          label: 'Password',
+          label: context.l10n.authPasswordLabel,
           controller: _password,
           obscure: !_show,
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.next,
-          error: _passwordBytes > 72 ? 'Too long: 72 characters at most, fewer with accents or emoji' : null,
+          error: _passwordBytes > 72 ? _passwordTooLong : null,
           trailing: IconAction(
             icon: _show ? FLucideIcons.eyeOff : FLucideIcons.eye,
-            label: _show ? 'Hide password' : 'Show password',
+            label: _show ? context.l10n.authPasswordHide : context.l10n.authPasswordShow,
             color: colors.mutedForeground,
             onPressed: () => setState(() => _show = !_show),
           ),
@@ -296,7 +317,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         const SizedBox(height: 8),
         // Strength in four segments, `ink` filled: never red or green.
         Semantics(
-          label: 'Password strength: ${strength.score} of 4',
+          label: context.l10n.authPasswordStrength(strength.score),
           excludeSemantics: true,
           child: Row(
             children: [
@@ -319,11 +340,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
         Text(strength.hint, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
         const SizedBox(height: 16),
         DuvetTextField(
-          label: 'Confirm password',
+          label: context.l10n.authConfirmPasswordLabel,
           controller: _confirm,
           obscure: !_show,
           autofillHints: const [AutofillHints.newPassword],
-          error: _confirm.text.isNotEmpty && !_matches ? 'Passwords don’t match' : null,
+          error: _confirm.text.isNotEmpty && !_matches ? context.l10n.authPasswordsDontMatch : null,
         ),
         const SizedBox(height: 16),
         // Wraps on a narrow screen or at a large text size: the link goes under the box.
@@ -333,7 +354,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             Semantics(
               container: true,
               checked: _terms,
-              label: 'I agree to the Terms of use',
+              label: context.l10n.authAgreeToTerms,
               excludeSemantics: true,
               onTap: toggleTerms,
               child: GestureDetector(
@@ -347,14 +368,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       SquareCheck(checked: _terms),
                       const SizedBox(width: 12),
                       Flexible(
-                        child: Text('I agree to the', style: DuvetType.body.copyWith(color: colors.foreground)),
+                        child: Text(
+                          context.l10n.authAgreeToThe,
+                          style: DuvetType.body.copyWith(color: colors.foreground),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-            TextAction(label: 'Terms of use', onPressed: _showTerms),
+            TextAction(label: context.l10n.authTermsTitle, onPressed: _showTerms),
           ],
         ),
         if (_failure != null) ...[
@@ -377,9 +401,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
 Future<void> verifyFromLink(BuildContext context, String token) async {
   try {
     await context.repository.verifyEmail(token);
-    if (context.mounted) _toast(context, 'Your email is verified');
+    if (context.mounted) _toast(context, context.l10n.authEmailVerified);
   } catch (_) {
-    if (context.mounted) _toast(context, 'That link has expired. Ask for a new one.');
+    if (context.mounted) _toast(context, context.l10n.authLinkExpired);
   }
 }
 
@@ -427,9 +451,9 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     try {
       await context.repository.sendVerificationEmail();
       setState(_tick);
-      if (mounted) _toast(context, 'Sent again');
+      if (mounted) _toast(context, context.l10n.authSentAgain);
     } catch (_) {
-      if (mounted) _toast(context, 'Couldn’t send it');
+      if (mounted) _toast(context, context.l10n.authSendFailed);
     }
   }
 
@@ -439,7 +463,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       _ => _link.text.trim().contains('/') ? null : _link.text.trim(),
     };
     if (token == null || token.isEmpty) {
-      setState(() => _failure = 'That isn’t a verification link');
+      setState(() => _failure = context.l10n.authNotAVerificationLink);
       return;
     }
     final navigator = Navigator.of(context);
@@ -447,7 +471,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       await context.repository.verifyEmail(token);
       navigator.pop();
     } catch (_) {
-      if (mounted) setState(() => _failure = 'That link has expired. Ask for a new one.');
+      if (mounted) setState(() => _failure = context.l10n.authLinkExpired);
     }
   }
 
@@ -460,10 +484,10 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       builder: (context, profile, _) {
         if (profile?.emailVerified == true) {
           return _FormPage(
-            title: 'Email verified',
-            lead: 'You’re all set.',
+            title: context.l10n.authVerifyDoneTitle,
+            lead: context.l10n.authAllSet,
             action: DuvetButton(
-              label: 'Done',
+              label: context.l10n.commonDone,
               variant: ButtonVariant.primary,
               expand: true,
               onPressed: () => Navigator.of(context).maybePop(),
@@ -472,19 +496,22 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
           );
         }
         return _FormPage(
-          title: 'Check your email',
-          lead: widget.email == null
-              ? 'We sent you a link. Tap it on this phone to verify your address.'
-              : 'We sent a link to ${widget.email}. Tap it on this phone to verify your address.',
+          title: context.l10n.authCheckEmail,
+          lead: widget.email == null ? context.l10n.authSentLink : context.l10n.authSentLinkTo(widget.email!),
           action: DuvetButton(
-            label: _left > 0 ? 'Resend link in 0:${_left.toString().padLeft(2, '0')}' : 'Resend link',
+            label: _left > 0
+                ? context.l10n.authResendIn('0:${_left.toString().padLeft(2, '0')}')
+                : context.l10n.authResend,
             expand: true,
             onPressed: _left > 0 ? null : _resend,
           ),
           after: [
             const SizedBox(height: 8),
             Center(
-              child: TextAction(label: 'Later', onPressed: () => Navigator.of(context).maybePop()),
+              child: TextAction(
+                label: context.l10n.e2eRecoveryLater,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
             ),
           ],
           children: [
@@ -500,12 +527,12 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
             ),
             const SizedBox(height: 24),
             DuvetTextField(
-              label: 'Or paste the link',
+              label: context.l10n.authOrPasteLink,
               controller: _link,
               keyboardType: TextInputType.url,
               error: _failure,
               onSubmitted: (_) => _verify(),
-              trailing: TextAction(label: 'Verify', onPressed: _verify),
+              trailing: TextAction(label: context.l10n.authVerify, onPressed: _verify),
             ),
           ],
         );
@@ -548,7 +575,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       await context.repository.forgotPassword(email);
       if (mounted) setState(() => _sent = email);
     } catch (_) {
-      if (mounted) setState(() => _failure = 'Couldn’t send a link to that email');
+      if (mounted) setState(() => _failure = context.l10n.authLinkSendFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -559,12 +586,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final colors = context.theme.colors;
     final tokens = context.duvet;
     return _FormPage(
-      title: 'Reset your password',
-      lead: 'Enter your email and we’ll send you a link. It works for 30 minutes.',
+      title: context.l10n.authResetTitle,
+      lead: context.l10n.authResetLead,
       action: _sent != null
           ? null
           : DuvetButton(
-              label: 'Send reset link',
+              label: context.l10n.authSendResetLink,
               variant: ButtonVariant.primary,
               expand: true,
               busy: _busy,
@@ -572,7 +599,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
       children: [
         DuvetTextField(
-          label: 'Email',
+          label: context.l10n.authEmailLabel,
           controller: _email,
           autofocus: true,
           keyboardType: TextInputType.emailAddress,
@@ -599,9 +626,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Link sent', style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
+                        Text(context.l10n.authLinkSent, style: DuvetType.rowTitle.copyWith(color: colors.foreground)),
                         Text(
-                          'Check $email. You can close this screen.',
+                          context.l10n.authCheckInbox(email),
                           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                         ),
                       ],
@@ -643,15 +670,24 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     super.dispose();
   }
 
+  // As sign-up: 8 to 72 bytes, as the API takes a password.
+  int get _passwordBytes => utf8.encode(_password.text).length;
+
   Future<void> _save() async {
     final navigator = Navigator.of(context);
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    final l10n = context.l10n;
     try {
       await context.repository.resetPassword(widget.token, _password.text);
-      if (mounted) _toast(context, 'Password changed. Sign in with it.');
+      if (mounted) _toast(context, l10n.authPasswordChanged);
       navigator.pop();
-    } catch (_) {
-      if (mounted) setState(() => _failure = 'That link has expired. Ask for a new one.');
+    } catch (e) {
+      // A password the API refuses (one of the most common, say) says why, and the link takes another.
+      final failure = e is ActionFailed ? e.message : l10n.authLinkExpired;
+      if (mounted) setState(() => _failure = failure);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -661,23 +697,26 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   Widget build(BuildContext context) {
     final strength = passwordStrength(_password.text);
     return _FormPage(
-      title: 'Choose a new password',
+      title: context.l10n.authChooseNewPassword,
       action: DuvetButton(
-        label: 'Save password',
+        label: context.l10n.authSavePassword,
         variant: ButtonVariant.primary,
         expand: true,
         busy: _busy,
-        onPressed: _password.text.length >= 8 ? _save : null,
+        onPressed: _password.text.length >= 8 && _passwordBytes <= 72 ? _save : null,
       ),
       children: [
         DuvetTextField(
-          label: 'New password',
+          label: context.l10n.authNewPasswordLabel,
           controller: _password,
           obscure: true,
           autofocus: true,
           autofillHints: const [AutofillHints.newPassword],
           helper: strength.hint,
-          error: _failure,
+          error: _passwordBytes > 72 ? _passwordTooLong : _failure,
+          onChanged: (_) {
+            if (_failure != null) setState(() => _failure = null);
+          },
         ),
       ],
     );
@@ -688,9 +727,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 Future<void> changeEmailFromLink(BuildContext context, String token, String email) async {
   try {
     await context.repository.changeEmail(token, email);
-    if (context.mounted) _toast(context, 'Your email is now $email');
+    if (context.mounted) _toast(context, context.l10n.authEmailNow(email));
   } catch (_) {
-    if (context.mounted) _toast(context, 'That link has expired. Ask for a new one.');
+    if (context.mounted) _toast(context, context.l10n.authLinkExpired);
   }
 }
 
@@ -719,7 +758,7 @@ class _ChangeEmailPageState extends State<ChangeEmailPage> {
       await context.repository.sendChangeEmail(_email.text.trim());
       if (mounted) setState(() => _sent = _email.text.trim());
     } catch (_) {
-      if (mounted) setState(() => _failure = 'Couldn’t send a link to that email');
+      if (mounted) setState(() => _failure = context.l10n.authLinkSendFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -727,17 +766,21 @@ class _ChangeEmailPageState extends State<ChangeEmailPage> {
 
   @override
   Widget build(BuildContext context) => _FormPage(
-    title: 'Change email',
-    lead: _sent == null
-        ? 'We’ll send a link to the new address. The change happens when you tap it.'
-        : 'Check $_sent and tap the link on this phone.',
+    title: context.l10n.authChangeEmail,
+    lead: _sent == null ? context.l10n.authChangeEmailLead : context.l10n.authChangeEmailSent(_sent!),
     action: _sent != null
         ? null
-        : DuvetButton(label: 'Send link', variant: ButtonVariant.primary, expand: true, busy: _busy, onPressed: _send),
+        : DuvetButton(
+            label: context.l10n.authSendLink,
+            variant: ButtonVariant.primary,
+            expand: true,
+            busy: _busy,
+            onPressed: _send,
+          ),
     children: [
       if (_sent == null)
         DuvetTextField(
-          label: 'New email',
+          label: context.l10n.authNewEmail,
           controller: _email,
           autofocus: true,
           keyboardType: TextInputType.emailAddress,
@@ -832,8 +875,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final avatar = kind == ProfileImage.avatar;
     final choice = await showPictureSheet(
       context,
-      title: avatar ? 'Profile photo' : 'Banner',
-      remove: has ? (avatar ? 'Remove profile photo' : 'Remove banner') : null,
+      title: avatar ? context.l10n.settingsProfilePhoto : context.l10n.spaceOverviewBanner,
+      remove: has ? (avatar ? context.l10n.settingsRemoveProfilePhoto : context.l10n.devRemoveBanner) : null,
     );
     if (choice == null || !mounted) return;
     if (choice != PictureChoice.remove) return _change(kind, camera: choice == PictureChoice.take);
@@ -867,7 +910,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           : await saveBannerImage(path, crop);
     } catch (e) {
       debugPrint('profile picture: $e');
-      if (mounted) _toast(context, 'Couldn’t read this picture');
+      if (mounted) _toast(context, context.l10n.mediaPictureReadFailed);
       return;
     }
     if (!mounted) return;
@@ -890,31 +933,32 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final changed = bio != (repository.profile.value?.bio ?? '').trim();
     final renamed = _renamed(repository.profile.value!);
     setState(() => _saving = true);
-    var failure = 'Couldn’t save your profile';
+    final l10n = context.l10n;
+    var failure = l10n.settingsProfileSaveFailed;
     try {
       // The pictures first, removals then uploads. Each one done is done
       // with, should what follows fail and Save be pressed again.
       if (_removeAvatar) {
-        failure = 'Couldn’t remove the photo';
+        failure = l10n.settingsPhotoRemoveFailed;
         await repository.removeProfileImage(ProfileImage.avatar);
         _removeAvatar = false;
       }
       if (_removeBanner) {
-        failure = 'Couldn’t remove the banner';
+        failure = l10n.settingsBannerRemoveFailed;
         await repository.removeProfileImage(ProfileImage.banner);
         _removeBanner = false;
       }
       if (_avatar case final path?) {
-        failure = 'Couldn’t change the photo';
+        failure = l10n.settingsPhotoChangeFailed;
         await repository.uploadProfileImage(ProfileImage.avatar, path, onProgress: _progress);
         _avatar = null;
       }
       if (_banner case final path?) {
-        failure = 'Couldn’t change the banner';
+        failure = l10n.settingsBannerChangeFailed;
         await repository.uploadProfileImage(ProfileImage.banner, path, onProgress: _progress);
         _banner = null;
       }
-      failure = 'Couldn’t save your profile';
+      failure = l10n.settingsProfileSaveFailed;
       await repository.updateProfile(alias: _alias.text, bio: changed ? bio : null, username: renamed ? _name : null);
       // Cancelled meanwhile: the page is gone, and the route under it stays.
       if (mounted) navigator.pop();
@@ -994,28 +1038,35 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         ),
                         Positioned(
                           right: 12,
-                          top: bannerHeight - 12 - 44,
+                          top: bannerHeight - 12 - 48,
                           child: Semantics(
                             container: true,
                             button: true,
-                            label: 'Change banner',
+                            label: context.l10n.peopleProfileChangeBanner,
                             excludeSemantics: true,
                             onTap: () => _edit(ProfileImage.banner, has: banner != null),
-                            child: GestureDetector(
-                              onTap: () => _edit(ProfileImage.banner, has: banner != null),
-                              child: GlassSurface(
-                                borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
-                                child: SizedBox(
-                                  height: 44,
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(FLucideIcons.image, size: 24, color: colors.foreground),
-                                        const SizedBox(width: 8),
-                                        Text('Banner', style: DuvetType.label.copyWith(color: colors.foreground)),
-                                      ],
+                            child: FocusTarget(
+                              onPressed: () => _edit(ProfileImage.banner, has: banner != null),
+                              child: GestureDetector(
+                                onTap: () => _edit(ProfileImage.banner, has: banner != null),
+                                child: GlassSurface(
+                                  borderRadius: BorderRadius.circular(DuvetTokens.radiusButton),
+                                  // A whole touch target, taller with large text.
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(minHeight: 48),
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(FLucideIcons.image, size: 24, color: colors.foreground),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            context.l10n.spaceOverviewBanner,
+                                            style: DuvetType.label.copyWith(color: colors.foreground),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1029,40 +1080,48 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           child: Semantics(
                             container: true,
                             button: true,
-                            label: 'Change profile photo',
+                            label: context.l10n.settingsChangeProfilePhoto,
                             excludeSemantics: true,
                             onTap: () => _edit(ProfileImage.avatar, has: hasAvatar),
-                            child: GestureDetector(
-                              onTap: () => _edit(ProfileImage.avatar, has: hasAvatar),
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: colors.card, width: 4),
-                                    ),
-                                    child: _avatar != null
-                                        ? ClipOval(
-                                            child: Image.file(File(_avatar!), width: 88, height: 88, fit: BoxFit.cover),
-                                          )
-                                        : UserAvatar(name: profile.displayName, url: avatarNow, size: 88),
-                                  ),
-                                  Positioned(
-                                    right: -8,
-                                    bottom: -8,
-                                    child: Container(
-                                      width: 40,
-                                      height: 40,
+                            child: FocusTarget(
+                              onPressed: () => _edit(ProfileImage.avatar, has: hasAvatar),
+                              child: GestureDetector(
+                                onTap: () => _edit(ProfileImage.avatar, has: hasAvatar),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    DecoratedBox(
                                       decoration: BoxDecoration(
-                                        color: colors.card,
-                                        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-                                        boxShadow: tokens.shadowControl,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: colors.card, width: 4),
                                       ),
-                                      child: Icon(FLucideIcons.camera, size: 24, color: colors.foreground),
+                                      child: _avatar != null
+                                          ? ClipOval(
+                                              child: Image.file(
+                                                File(_avatar!),
+                                                width: 88,
+                                                height: 88,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            )
+                                          : UserAvatar(name: profile.displayName, url: avatarNow, size: 88),
                                     ),
-                                  ),
-                                ],
+                                    Positioned(
+                                      right: -8,
+                                      bottom: -8,
+                                      child: Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          color: colors.card,
+                                          borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+                                          boxShadow: tokens.shadowControl,
+                                        ),
+                                        child: Icon(FLucideIcons.camera, size: 24, color: colors.foreground),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1095,41 +1154,57 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Text(
-                      'Your photo and banner show on your profile.',
+                      context.l10n.settingsPhotoBannerNote,
                       style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                     ),
                   ),
                   UploadNote(_upload),
                   // The desktop's group, under the card.
-                  const Overline('Profile'),
+                  Overline(context.l10n.settingsProfile),
                   // At most 32 characters, as the API takes; empty, the username shows.
                   DuvetTextField(
-                    label: 'Display name',
+                    label: context.l10n.settingsDisplayName,
                     controller: _alias,
                     hint: username,
-                    error: _aliasTooLong ? 'Too long: $_aliasLength of $maxDisplayNameLength characters' : null,
+                    error: _aliasTooLong ? context.l10n.commonTooLong(_aliasLength, maxDisplayNameLength) : null,
                   ),
                   const SizedBox(height: 16),
                   // As the desktop's About Me: up to 190 characters, an emoji
                   // counting as one; empty clears it.
                   DuvetTextField(
-                    label: 'About me',
+                    label: context.l10n.settingsBioLabel,
                     controller: _bio,
-                    hint: 'A few words about you',
+                    hint: context.l10n.settingsBioPlaceholder,
                     maxLines: 4,
-                    helper: '$_bioLength of $maxBioLength characters',
-                    error: _bioTooLong ? 'Too long: $_bioLength of $maxBioLength characters' : null,
+                    helper: context.l10n.commonCharsOf(_bioLength, maxBioLength),
+                    error: _bioTooLong ? context.l10n.commonTooLong(_bioLength, maxBioLength) : null,
                   ),
                   const SizedBox(height: 16),
                   // As the API takes it, and only that: 32 characters at most,
                   // trimmed; empty keeps the one there.
                   DuvetTextField(
-                    label: 'Username',
+                    label: context.l10n.authUsernameLabel,
                     controller: _username,
                     hint: profile.username,
                     autofillHints: const [AutofillHints.newUsername],
-                    helper: 'It’s how people mention you.',
-                    error: _nameTooLong ? 'Too long: $_nameLength of $maxUsernameLength characters' : null,
+                    helper: context.l10n.authUsernameHelper,
+                    error: _nameTooLong ? context.l10n.commonTooLong(_nameLength, maxUsernameLength) : null,
+                  ),
+                  // Apart, at the foot of the account, as the desktop's (#291).
+                  const SizedBox(height: 32),
+                  AdminPanel(
+                    children: [
+                      GlassRow(
+                        icon: FLucideIcons.trash2,
+                        label: context.l10n.settingsDeleteAccount,
+                        destructive: true,
+                        onPressed: () => showGlassDialogSheet<void>(
+                          context,
+                          label: context.l10n.settingsDeleteAccountQuestion,
+                          builder: (_) => const _DeleteAccountSheet(),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1139,11 +1214,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
               left: 0,
               right: 0,
               child: GlassTopBar(
-                title: const Text('My account'),
-                leading: TextAction(label: 'Cancel', onPressed: () => Navigator.of(context).maybePop()),
+                title: Text(context.l10n.settingsSectionAccount),
+                leading: TextAction(
+                  label: context.l10n.commonCancel,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
                 actions: [
                   TextAction(
-                    label: 'Save',
+                    label: context.l10n.commonSave,
                     onPressed: _saving || !dirty || _bioTooLong || _aliasTooLong || _nameTooLong ? null : _save,
                   ),
                 ],
@@ -1152,6 +1230,133 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ],
         ),
       ).readable,
+    );
+  }
+}
+
+/// Delete account (#291): what goes and what stays, then the password. The Spaces and teams the account still owns
+/// show, each opening where it's handed on or deleted; once it's deleted, the welcome screen, nothing of the account
+/// left over it.
+class _DeleteAccountSheet extends StatefulWidget {
+  const _DeleteAccountSheet();
+
+  @override
+  State<_DeleteAccountSheet> createState() => _DeleteAccountSheetState();
+}
+
+class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _failure;
+  AccountOwnsPlaces? _owned;
+
+  @override
+  void initState() {
+    super.initState();
+    _password.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  // As sign-up and a reset take a password: 72 bytes at most.
+  bool get _tooLong => utf8.encode(_password.text).length > 72;
+
+  Future<void> _delete() async {
+    final navigator = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    final l10n = context.l10n;
+    try {
+      await context.repository.deleteAccount(_password.text);
+      navigator.popUntil((route) => route.isFirst);
+    } on AccountOwnsPlaces catch (owned) {
+      if (mounted) setState(() => _owned = owned);
+    } catch (e) {
+      final failure = e is ActionFailed ? e.message : l10n.settingsDeleteAccountFailed;
+      if (mounted) setState(() => _failure = failure);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final me = context.repository.profile.value?.id ?? '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.l10n.settingsDeleteAccountQuestion, style: DuvetType.title.copyWith(color: colors.foreground)),
+          const SizedBox(height: 12),
+          Text(
+            context.l10n.settingsDeleteAccountBody,
+            style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
+          ),
+          if (_owned case final owned?) ...[
+            const SizedBox(height: 16),
+            Text(context.l10n.settingsHandOnFirst, style: DuvetType.label.copyWith(color: colors.foreground)),
+            const SizedBox(height: 8),
+            AdminPanel(
+              children: [
+                for (final s in owned.spaces)
+                  GlassRow(
+                    icon: FLucideIcons.layoutGrid,
+                    label: s.name,
+                    detail: context.l10n.shellSpaceFallback,
+                    onPressed: () => _open(SpaceSettingsPage(spaceId: s.id)),
+                  ),
+                for (final t in owned.teams)
+                  GlassRow(
+                    icon: FLucideIcons.users,
+                    label: t.name,
+                    detail: context.l10n.settingsTeam,
+                    onPressed: () => _open(
+                      TeamPage(
+                        team: DevTeam(id: t.id, name: t.name, ownerId: me),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          DuvetTextField(
+            label: context.l10n.authPasswordLabel,
+            controller: _password,
+            obscure: true,
+            autofillHints: const [AutofillHints.password],
+            error: _tooLong ? _passwordTooLong : _failure,
+            onChanged: (_) {
+              if (_failure != null) setState(() => _failure = null);
+            },
+          ),
+          const SizedBox(height: 24),
+          DuvetButton(
+            label: context.l10n.settingsDeleteAccount,
+            variant: ButtonVariant.destructive,
+            expand: true,
+            busy: _busy,
+            onPressed: _password.text.isEmpty || _tooLong || _busy ? null : _delete,
+          ),
+          const SizedBox(height: 12),
+          DuvetButton(
+            label: context.l10n.commonCancel,
+            expand: true,
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1262,7 +1467,7 @@ class _CropPageState extends State<CropPage> {
                       ? const Center(child: CircularProgressIndicator(color: ink))
                       : Semantics(
                           image: true,
-                          label: 'Picture to crop. Pinch to zoom, drag to move',
+                          label: context.l10n.mediaCropLabel,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(
                               widget.aspect == 1 && widget.round ? frame.width / 2 : DuvetTokens.radiusCard,
@@ -1289,10 +1494,14 @@ class _CropPageState extends State<CropPage> {
                 top: padding.top + 6,
                 child: Row(
                   children: [
-                    TextAction(label: 'Cancel', color: ink, onPressed: () => Navigator.of(context).pop()),
+                    TextAction(
+                      label: context.l10n.commonCancel,
+                      color: ink,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
                     const Spacer(),
                     TextAction(
-                      label: 'Use',
+                      label: context.l10n.mediaCropUse,
                       color: ink,
                       onPressed: image == null ? null : () => Navigator.of(context).pop(_crop(frame, scale)),
                     ),
@@ -1331,8 +1540,9 @@ String formatBytes(int bytes) {
 
 enum _FileFilter { all, largest, images, voice }
 
-/// Attachments, as the desktop's section: the storage used, by kind, and
-/// every file, to delete.
+/// Attachments, as the desktop's Attachments and S3 buckets sections: the storage used, by kind; the user's own
+/// buckets, to add, change, turn on or off and delete; and their files, everywhere or in one storage, to delete or to
+/// move to another storage.
 class MyFilesPage extends StatefulWidget {
   const MyFilesPage({super.key});
 
@@ -1345,68 +1555,303 @@ class _MyFilesPageState extends State<MyFilesPage> {
   StorageInfo? _storage;
   _FileFilter _filter = _FileFilter.all;
 
+  /// The storage whose files the list shows: [defaultStorage] or a bucket's ID; every storage's when null.
+  String? _location;
+
+  /// The files of [_location]'s picked to move.
+  final _picked = <String>{};
+
+  /// The user's transfer that ended while the page was open, until it's dismissed.
+  StorageTransfer? _ended;
+  StreamSubscription<StorageTransfer>? _ends;
+  Timer? _quiet;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_files == null) _load();
+    if (_ends != null) return;
+    final repository = context.repository;
+    _load();
+    unawaited(repository.loadTransfers());
+    // Only who started a transfer gets its updates: one started on another device is read again while it's quiet.
+    _quiet = Timer.periodic(const Duration(seconds: 5), (_) => repository.refreshTransfers());
+    _ends = repository.transferEnded.listen((t) {
+      if (!mounted || t.spaceId != null) return;
+      setState(() => _ended = t);
+      _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _quiet?.cancel();
+    _ends?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
     final repository = context.repository;
+    final location = _location;
     try {
-      final (files, storage) = await (repository.myFiles(), repository.storage()).wait;
-      if (mounted) {
-        setState(() {
-          _files = files;
-          _storage = storage;
-        });
-      }
+      final (files, storage) = await (repository.myFiles(bucket: location), repository.storage()).wait;
+      if (!mounted || location != _location) return;
+      setState(() {
+        _files = files;
+        _storage = storage;
+        _picked.retainAll({for (final f in files) f.id});
+      });
     } catch (_) {
-      if (mounted) setState(() => _files = const []);
+      if (mounted && location == _location) setState(() => _files = const []);
     }
   }
 
+  void _locate(String? location) {
+    setState(() {
+      _location = location;
+      _files = null;
+      _picked.clear();
+    });
+    _load();
+  }
+
+  List<StorageChoice> get _choices => [
+    if (_storage case final s?) ...[defaultStorageChoice(s), for (final b in s.buckets) bucketChoice(b)],
+  ];
+
+  String? _bucketName(String id) => _storage?.buckets.where((b) => b.id == id).firstOrNull?.name;
+
+  /// The user's transfer under way, if any: there's one at most.
+  StorageTransfer? _under(Map<String, StorageTransfer> transfers) =>
+      transfers.values.where((t) => t.spaceId == null && t.active).firstOrNull;
+
   Future<void> _delete(MyFile f) async {
-    final sure = await confirmFileDelete(context, 'Delete ${f.name}?');
+    final sure = await confirmFileDelete(context, context.l10n.spaceDeleteNamed(f.name));
     if (!sure || !mounted) return;
     try {
       await context.repository.deleteMyFile(f.id);
       await _load();
     } catch (_) {
-      if (mounted) _toast(context, 'Couldn’t delete the file');
+      if (mounted) _toast(context, context.l10n.storageFileDeleteFailed);
+    }
+  }
+
+  Future<void> _deleteAll(int count) async {
+    final l10n = context.l10n;
+    final sure = await confirmFileDelete(
+      context,
+      l10n.storageDeleteAllTitle,
+      body: l10n.storageDeleteAllMineBody(count),
+      action: l10n.storageDeleteAll,
+    );
+    if (!sure || !mounted) return;
+    if (await adminTry(context, l10n.storageFilesDeleteFailed, context.repository.deleteAllMyFiles) && mounted) {
+      await _load();
+    }
+  }
+
+  Future<void> _editBucket(Bucket? b) async {
+    final repository = context.repository;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BucketFormPage(
+          bucket: b,
+          onSave: (draft) => b == null ? repository.createMyBucket(draft) : repository.updateMyBucket(b.id, draft),
+        ),
+      ),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
+  Future<void> _bucketOptions(BuildContext anchor, Bucket b) async {
+    final l10n = context.l10n;
+    final picked = await showGlassMenu<String>(
+      anchor,
+      label: b.name,
+      items: [
+        GlassMenuItem(icon: FLucideIcons.pencil, label: l10n.commonEdit, value: 'edit'),
+        b.active
+            ? GlassMenuItem(
+                icon: FLucideIcons.pause,
+                label: l10n.settingsBucketDeactivate,
+                value: 'off',
+                hint: l10n.bucketDeactivateHint,
+              )
+            : GlassMenuItem(
+                icon: FLucideIcons.play,
+                label: l10n.settingsBucketActivate,
+                value: 'on',
+                hint: l10n.bucketActivateHintMine,
+              ),
+        GlassMenuItem(icon: FLucideIcons.arrowRightLeft, label: l10n.storageMoveFiles, value: 'move'),
+        GlassMenuItem(icon: FLucideIcons.trash2, label: l10n.commonDelete, value: 'delete', destructive: true),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    switch (picked) {
+      case 'edit':
+        return _editBucket(b);
+      case 'move':
+        return _moveBucket(b);
+      case 'delete':
+        return _deleteBucket(b);
+    }
+    final repository = context.repository;
+    await adminTry(context, l10n.bucketChangeFailed, () => repository.setMyBucketActive(b.id, picked == 'on'));
+    if (mounted) await _load();
+  }
+
+  /// Moves every file of [b], with fresh numbers for the room left in each storage.
+  Future<void> _moveBucket(Bucket b) async {
+    final repository = context.repository;
+    final l10n = context.l10n;
+    if (_under(repository.transfers.value) != null) return adminToast(context, l10n.storageWaitTransfer);
+    final (List<MyFile>, StorageInfo) fresh;
+    try {
+      fresh = await (repository.myFiles(bucket: b.id), repository.storage()).wait;
+    } catch (_) {
+      if (mounted) adminToast(context, l10n.storageBucketFilesLoadFailed);
+      return;
+    }
+    if (!mounted) return;
+    final (files, storage) = fresh;
+    setState(() => _storage = storage);
+    if (files.isEmpty) return adminToast(context, l10n.storageBucketNoFiles(b.name));
+    if (await showMoveSheet(context, choices: _choices, source: b.id, files: files, pick: (ids: null, kinds: null)) &&
+        mounted) {
+      await _load();
+    }
+  }
+
+  Future<void> _deleteBucket(Bucket b) async {
+    final l10n = context.l10n;
+    final repository = context.repository;
+    final sure = await confirmDestructive(
+      context,
+      title: l10n.spaceDeleteNamed(b.name),
+      body: l10n.bucketDeleteBody,
+      action: l10n.bucketDelete,
+    );
+    if (!sure || !mounted) return;
+    try {
+      await repository.deleteMyBucket(b.id);
+    } on BucketHasFiles catch (e) {
+      // Its files would break: moved first, or deleted with it.
+      if (!mounted) return;
+      final choice = await showBucketFilesSheet(
+        context,
+        bucket: b.name,
+        files: e.files,
+        deleteWithFiles: () => repository.deleteMyBucket(b.id, deleteFiles: true),
+      );
+      if (!mounted || choice == null) return;
+      if (choice == BucketFilesChoice.move) return _moveBucket(b);
+    } catch (e) {
+      if (mounted) adminToast(context, e is ActionFailed ? e.message : l10n.bucketDeleteFailed);
+      return;
+    }
+    if (!mounted) return;
+    _location == b.id ? _locate(null) : await _load();
+  }
+
+  /// The files the kind filters show, in their order.
+  List<MyFile> _shown() {
+    final files = _files ?? const <MyFile>[];
+    return switch (_filter) {
+      _FileFilter.all => [...files]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      _FileFilter.largest => [...files]..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes)),
+      _FileFilter.images => [...files.where((f) => f.isImage)],
+      _FileFilter.voice => [...files.where((f) => f.isAudio)],
+    };
+  }
+
+  void _filterBy(_FileFilter filter) => setState(() {
+    _filter = filter;
+    // A file a filter hides isn't picked.
+    _picked.retainAll({for (final f in _shown()) f.id});
+  });
+
+  void _pick(String id) => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id));
+
+  Future<void> _movePicked() async {
+    final files = _files;
+    final location = _location;
+    final pick = files == null ? null : transferPick(files, _picked);
+    if (files == null || location == null || pick == null) return;
+    final moving = [
+      for (final f in files)
+        if (_picked.contains(f.id)) f,
+    ];
+    if (await showMoveSheet(context, choices: _choices, source: location, files: moving, pick: pick) && mounted) {
+      setState(_picked.clear);
+      await _load();
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: context.repository.transfers,
+    builder: (context, transfers, _) => _page(context, _under(transfers)),
+  );
+
+  Widget _page(BuildContext context, StorageTransfer? transfer) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
+    final l10n = context.l10n;
     final padding = MediaQuery.paddingOf(context);
     final files = _files;
     final storage = _storage;
+    final location = _location;
     int sum(bool Function(MyFile f) test) => (files ?? const <MyFile>[]).where(test).fold(0, (a, f) => a + f.sizeBytes);
     final images = sum((f) => f.isImage);
     final voice = sum((f) => f.isAudio);
     final other = sum((f) => !f.isImage && !f.isAudio);
-    final shown = switch (_filter) {
-      _FileFilter.all => [...?files]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
-      _FileFilter.largest => [...?files]..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes)),
-      _FileFilter.images => [...?files?.where((f) => f.isImage)],
-      _FileFilter.voice => [...?files?.where((f) => f.isAudio)],
-    };
+    final shown = _shown();
+    // Picked from one storage's list: a transfer moves files out of one storage.
+    final picking = location != null && files != null;
+    final picked = [
+      for (final f in files ?? const <MyFile>[])
+        if (_picked.contains(f.id)) f,
+    ];
+    final allPicked = shown.isNotEmpty && shown.every((f) => _picked.contains(f.id));
+    final tooMany = files != null && picked.isNotEmpty && transferPick(files, _picked) == null;
+    void pickAll() => setState(() {
+      if (allPicked) {
+        _picked.removeAll({for (final f in shown) f.id});
+      } else {
+        _picked.addAll({for (final f in shown) f.id});
+      }
+    });
     return Scaffold(
       backgroundColor: colors.background,
       body: Stack(
         children: [
           Positioned.fill(
             child: ListView(
-              padding: EdgeInsets.only(top: GlassTopBar.heightOf(context) + 8, bottom: padding.bottom + 24),
+              padding: EdgeInsets.only(
+                top: GlassTopBar.heightOf(context) + 8,
+                // Clear of the picked files' bar.
+                bottom: padding.bottom + 24 + (picked.isEmpty ? 0 : 160),
+              ),
               children: [
-                if (files == null)
+                if (transfer != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: TransferCard(transfer: transfer, bucketName: _bucketName),
+                  ),
+                if (_ended case final ended?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: TransferEndCard(
+                      transfer: ended,
+                      bucketName: _bucketName,
+                      onDismiss: () => setState(() => _ended = null),
+                    ),
+                  ),
+                if (files == null && storage == null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: LoadingSkeleton(
-                      label: 'Loading storage',
+                      label: l10n.storageLoading,
                       children: [
                         StorageMeter(
                           storage: const StorageInfo(used: 0, max: 1),
@@ -1420,12 +1865,12 @@ class _MyFilesPageState extends State<MyFilesPage> {
                   ),
                 if (storage != null) ...[
                   // As the desktop: the active bucket first, which keeps the uploads, then the default
-                  // storage and every bucket. The files list doesn't say where each file is, so with buckets
-                  // the default storage's meter shows what it holds, not its kinds.
+                  // storage and every bucket. With buckets the files listed may be anywhere, so the default
+                  // storage's meter shows what it holds, not its kinds.
                   if (storage.activeBucket case final active?)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: BucketMeter(bucket: active, big: true),
+                      child: BucketMeter(bucket: active.usage, big: true),
                     ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1437,36 +1882,60 @@ class _MyFilesPageState extends State<MyFilesPage> {
                             files: storage.used,
                             voice: 0,
                             big: storage.activeBucket == null,
-                            title: 'Default storage',
+                            title: l10n.settingsStorageDefault,
                           ),
                   ),
-                  if (storage.buckets.isNotEmpty) ...[
-                    const Overline('Your buckets'),
-                    for (final b in storage.buckets)
-                      ListRow(
+                  Overline(l10n.storageYourBuckets),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(
+                      l10n.storageMyBucketsNote,
+                      style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                    ),
+                  ),
+                  for (final b in storage.buckets)
+                    // The menu opens under the row it's for.
+                    Builder(
+                      builder: (anchor) => ListRow(
                         title: b.name,
                         snippet: [
                           b.max == null
-                              ? '${formatBytes(b.used)} used'
-                              : '${formatBytes(b.used)} of ${formatBytes(b.max!)}',
-                          b.active ? 'Active' : 'Off',
+                              ? l10n.storageUsed(formatBytes(b.used))
+                              : l10n.storageUsedOf(formatBytes(b.used), formatBytes(b.max!)),
+                          b.active ? l10n.settingsBucketActive : l10n.storageBucketOff,
                         ].join(' · '),
+                        onTap: () => _bucketOptions(anchor, b),
                       ),
-                  ],
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: DuvetButton(
+                        label: l10n.bucketAdd,
+                        icon: FLucideIcons.plus,
+                        onPressed: () => _editBucket(null),
+                      ),
+                    ),
+                  ),
+                  Overline(l10n.storageFiles),
+                  // Where each file is: one storage's files at a time.
+                  if (storage.buckets.isNotEmpty)
+                    StorageLocations(choices: _choices, selected: location, onSelected: _locate),
                 ],
                 // Edge to edge: the filters scroll to the screen's edge, 16 in at rest.
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: 4),
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        for (final (f, label) in const [
-                          (_FileFilter.all, 'All'),
-                          (_FileFilter.largest, 'Largest'),
-                          (_FileFilter.images, 'Images'),
-                          (_FileFilter.voice, 'Voice'),
+                        for (final (f, label) in [
+                          (_FileFilter.all, l10n.searchAll),
+                          (_FileFilter.largest, l10n.storageLargest),
+                          (_FileFilter.images, l10n.storageKindImages),
+                          (_FileFilter.voice, l10n.storageVoice),
                         ]) ...[
                           if (f != _FileFilter.all) const SizedBox(width: 24),
                           Semantics(
@@ -1474,16 +1943,19 @@ class _MyFilesPageState extends State<MyFilesPage> {
                             selected: _filter == f,
                             label: label,
                             excludeSemantics: true,
-                            onTap: () => setState(() => _filter = f),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => setState(() => _filter = f),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 10),
-                                child: Text(
-                                  label,
-                                  style: DuvetType.label.copyWith(
-                                    color: _filter == f ? tokens.accentText : colors.mutedForeground,
+                            onTap: () => _filterBy(f),
+                            child: FocusTarget(
+                              onPressed: () => _filterBy(f),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _filterBy(f),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  child: Text(
+                                    label,
+                                    style: DuvetType.label.copyWith(
+                                      color: _filter == f ? tokens.accentText : colors.mutedForeground,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1494,22 +1966,81 @@ class _MyFilesPageState extends State<MyFilesPage> {
                     ),
                   ),
                 ),
+                if (picking && shown.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Semantics(
+                      container: true,
+                      checked: allPicked,
+                      label: l10n.storageSelectAll,
+                      excludeSemantics: true,
+                      onTap: pickAll,
+                      child: FocusTarget(
+                        onPressed: pickAll,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: pickAll,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                SquareCheck(checked: allPicked),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.storageSelectAll,
+                                        style: DuvetType.label.copyWith(color: colors.foreground),
+                                      ),
+                                      // What this storage holds.
+                                      Text(
+                                        '${l10n.chatFileCount(files.length)} · ${formatBytes(files.fold(0, (a, f) => a + f.sizeBytes))}',
+                                        style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (files == null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: LoadingSkeleton(
-                      label: 'Loading files',
+                      label: l10n.storageFilesLoading,
                       children: [for (final f in placeholderFiles) FileRow(file: f)],
                     ),
                   )
                 else if (shown.isEmpty)
-                  const ListNote('No files')
+                  ListNote(l10n.storageNoFiles)
                 else
                   for (final f in shown)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: FileRow(file: f, onDelete: () => _delete(f)),
+                      child: FileRow(
+                        file: f,
+                        onDelete: () => _delete(f),
+                        picked: picking ? _picked.contains(f.id) : null,
+                        onPick: () => _pick(f.id),
+                      ),
                     ),
+                // Every file, wherever it is, as the desktop offers it on its whole list.
+                if (location == null && files != null && files.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                    child: DuvetButton(
+                      label: l10n.storageDeleteAll,
+                      variant: ButtonVariant.destructive,
+                      expand: true,
+                      onPressed: () => _deleteAll(files.length),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1517,8 +2048,28 @@ class _MyFilesPageState extends State<MyFilesPage> {
             top: 0,
             left: 0,
             right: 0,
-            child: GlassTopBar(title: const Text('Attachments'), onBack: () => Navigator.of(context).maybePop()),
+            child: GlassTopBar(
+              title: Text(l10n.settingsSectionAttachments),
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
           ),
+          if (picked.isNotEmpty)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: padding.bottom + 16,
+              child: PickBar(
+                count: picked.length,
+                bytes: picked.fold(0, (a, f) => a + f.sizeBytes),
+                onClear: () => setState(_picked.clear),
+                note: transfer != null
+                    ? l10n.storageWaitTransfer
+                    : tooMany
+                    ? l10n.storagePickMax(maxPickedFiles)
+                    : null,
+                onMove: transfer != null || tooMany ? null : _movePicked,
+              ),
+            ),
         ],
       ),
     ).readable;
@@ -1526,12 +2077,7 @@ class _MyFilesPageState extends State<MyFilesPage> {
 }
 
 /// Asks before deleting files for good: one of the user's, by default.
-Future<bool> confirmFileDelete(
-  BuildContext context,
-  String title, {
-  String body = 'It goes from every message it’s in. This can’t be undone.',
-  String action = 'Delete file',
-}) async =>
+Future<bool> confirmFileDelete(BuildContext context, String title, {String? body, String? action}) async =>
     await showGlassDialogSheet<bool>(
       context,
       label: title,
@@ -1543,16 +2089,23 @@ Future<bool> confirmFileDelete(
           children: [
             Text(title, style: DuvetType.titleSans.copyWith(color: context.theme.colors.foreground)),
             const SizedBox(height: 12),
-            Text(body, style: DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground)),
+            Text(
+              body ?? context.l10n.storageDeleteFileBody,
+              style: DuvetType.snippet.copyWith(color: context.theme.colors.mutedForeground),
+            ),
             const SizedBox(height: 24),
             DuvetButton(
-              label: action,
+              label: action ?? context.l10n.storageDeleteFile,
               variant: ButtonVariant.destructive,
               expand: true,
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),
-            DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+            DuvetButton(
+              label: context.l10n.commonCancel,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),
@@ -1573,53 +2126,75 @@ class FileRow extends StatelessWidget {
 
   /// After the size and date, e.g. why it can't be deleted alone.
   final String? note;
-  const FileRow({required this.file, this.onDelete, this.note, super.key});
+
+  /// Picked to move: its box before it, and a tap on the row picks it or not. Null for a row without one.
+  final bool? picked;
+  final VoidCallback? onPick;
+  const FileRow({required this.file, this.onDelete, this.note, this.picked, this.onPick, super.key});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final f = file;
+    final details = [formatBytes(f.sizeBytes), shortTime(f.createdAt), ?note].join(' · ');
+    final body = Row(
+      children: [
+        if (picked case final picked?) ...[SquareCheck(checked: picked), const SizedBox(width: 12)],
+        ClipRRect(
+          borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+          child: Container(
+            width: 48,
+            height: 48,
+            color: colors.secondary,
+            child: f.isImage
+                ? Image(
+                    image: cachedImage(f.url, cacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).round()),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Icon(FLucideIcons.image, color: colors.foreground),
+                  )
+                : Icon(f.isAudio ? FLucideIcons.mic : FLucideIcons.fileText, color: colors.foreground),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                f.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DuvetType.rowTitle.copyWith(fontSize: 15, color: colors.foreground),
+              ),
+              Text(details, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
+            ],
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-            child: Container(
-              width: 48,
-              height: 48,
-              color: colors.secondary,
-              child: f.isImage
-                  ? Image(
-                      image: cachedImage(f.url, cacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).round()),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Icon(FLucideIcons.image, color: colors.foreground),
-                    )
-                  : Icon(f.isAudio ? FLucideIcons.mic : FLucideIcons.fileText, color: colors.foreground),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  f.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DuvetType.rowTitle.copyWith(fontSize: 15, color: colors.foreground),
-                ),
-                Text(
-                  [formatBytes(f.sizeBytes), shortTime(f.createdAt), ?note].join(' · '),
-                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-                ),
-              ],
-            ),
+            child: picked == null
+                ? body
+                : Semantics(
+                    container: true,
+                    checked: picked,
+                    label: '${f.name}, $details',
+                    excludeSemantics: true,
+                    onTap: onPick,
+                    child: FocusTarget(
+                      onPressed: onPick,
+                      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onPick, child: body),
+                    ),
+                  ),
           ),
           if (onDelete != null)
             IconAction(
               icon: FLucideIcons.trash2,
-              label: 'Delete ${f.name}',
+              label: context.l10n.storageDeleteNamed(f.name),
               color: colors.mutedForeground,
               onPressed: onDelete,
             ),
@@ -1655,9 +2230,9 @@ class StorageMeter extends StatelessWidget {
     final tokens = context.duvet;
     final max = storage.max <= 0 ? 1 : storage.max;
     final parts = [
-      (images, colors.foreground, 'Images'),
-      (files, colors.mutedForeground, 'Files'),
-      (voice, tokens.grabber, 'Voice'),
+      (images, colors.foreground, context.l10n.storageKindImages),
+      (files, colors.mutedForeground, context.l10n.storageFiles),
+      (voice, tokens.grabber, context.l10n.storageVoice),
     ];
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1669,8 +2244,7 @@ class StorageMeter extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            '${title == null ? '' : '$title: '}${formatBytes(storage.used)} of ${formatBytes(storage.max)} used: '
-            'images ${formatBytes(images)}, files ${formatBytes(files)}, voice ${formatBytes(voice)}',
+            '${title == null ? '' : '$title: '}${context.l10n.storageMeterLabel(formatBytes(storage.used), formatBytes(storage.max), formatBytes(images), formatBytes(files), formatBytes(voice))}',
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1688,9 +2262,12 @@ class StorageMeter extends StatelessWidget {
                   style: (big ? DuvetType.titleSans : DuvetType.rowTitle).copyWith(color: colors.foreground),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'of ${formatBytes(storage.max)} used',
-                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                // Wraps when large text leaves no room beside the size, as the bucket's meter's does.
+                Flexible(
+                  child: Text(
+                    context.l10n.storageOfUsed(formatBytes(storage.max)),
+                    style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                  ),
                 ),
               ],
             ),
@@ -1752,15 +2329,16 @@ class BucketMeter extends StatelessWidget {
   final bool big;
 
   /// Before the bucket's name: whose storage it is.
-  final String title;
-  const BucketMeter({required this.bucket, this.big = false, this.title = 'Your own storage', super.key});
+  final String? title;
+  const BucketMeter({required this.bucket, this.big = false, this.title, super.key});
 
   @override
   Widget build(BuildContext context) {
+    final title = this.title ?? context.l10n.storageYourOwn;
     final colors = context.theme.colors;
     final tokens = context.duvet;
     final max = bucket.max;
-    final of = max == null ? 'used · no quota' : 'of ${formatBytes(max)} used';
+    final of = max == null ? context.l10n.storageUsedNoQuota : context.l10n.storageOfUsed(formatBytes(max));
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1826,14 +2404,135 @@ class BucketMeter extends StatelessWidget {
 
 /// You: the profile card (Edit), friends and status, then the settings in
 /// the desktop's sections (#284, SettingsScreen.svelte), each a page of its
-/// own: My account, Attachments, Security, Audio, Appearance, then Developer
-/// apart, and Sign out. The desktop's Activity privacy (its app's alone) and
-/// S3 buckets (added and edited there) have nothing here to hold.
+/// own: My account, Attachments, Security, Devices, Audio, Appearance, then
+/// Developer and Licenses (#401) apart, and Sign out. The desktop's Activity
+/// privacy (its app's alone) has nothing here to hold, and its S3 buckets are
+/// on Attachments, with the files they keep.
 class YouTab extends StatefulWidget {
   const YouTab({super.key});
 
   @override
   State<YouTab> createState() => _YouTabState();
+}
+
+/// What shows beside the user's name (mobile#435): an emoji from the picker, a line of text, Save and Clear.
+class _CustomStatusSheet extends StatefulWidget {
+  final ChatRepository repository;
+  final CustomStatus? initial;
+  const _CustomStatusSheet({required this.repository, this.initial});
+
+  @override
+  State<_CustomStatusSheet> createState() => _CustomStatusSheetState();
+}
+
+class _CustomStatusSheetState extends State<_CustomStatusSheet> {
+  late final _text = TextEditingController(text: widget.initial?.text);
+  late String? _emoji = widget.initial?.emoji;
+  var _saving = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  // The Unicode emojis, then the user's Spaces' own.
+  Future<void> _pickEmoji() async {
+    final repository = widget.repository;
+    final choice = await showEmojiPicker(
+      context,
+      customEmojis: repository.customEmojis(),
+      stickers: Future.value(const []),
+      spaces: repository.spaces.value,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case PickedEmoji(:final emoji):
+        setState(() => _emoji = emoji);
+      case PickedCustomEmoji(:final emoji):
+        setState(() => _emoji = emoji.id);
+      case PickedSticker() || PickedGif() || null:
+    }
+  }
+
+  // Saves [status], or clears it (null); a refusal says the API's words.
+  Future<void> _save(CustomStatus? status) async {
+    setState(() => _saving = true);
+    try {
+      await widget.repository.setCustomStatus(status);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      _toast(context, e is ActionFailed ? e.message : context.l10n.statusSetFailed);
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final status = CustomStatus.of(_text.text, _emoji);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.l10n.statusCustomTitle, style: DuvetType.title.copyWith(color: colors.foreground)),
+          const SizedBox(height: 16),
+          DuvetTextField(
+            label: context.l10n.statusCustomTextLabel,
+            hint: context.l10n.statusHint,
+            controller: _text,
+            helper: context.l10n.commonCharsOf(_text.text.runes.length, maxStatusTextLength),
+            inputFormatters: [CodePointLimit(maxStatusTextLength)],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {}),
+            trailing: Semantics(
+              button: true,
+              label: _emoji == null ? context.l10n.statusCustomEmojiPick : context.l10n.statusChangeEmoji,
+              excludeSemantics: true,
+              onTap: _pickEmoji,
+              child: FocusTarget(
+                onPressed: _pickEmoji,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _pickEmoji,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: switch (_emoji) {
+                        final emoji? => Text.rich(
+                          TextSpan(
+                            children: statusSpans(context, CustomStatus(emoji: emoji), const TextStyle(), size: 22),
+                          ),
+                        ),
+                        null => Icon(FLucideIcons.smilePlus, size: 22, color: colors.mutedForeground),
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          DuvetButton(
+            label: context.l10n.commonSave,
+            variant: ButtonVariant.primary,
+            expand: true,
+            busy: _saving,
+            onPressed: status == null ? null : () => _save(status),
+          ),
+          const SizedBox(height: 12),
+          DuvetButton(
+            label: context.l10n.commonClear,
+            expand: true,
+            onPressed: _saving || widget.initial == null ? null : () => _save(null),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _YouTabState extends State<YouTab> {
@@ -1851,7 +2550,7 @@ class _YouTabState extends State<YouTab> {
     try {
       await repository.setStatus(status);
     } catch (e) {
-      if (mounted) _toast(context, e is ActionFailed ? e.message : 'Couldn’t change your status');
+      if (mounted) _toast(context, e is ActionFailed ? e.message : context.l10n.statusChangeFailed);
     } finally {
       if (mounted) setState(() => _choosing = null);
     }
@@ -1887,7 +2586,7 @@ class _YouTabState extends State<YouTab> {
           onPressed: () => _push(page),
         );
         return LargeTitlePage(
-          title: 'You',
+          title: context.l10n.shellYou,
           titleLeading: const AppIcon(size: 32),
           titleTrailing: const LiveIndicator(),
           slivers: [
@@ -1926,69 +2625,143 @@ class _YouTabState extends State<YouTab> {
                                   '@${profile.username}',
                                   style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                                 ),
+                                if (profile.customStatus case final status?)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text.rich(
+                                      TextSpan(
+                                        children: statusSpans(
+                                          context,
+                                          status,
+                                          DuvetType.caption.copyWith(color: colors.foreground),
+                                          size: 15,
+                                        ),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
                           // My account, as the desktop's head opens it.
-                          DuvetButton(label: 'Edit', onPressed: () => _push(const EditProfilePage())),
+                          DuvetButton(label: context.l10n.commonEdit, onPressed: () => _push(const EditProfilePage())),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
                     panel([
                       GlassRow(
-                        label: 'Friends',
+                        label: context.l10n.peopleFriends,
                         detail: repository.friends.value.incoming.isEmpty
                             ? null
-                            : '${repository.friends.value.incoming.length} waiting',
+                            : context.l10n.peopleWaitingCount(repository.friends.value.incoming.length),
                         onPressed: () => _push(const FriendsPage()),
                       ),
                     ]),
                     // What others see while you're connected.
-                    const Overline('Status'),
+                    Overline(context.l10n.statusCustomTextLabel),
                     Segmented<Presence>(
-                      label: 'Status',
+                      label: context.l10n.statusCustomTextLabel,
                       value: _choosing ?? profile.status,
-                      options: const {Presence.online: 'Online', Presence.doNotDisturb: 'Do not disturb'},
+                      options: {
+                        Presence.online: context.l10n.peoplePresenceOnline,
+                        Presence.doNotDisturb: context.l10n.peoplePresenceDnd,
+                      },
                       onChanged: _setStatus,
                     ),
-                    const Overline('Settings'),
+                    // What shows beside the user's name (mobile#435).
+                    const SizedBox(height: 12),
                     panel([
-                      section('My account', FLucideIcons.user, const Color(0xFF5E6380), const EditProfilePage()),
-                      section('Attachments', FLucideIcons.paperclip, const Color(0xFF0B6FE8), const MyFilesPage()),
+                      GlassRow(
+                        icon: FLucideIcons.smilePlus,
+                        label: context.l10n.statusCustomTitle,
+                        onPressed: () => showGlassDialogSheet<void>(
+                          context,
+                          label: context.l10n.statusCustomTitle,
+                          builder: (_) => _CustomStatusSheet(repository: repository, initial: profile.customStatus),
+                        ),
+                      ),
+                    ]),
+                    Overline(context.l10n.shellSettings),
+                    panel([
                       section(
-                        'Security',
+                        context.l10n.settingsSectionAccount,
+                        FLucideIcons.user,
+                        const Color(0xFF5E6380),
+                        const EditProfilePage(),
+                      ),
+                      section(
+                        context.l10n.settingsSectionAttachments,
+                        FLucideIcons.paperclip,
+                        const Color(0xFF0B6FE8),
+                        const MyFilesPage(),
+                      ),
+                      section(
+                        context.l10n.settingsSectionSecurity,
                         FLucideIcons.shield,
                         const Color(0xFF2F9E62),
                         const SecurityPage(),
-                        detail: profile.emailVerified ? null : 'Email not verified',
+                        detail: profile.emailVerified ? null : context.l10n.settingsEmailUnverified,
+                      ),
+                      // The account's devices, after its security (Task 25).
+                      section(
+                        context.l10n.e2eDevices,
+                        FLucideIcons.monitorSmartphone,
+                        const Color(0xFF7A5AF8),
+                        const DevicesPage(),
                       ),
                       if (sounds != null || voicePrefs != null)
                         section(
-                          'Audio',
+                          context.l10n.settingsSectionAudio,
                           FLucideIcons.volume2,
                           const Color(0xFFF97316),
                           AudioPage(sounds: sounds, prefs: voicePrefs),
                         ),
-                      section('Appearance', FLucideIcons.palette, const Color(0xFF2F4CFF), const AppearancePage()),
+                      section(
+                        context.l10n.settingsSectionAppearance,
+                        FLucideIcons.palette,
+                        const Color(0xFF2F4CFF),
+                        const AppearancePage(),
+                      ),
                     ]),
                     // Apart, as the desktop's.
                     const SizedBox(height: 16),
                     panel([
                       section(
-                        'Developer',
+                        context.l10n.settingsGroupDeveloper,
                         FLucideIcons.code,
                         const Color(0xFF5F45B5),
                         const DeveloperPage(),
                         detail: switch (repository.teamInvites.value.length) {
                           0 => null,
-                          1 => '1 invite',
-                          final n => '$n invites',
+                          1 => context.l10n.devInviteCount(1),
+                          final n => context.l10n.devInviteCount(n),
                         },
+                      ),
+                      // Flutter's page of what the app ships under others' licences, with the notices its build
+                      // leaves out (lib/licenses.dart, #401).
+                      GlassRow(
+                        label: context.l10n.authLicenses,
+                        leading: const _SectionTile(icon: FLucideIcons.scale, color: Color(0xFF6B7280)),
+                        onPressed: () => showLicensePage(
+                          context: context,
+                          applicationName: 'Duvet',
+                          applicationVersion: appBuildName,
+                          applicationIcon: const AppIcon(size: 48),
+                          useRootNavigator: true,
+                        ),
                       ),
                     ]),
                     const SizedBox(height: 16),
-                    panel([GlassRow(label: 'Sign out', destructive: true, onPressed: repository.logOut)]),
+                    // Asks first: signing out keeps this device's data, which deleting is beside it (decision 13).
+                    panel([
+                      GlassRow(
+                        label: context.l10n.settingsSignOut,
+                        destructive: true,
+                        onPressed: () => signOut(context),
+                      ),
+                    ]),
                   ],
                 ),
               ),
@@ -2040,18 +2813,18 @@ class _SecurityPageState extends State<SecurityPage> {
     if (_sendingReset) return;
     final sure = await confirmDestructive(
       context,
-      title: 'Reset your password?',
-      body: 'We’ll email you a link to set a new one. Your password stays as it is until you do.',
-      action: 'Send link',
+      title: context.l10n.authResetQuestion,
+      body: context.l10n.authResetQuestionBody,
+      action: context.l10n.authSendLink,
       destructive: false,
     );
     if (!sure || !mounted) return;
     setState(() => _sendingReset = true);
     try {
       await context.repository.sendResetPasswordEmail();
-      if (mounted) _toast(context, 'We emailed you a link to set a new password');
+      if (mounted) _toast(context, context.l10n.authResetEmailed);
     } catch (e) {
-      if (mounted) _toast(context, e is ActionFailed ? e.message : 'Couldn’t send the link');
+      if (mounted) _toast(context, e is ActionFailed ? e.message : context.l10n.authSendLinkFailed);
     } finally {
       if (mounted) setState(() => _sendingReset = false);
     }
@@ -2063,7 +2836,7 @@ class _SecurityPageState extends State<SecurityPage> {
     return ValueListenableBuilder(
       valueListenable: context.repository.profile,
       builder: (context, profile, _) => AdminPage(
-        title: 'Security',
+        title: context.l10n.settingsSectionSecurity,
         children: [
           AdminPanel(
             children: [
@@ -2075,7 +2848,10 @@ class _SecurityPageState extends State<SecurityPage> {
                       ExcludeSemantics(child: Icon(FLucideIcons.mailCheck, size: 24, color: context.duvet.live)),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text('Email verified', style: DuvetType.label.copyWith(color: colors.foreground)),
+                        child: Text(
+                          context.l10n.authVerifyDoneTitle,
+                          style: DuvetType.label.copyWith(color: colors.foreground),
+                        ),
                       ),
                     ],
                   ),
@@ -2083,22 +2859,26 @@ class _SecurityPageState extends State<SecurityPage> {
               else
                 GlassRow(
                   icon: FLucideIcons.mail,
-                  label: 'Verify your email',
-                  detail: 'Not verified yet',
+                  label: context.l10n.authVerifyYourEmail,
+                  detail: context.l10n.authNotVerifiedYet,
                   onPressed: () => _push(const VerifyEmailPage()),
                 ),
             ],
           ),
-          const Overline('Sign-in'),
+          Overline(context.l10n.settingsSignInTitle),
           AdminPanel(
             children: [
               GlassRow(
                 icon: FLucideIcons.keyRound,
-                label: 'Reset password',
-                detail: _sendingReset ? 'Sending…' : null,
+                label: context.l10n.authResetSubmit,
+                detail: _sendingReset ? context.l10n.commonSending : null,
                 onPressed: _sendResetPassword,
               ),
-              GlassRow(icon: FLucideIcons.mail, label: 'Change email', onPressed: () => _push(const ChangeEmailPage())),
+              GlassRow(
+                icon: FLucideIcons.mail,
+                label: context.l10n.authChangeEmail,
+                onPressed: () => _push(const ChangeEmailPage()),
+              ),
             ],
           ),
         ],
@@ -2120,53 +2900,63 @@ class AppearancePage extends StatelessWidget {
     final voicePrefs = VoicePrefsScope.maybeOf(context);
     final colors = context.theme.colors;
     return AdminPage(
-      title: 'Appearance',
+      title: context.l10n.settingsSectionAppearance,
       children: [
-        const Overline('Theme'),
+        Overline(context.l10n.settingsThemeTitle),
         Segmented<ThemeMode>(
-          label: 'Theme',
+          label: context.l10n.settingsThemeTitle,
           value: appearance.value,
-          options: const {ThemeMode.system: 'System', ThemeMode.light: 'Light', ThemeMode.dark: 'Dark'},
+          options: {
+            ThemeMode.system: context.l10n.settingsThemeSystem,
+            ThemeMode.light: context.l10n.settingsThemeLight,
+            ThemeMode.dark: context.l10n.settingsThemeDark,
+          },
           onChanged: appearance.set,
         ),
         // The desktop's Messages: bubbles, or its flat rows.
-        const Overline('Messages'),
+        Overline(context.l10n.searchMessages),
         Segmented<MessageLayout>(
-          label: 'Message layout',
+          label: context.l10n.settingsMessageLayout,
           value: appearance.messageLayout,
-          options: const {MessageLayout.bubbles: 'Bubbles', MessageLayout.flat: 'Flat rows'},
+          options: {
+            MessageLayout.bubbles: context.l10n.settingsMessagesBubbles,
+            MessageLayout.flat: context.l10n.settingsMessagesFlat,
+          },
           onChanged: appearance.setMessageLayout,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            'Flat rows fit more on screen; bubbles are easier to follow.',
+            context.l10n.settingsMessagesNote,
             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
           ),
         ),
-        const Overline('Reply to a message'),
+        Overline(context.l10n.settingsReplyGesture),
         _ReplyGesturePicker(value: appearance.replyGesture, onChanged: appearance.setReplyGesture),
-        const Overline('Code blocks'),
+        Overline(context.l10n.settingsCodeTitle),
         AdminPanel(
           children: [
             GlassRow(
-              label: 'Code theme',
-              detail: appearance.codeTheme == null ? 'GitHub' : 'Custom',
-              onPressed: () =>
-                  showGlassDialogSheet<void>(context, label: 'Code theme', builder: (_) => const _CodeThemeSheet()),
+              label: context.l10n.settingsCodeTheme,
+              detail: appearance.codeTheme == null ? 'GitHub' : context.l10n.settingsCodeThemeCustom,
+              onPressed: () => showGlassDialogSheet<void>(
+                context,
+                label: context.l10n.settingsCodeTheme,
+                builder: (_) => const _CodeThemeSheet(),
+              ),
             ),
           ],
         ),
         const _LauncherIconPicker(),
         if (voicePrefs != null) ...[
-          const Overline('Voice'),
+          Overline(context.l10n.settingsVoiceTitle),
           ListenableBuilder(
             listenable: voicePrefs,
             builder: (context, _) => AdminPanel(
               children: [
                 SettingToggle(
-                  label: 'Faces in voice',
-                  detail: 'Voice tiles show everyone’s animated face instead of their picture',
+                  label: context.l10n.settingsVoiceFaces,
+                  detail: context.l10n.settingsVoiceFacesDetail,
                   value: voicePrefs.facesInVoice,
                   onChanged: voicePrefs.setFacesInVoice,
                 ),
@@ -2213,7 +3003,7 @@ class _CodeThemeSheetState extends State<_CodeThemeSheet> {
       await appearance.applyCodeTheme(_url.text);
     } catch (e) {
       debugPrint('code theme: $e');
-      if (mounted) setState(() => _error = 'Couldn’t read a VS Code theme there');
+      if (mounted) setState(() => _error = context.l10n.settingsCodeThemeReadFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2228,8 +3018,11 @@ class _CodeThemeSheetState extends State<_CodeThemeSheet> {
     final surface = dark ? Duvet.dark : Duvet.light;
     final style = DuvetType.code.copyWith(fontSize: 13, height: 1.5, color: surface.foreground);
     final where = theme == null
-        ? 'GitHub’s colors, as on the desktop'
-        : ['Used in ${dark ? 'dark' : 'light'} mode', if (ownBubble.onDark == dark) 'and on your bubbles'].join(' ');
+        ? context.l10n.settingsCodeThemeGithub
+        : [
+            context.l10n.settingsCodeThemeUsedIn(dark ? 'dark' : 'light'),
+            if (ownBubble.onDark == dark) context.l10n.settingsCodeThemeOnBubbles,
+          ].join(' ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
@@ -2238,16 +3031,13 @@ class _CodeThemeSheetState extends State<_CodeThemeSheet> {
         children: [
           Semantics(
             header: true,
-            child: Text('Code theme', style: DuvetType.title.copyWith(color: colors.foreground)),
+            child: Text(context.l10n.settingsCodeTheme, style: DuvetType.title.copyWith(color: colors.foreground)),
           ),
           const SizedBox(height: 4),
-          Text(
-            'A VS Code color theme’s JSON, by its link.',
-            style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
-          ),
+          Text(context.l10n.settingsCodeThemeLead, style: DuvetType.snippet.copyWith(color: colors.mutedForeground)),
           const SizedBox(height: 16),
           DuvetTextField(
-            label: 'Theme link',
+            label: context.l10n.settingsCodeThemeLink,
             controller: _url,
             hint: 'https://…/theme.json',
             error: _error,
@@ -2258,7 +3048,7 @@ class _CodeThemeSheetState extends State<_CodeThemeSheet> {
           const SizedBox(height: 16),
           // The theme's own surface, not the app's: its colors are made for it.
           Semantics(
-            label: 'Preview. $where',
+            label: context.l10n.settingsCodeThemePreview(where),
             excludeSemantics: true,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -2278,12 +3068,18 @@ class _CodeThemeSheetState extends State<_CodeThemeSheet> {
             child: Text(where, style: DuvetType.caption.copyWith(color: colors.mutedForeground)),
           ),
           const SizedBox(height: 16),
-          DuvetButton(label: 'Apply', variant: ButtonVariant.primary, expand: true, busy: _busy, onPressed: _apply),
+          DuvetButton(
+            label: context.l10n.commonApply,
+            variant: ButtonVariant.primary,
+            expand: true,
+            busy: _busy,
+            onPressed: _apply,
+          ),
           if (theme != null) ...[
             const SizedBox(height: 8),
             Center(
               child: TextAction(
-                label: 'Use the default',
+                label: context.l10n.settingsUseDefault,
                 onPressed: () {
                   _url.clear();
                   setState(() => _error = null);
@@ -2311,10 +3107,10 @@ class _ReplyGesturePicker extends StatefulWidget {
 }
 
 class _ReplyGesturePickerState extends State<_ReplyGesturePicker> with SingleTickerProviderStateMixin {
-  static const _options = {
-    ReplyGesture.swipeLeft: 'Swipe left',
-    ReplyGesture.swipeRight: 'Swipe right',
-    ReplyGesture.doubleTap: 'Double tap',
+  static Map<ReplyGesture, String> get _options => {
+    ReplyGesture.swipeLeft: deviceL10n.settingsSwipeLeft,
+    ReplyGesture.swipeRight: deviceL10n.settingsSwipeRight,
+    ReplyGesture.doubleTap: deviceL10n.settingsDoubleTap,
   };
 
   // A moment of each gesture that reads at a glance, for those held still.
@@ -2365,7 +3161,7 @@ class _ReplyGesturePickerState extends State<_ReplyGesturePicker> with SingleTic
     final still = MediaQuery.disableAnimationsOf(context);
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusButton));
     return Semantics(
-      label: 'Reply to a message',
+      label: context.l10n.settingsReplyGesture,
       explicitChildNodes: true,
       child: Row(
         children: [
@@ -2380,45 +3176,48 @@ class _ReplyGesturePickerState extends State<_ReplyGesturePicker> with SingleTic
                 label: text,
                 excludeSemantics: true,
                 onTap: () => widget.onChanged(gesture),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    widget.onChanged(gesture);
-                  },
-                  child: AnimatedContainer(
-                    duration: still ? Duration.zero : DuvetTokens.pressOut,
-                    height: 104,
-                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-                    decoration: BoxDecoration(
-                      color: gesture == widget.value ? tokens.selectedFill : colors.secondary,
-                      borderRadius: radius,
-                      boxShadow: gesture == widget.value ? tokens.shadowControl : null,
-                    ),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: gesture == widget.value
-                              ? AnimatedBuilder(
-                                  animation: _loop,
-                                  builder: (context, _) =>
-                                      _ReplyGestureDemo(gesture: gesture, t: _loop.value, picked: true),
-                                )
-                              : _ReplyGestureDemo(gesture: gesture, t: _pose, picked: false),
-                        ),
-                        const SizedBox(height: 8),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            text,
-                            maxLines: 1,
-                            style: DuvetType.label.copyWith(
-                              fontSize: 14,
-                              color: gesture == widget.value ? colors.foreground : colors.mutedForeground,
+                child: FocusTarget(
+                  onPressed: () => widget.onChanged(gesture),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      widget.onChanged(gesture);
+                    },
+                    child: AnimatedContainer(
+                      duration: still ? Duration.zero : DuvetTokens.pressOut,
+                      height: 104,
+                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                      decoration: BoxDecoration(
+                        color: gesture == widget.value ? tokens.selectedFill : colors.secondary,
+                        borderRadius: radius,
+                        boxShadow: gesture == widget.value ? tokens.shadowControl : null,
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: gesture == widget.value
+                                ? AnimatedBuilder(
+                                    animation: _loop,
+                                    builder: (context, _) =>
+                                        _ReplyGestureDemo(gesture: gesture, t: _loop.value, picked: true),
+                                  )
+                                : _ReplyGestureDemo(gesture: gesture, t: _pose, picked: false),
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              text,
+                              maxLines: 1,
+                              style: DuvetType.label.copyWith(
+                                fontSize: 14,
+                                color: gesture == widget.value ? colors.foreground : colors.mutedForeground,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2474,9 +3273,9 @@ class _LauncherIconPickerState extends State<_LauncherIconPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Overline('App icon'),
+        Overline(context.l10n.settingsAppIcon),
         Semantics(
-          label: 'App icon',
+          label: context.l10n.settingsAppIcon,
           explicitChildNodes: true,
           child: Row(
             children: [
@@ -2528,7 +3327,7 @@ class _LauncherIconPickerState extends State<_LauncherIconPicker> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            'Your home screen shows it once you close Duvet. Some launchers need a restart first.',
+            context.l10n.settingsAppIconNote,
             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
           ),
         ),

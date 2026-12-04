@@ -3,16 +3,21 @@ import 'package:forui/forui.dart';
 
 import 'data/models.dart';
 import 'data/repository.dart';
+import 'data/scope.dart';
+import 'e2e/engine.dart' show EngineStage;
+import 'l10n/l10n.dart';
 import 'people.dart' show showProfileSheet;
+import 'space_admin.dart' show mayRemove;
 import 'theme.dart';
+import 'voice_room.dart' show showVoiceModeration;
 import 'widgets/avatar.dart';
 import 'widgets/glass.dart';
 import 'widgets/rows.dart';
 import 'widgets/sheets.dart' show LoadingSkeleton, placeholderLines, placeholderNames;
 import 'widgets/skeleton.dart' show Bone;
 
-/// What a member's row can do.
-enum MemberAction { mention, message }
+/// What a member's row can do: in an encrypted conversation, share its history with them too (Task 31).
+enum MemberAction { mention, message, shareHistory }
 
 /// The chat's members in a glass sheet, by presence, with search. Answers the
 /// member and what to do with them, picked from their profile, or null.
@@ -22,7 +27,7 @@ Future<(Member, MemberAction)?> showMembersSheet(
   required ChatTarget target,
 }) => showGlassSheet<(Member, MemberAction)>(
   context,
-  label: 'Members',
+  label: context.l10n.peopleMembersTitle,
   initialSize: 0.7,
   builder: (context, scroll) => _MembersSheet(
     repository: repository,
@@ -56,7 +61,7 @@ class _MembersPanelState extends State<MembersPanel> {
   Widget build(BuildContext context) => Semantics(
     container: true,
     explicitChildNodes: true,
-    label: 'Members',
+    label: context.l10n.peopleMembersTitle,
     child: SafeArea(
       left: false,
       right: false,
@@ -119,12 +124,12 @@ class _MembersSheetState extends State<_MembersSheet> {
           return Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text('Couldn’t load members', style: TextStyle(color: colors.mutedForeground)),
+              Text(context.l10n.peopleMembersLoadFailed, style: TextStyle(color: colors.mutedForeground)),
               const SizedBox(height: 12),
               FButton(
                 mainAxisSize: MainAxisSize.min,
                 onPress: () => setState(() => _members = widget.repository.members(widget.target, refresh: true)),
-                child: const Text('Try again'),
+                child: Text(context.l10n.commonTryAgain),
               ),
             ],
           );
@@ -135,9 +140,9 @@ class _MembersSheetState extends State<_MembersSheet> {
             controller: widget.scroll,
             padding: EdgeInsets.zero,
             children: [
-              const SheetTitle(title: 'Members'),
+              SheetTitle(title: context.l10n.peopleMembersTitle),
               LoadingSkeleton(
-                label: 'Loading members',
+                label: context.l10n.peopleMembersLoading,
                 children: [
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -200,11 +205,19 @@ class _MembersSheetState extends State<_MembersSheet> {
               for (final m in shown)
                 if (away(m)) m,
             ]..sort(_byName);
-            final offline = (rest.every((m) => of(m) == Presence.offline) ? 'Offline' : 'Members', rest);
+            final offline = (
+              rest.every((m) => of(m) == Presence.offline)
+                  ? context.l10n.peoplePresenceOffline
+                  : context.l10n.peopleMembersTitle,
+              rest,
+            );
             final List<(String, List<Member>)> groups;
             if (spaceId == null) {
               groups = [
-                for (final (p, label) in const [(Presence.online, 'Online'), (Presence.doNotDisturb, 'Do not disturb')])
+                for (final (p, label) in [
+                  (Presence.online, context.l10n.peoplePresenceOnline),
+                  (Presence.doNotDisturb, context.l10n.peoplePresenceDnd),
+                ])
                   (
                     label,
                     [
@@ -233,7 +246,7 @@ class _MembersSheetState extends State<_MembersSheet> {
                 for (final (role, members)
                     in hoisted.values.toList()..sort((a, b) => b.$1.position.compareTo(a.$1.position)))
                   (role.name, members..sort(_byName)),
-                ('Online', connected..sort(_byName)),
+                (context.l10n.peoplePresenceOnline, connected..sort(_byName)),
                 offline,
               ];
             }
@@ -245,14 +258,16 @@ class _MembersSheetState extends State<_MembersSheet> {
               slivers: [
                 SliverToBoxAdapter(
                   child: SheetTitle(
-                    title: 'Members',
-                    caption: widget.target is RoomTarget ? '$online online · ${all.length}' : '${all.length}',
+                    title: context.l10n.peopleMembersTitle,
+                    caption: widget.target is RoomTarget
+                        ? context.l10n.peopleOnlineOfAll(online, all.length)
+                        : '${all.length}',
                   ),
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: SearchField(controller: _search, hint: 'Search members'),
+                    child: SearchField(controller: _search, hint: context.l10n.spaceMembersSearch),
                   ),
                 ),
                 if (shown.isEmpty)
@@ -260,7 +275,9 @@ class _MembersSheetState extends State<_MembersSheet> {
                     child: Padding(
                       padding: const EdgeInsets.all(32),
                       child: Text(
-                        q.isEmpty ? 'No one here yet' : 'No members match “${_search.text.trim()}”',
+                        q.isEmpty
+                            ? context.l10n.peopleNoOneHereYet
+                            : context.l10n.peopleNoMembersMatch(_search.text.trim()),
                         textAlign: TextAlign.center,
                         style: DuvetType.body.copyWith(color: colors.mutedForeground),
                       ),
@@ -271,12 +288,9 @@ class _MembersSheetState extends State<_MembersSheet> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            '${label.toUpperCase()} — ${members.length}',
-                            style: DuvetType.overline.copyWith(color: colors.mutedForeground),
-                          ),
+                        child: OverlineText(
+                          '$label — ${members.length}',
+                          style: DuvetType.overline.copyWith(color: colors.mutedForeground),
                         ),
                       ),
                     ),
@@ -291,6 +305,10 @@ class _MembersSheetState extends State<_MembersSheet> {
                           me: widget.repository.profile.value?.id == members[i].userId,
                           owner: ownerId != null && ownerId == members[i].userId,
                           spaceId: spaceId,
+                          // A conversation's history goes from this device's own, once it's ready.
+                          canShareHistory:
+                              widget.target is ConversationTarget &&
+                              widget.repository.encryption.value.stage == EngineStage.ready,
                           onPicked: widget.onPicked,
                           roleColors: switch (widget.target) {
                             RoomTarget(:final spaceId) => nameColorsOf(
@@ -324,6 +342,9 @@ class _MemberRow extends StatelessWidget {
   final bool owner;
   final String? spaceId;
 
+  /// Their profile offers to share the conversation's history with them: an encrypted conversation's.
+  final bool canShareHistory;
+
   /// Their highest colored role's colors: they tint the name, or run across it as a gradient.
   final RoleColors? roleColors;
   final void Function(Member member, MemberAction action) onPicked;
@@ -335,15 +356,16 @@ class _MemberRow extends StatelessWidget {
     required this.onPicked,
     this.owner = false,
     this.spaceId,
+    this.canShareHistory = false,
     this.roleColors,
   });
 
   @override
   Widget build(BuildContext context) {
     final status = switch (presence) {
-      Presence.online => 'Online',
-      Presence.doNotDisturb => 'Do not disturb',
-      Presence.offline => 'Offline',
+      Presence.online => context.l10n.peoplePresenceOnline,
+      Presence.doNotDisturb => context.l10n.peoplePresenceDnd,
+      Presence.offline => context.l10n.peoplePresenceOffline,
       null => null,
     };
     // The status as the caption line, then who they are.
@@ -354,19 +376,48 @@ class _MemberRow extends StatelessWidget {
       if (member.isBot) 'bot',
       if (me) 'you',
     ].join(' · ');
+    // In a voice room of the Space: a moderator's options on a long press (mobile#416).
+    final repository = context.repository;
+    final voice = context.voice;
+    final spaceId = this.spaceId;
+    final inVoice =
+        spaceId != null &&
+        !me &&
+        (repository.spaces.value
+                .where((s) => s.id == spaceId)
+                .firstOrNull
+                ?.rooms
+                .any(
+                  (r) => r.kind == RoomKind.voice && voice.participants(r.id).any((p) => p.userId == member.userId),
+                ) ??
+            false);
+    final moderates =
+        inVoice &&
+        (mayRemove(repository, spaceId, member.userId, Perm.muteMembers) ||
+            mayRemove(repository, spaceId, member.userId, Perm.moveMembers));
     return Builder(
       builder: (rowContext) => GlassRow(
+        onLongPress: moderates
+            ? () => showVoiceModeration(rowContext, spaceId: spaceId, userId: member.userId, name: member.displayName)
+            : null,
         label: member.displayName,
         labelColors: roleColors,
         labelIcon: owner ? OwnerCrown(offline: isOffline(presence)) : null,
+        status: member.customStatus,
         detail: detail,
-        hint: me ? null : 'Double tap for options',
+        tapHint: me ? null : context.l10n.tapHintOptions,
         leading: PresenceAvatar(member: member, presence: presence, mobileOnly: mobileOnly, size: 48),
         banner: member.bannerUrl,
         bannerOffline: isOffline(presence),
         // Their profile over this sheet; it closes only for what's picked there.
         onPressed: () async {
-          final action = await showProfileSheet(context, member: member, spaceId: spaceId, canMention: true);
+          final action = await showProfileSheet(
+            context,
+            member: member,
+            spaceId: spaceId,
+            canMention: true,
+            canShareHistory: canShareHistory,
+          );
           if (action != null && context.mounted) onPicked(member, action);
         },
       ),

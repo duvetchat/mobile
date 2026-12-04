@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
 import 'account.dart';
+import 'l10n/l10n.dart';
 import 'login.dart';
 import 'theme.dart';
 import 'widgets/ghost_art.dart';
@@ -43,19 +44,19 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Talk with your people.',
+                    context.l10n.authWelcomeTagline,
                     textAlign: TextAlign.center,
                     style: DuvetType.body.copyWith(fontSize: 17, color: colors.mutedForeground),
                   ),
                   const Spacer(),
                   DuvetButton(
-                    label: 'Create account',
+                    label: context.l10n.authCreateAccount,
                     variant: ButtonVariant.primary,
                     expand: true,
                     onPressed: () => open(const SignUpScreen()),
                   ),
                   const SizedBox(height: 12),
-                  DuvetButton(label: 'Sign in', expand: true, onPressed: () => open(const LoginScreen())),
+                  DuvetButton(label: context.l10n.authSignIn, expand: true, onPressed: () => open(const LoginScreen())),
                 ],
               ),
             ),

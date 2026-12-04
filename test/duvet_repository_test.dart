@@ -10,6 +10,7 @@ import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
 import 'package:duvet/data/session_store.dart';
 import 'package:duvet/data/voice.dart';
+import 'package:duvet/e2e/notices.dart';
 import 'package:duvet_client/duvet.dart' as duvet;
 import 'package:duvet_client/http/router.dart' show ApiRouter;
 import 'package:fake_async/fake_async.dart';
@@ -27,23 +28,25 @@ const _avatar = '00000000-0000-4000-8000-0000000000aa';
 const _banner = '00000000-0000-4000-8000-0000000000bb';
 const _at = '2026-10-23T09:00:00Z';
 
-Map<String, dynamic> _user(String id, String username, {String? alias, String? avatar}) => {
+Map<String, dynamic> _user(String id, String username, {String? alias, String? avatar, String? bio}) => {
   'id': id,
   'username': username,
   'alias': alias,
   'avatar': avatar,
-  'custom': '',
+  'bio': bio,
   'status_id': 1,
   'created_at': _at,
   'updated_at': _at,
 };
 
+// Numbered by its ID, as an encrypted message's row: an honest API serves a conversation nothing else but its notices.
 Map<String, dynamic> _dm(String id, String author, String content, {String? nonce}) => {
   'id': id,
   'conversation_id': 'c-1',
   'author_id': author,
   'content': content,
   'type': 0,
+  'seq': int.parse(id),
   'nonce': nonce,
   'created_at': _at,
   'updated_at': _at,
@@ -68,6 +71,31 @@ Map<String, dynamic> _asset(String id, String spaceId, String name, String attac
   'attachment_id': attachmentId,
   'created_at': _at,
   'updated_at': _at,
+};
+
+/// The default stickers, as `GET /api/stickers/default` lists them: each file's path on the API, with its version.
+const _defaultPacks = <String, dynamic>{
+  'packs': [
+    {
+      'id': 'ghost',
+      'name': 'Duvet ghost',
+      'stickers': [
+        {
+          'id': 'ghost/wave',
+          'name': 'Ghost waving',
+          'tags': ['hi', 'bye'],
+          'files': {
+            'svg': {'light': '/stickers/ghost/wave/light.svg?v=s1', 'dark': '/stickers/ghost/wave/dark.svg?v=s2'},
+            'webp': {'light': '/stickers/ghost/wave/light.webp?v=w1', 'dark': '/stickers/ghost/wave/dark.webp?v=w2'},
+            'still': {
+              'light': '/stickers/ghost/wave/light.still.webp?v=t1',
+              'dark': '/stickers/ghost/wave/dark.still.webp?v=t2',
+            },
+          },
+        },
+      ],
+    },
+  ],
 };
 
 /// The gateway's envelope for [type], parsed as the client parses it.
@@ -196,6 +224,8 @@ void main() {
   Completer<void>? holdLevels;
   // An API since api#63 gives the friends list their banners.
   late bool friendBanners;
+  // Leo's entry in the friends list carries his public profile, with its bio.
+  late bool friendBios;
 
   /// While set, holds that answer, as it was when asked.
   Completer<void>? holdAsking;
@@ -209,6 +239,9 @@ void main() {
   /// What a new avatar or banner gets, when not the user.
   http.Response? pictureRefusal;
 
+  /// What `POST /api/auth/reset-password` answers, when not a 204.
+  http.Response? resetRefusal;
+
   /// `GET /api/users/@me` gets no answer: the network failed on the way.
   late bool meUnreachable;
 
@@ -219,8 +252,16 @@ void main() {
   /// Holds a room's move until the test answers it.
   late Completer<http.Response> moveReply;
 
+  /// The API also lists the group c-2, from before the cutover: it has no group yet.
+  late bool groupWithoutMls;
+
+  /// What `GET /api/stickers/default` answers: the default packs, or a refusal.
+  late Object defaultStickersReply;
+
   setUp(() {
     requests = [];
+    groupWithoutMls = false;
+    defaultStickersReply = _defaultPacks;
     store = MemorySessionStore();
     recentsStore = MemoryRecentChatsStore();
     cache = MemoryChatCacheStore();
@@ -246,8 +287,10 @@ void main() {
     savedLevels = [];
     holdLevels = null;
     friendBanners = false;
+    friendBios = false;
     holdAsking = null;
     pictureRefusal = null;
+    resetRefusal = null;
     meUnreachable = false;
     blackHoled = false;
     moveReply = Completer();
@@ -291,6 +334,7 @@ void main() {
       }
       final json = switch ((request.method, request.url.path)) {
         ('POST', '/api/auth/login') => {'token': 'access-1', 'session_token': 'refresh-1'},
+        ('POST', '/api/auth/reset-password') => resetRefusal ?? http.Response('', 204),
         ('GET', '/api/users/@me') => {..._user(_me, 'gaby', alias: 'Gaby'), 'email_verified': true},
         ('PATCH', '/api/users/@me') when (request.headers['content-type'] ?? '').startsWith('multipart/') =>
           pictureRefusal ?? _user(_me, 'gaby', avatar: _avatar),
@@ -304,10 +348,12 @@ void main() {
           jsonEncode({'error': 'that username is taken'}),
           409,
         ),
-        // An API from before bios ignores `custom`, and answers the bio it had.
+        // An API from before bios ignores `bio`, and answers the bio it had; none is null.
         ('PATCH', '/api/users/@me') => {
           ..._user(_me, body()['username'] as String? ?? 'gaby', alias: body()['alias'] as String?),
-          'custom': bio = apiHasBios ? (body()['custom'] as String? ?? bio).trim() : bio,
+          'bio': (bio = apiHasBios ? (body()['bio'] as String? ?? bio).trim() : bio).isEmpty ? null : bio,
+          'status_text': body()['status_text'],
+          'status_emoji': body()['status_emoji'],
         },
         ('PUT', '/api/users/@me/status') when apiHasStatus => {..._user(_me, 'gaby'), 'status': body()['status']},
         ('DELETE', '/api/spaces/s-1') => deleteReply,
@@ -317,6 +363,7 @@ void main() {
           _asset('e-2', 's-2', 'party', 'f-2'),
         ],
         ('GET', '/api/users/@me/stickers') => [_asset('k-1', 's-2', 'shelf', 'f-3')],
+        ('GET', '/api/stickers/default') => defaultStickersReply,
         ('DELETE', _) when request.url.path.contains('/reactions/') => http.Response('', 204),
         ('PUT', '/api/users/@me/push-registration') => http.Response('', 204),
         ('DELETE', '/api/users/@me/push-registration') => http.Response('', 204),
@@ -325,11 +372,32 @@ void main() {
           jsonEncode({'error': 'you must be friends with $_leo'}),
           403,
         ),
+        ('DELETE', '/api/users/@me/conversations/c-2/members/@me') => http.Response('', 204),
         ('POST', '/api/users/@me/conversations/c-1/members') => http.Response(
           jsonEncode({'error': 'internal server error'}),
           500,
         ),
         ('GET', '/api/users/@me/conversations') => [
+          if (groupWithoutMls)
+            {
+              'id': 'c-2',
+              'type': 2,
+              'name': 'Crew',
+              'owner_id': _maya,
+              'created_at': _at,
+              'updated_at': _at,
+              'members': [
+                for (final (id, name) in [(_me, 'gaby'), (_maya, 'maya')])
+                  {
+                    'id': 'm2-$id',
+                    'conversation_id': 'c-2',
+                    'user_id': id,
+                    'created_at': _at,
+                    'updated_at': _at,
+                    'user': {'id': id, 'username': name},
+                  },
+              ],
+            },
           {
             'id': 'c-1',
             'type': 1,
@@ -351,7 +419,7 @@ void main() {
                     'username': name,
                     'alias': name == 'maya' ? 'Maya' : null,
                     'avatar': avatar,
-                    'custom': name == 'maya' ? 'Night runner' : '',
+                    'bio': name == 'maya' ? 'Night runner' : null,
                     'banner': name == 'maya' ? _banner : null,
                   },
                 },
@@ -360,9 +428,9 @@ void main() {
         ],
         // The API answers the newest first.
         ('GET', '/api/users/@me/conversations/c-1/messages') => [_dm('2', _me, 'second'), _dm('1', _maya, 'first')],
-        ('GET', '/api/users/@me/conversations/c-1/messages/search') => {
+        ('GET', '/api/spaces/s-1/messages/search') => {
           'total_results': 40,
-          'messages': [_dm('2', _me, 'second')],
+          'messages': [_roomMessage('2', 'second')],
         },
         ('POST', '/api/users/@me/conversations/c-1/messages')
             when (request.headers['content-type'] ?? '').startsWith('multipart/') =>
@@ -399,6 +467,7 @@ void main() {
               'status_id': status,
               'client_status': ?friendPlatforms[id],
               if (friendBanners && name == 'leo') 'user_banner': _banner,
+              if (friendBios && name == 'leo') 'user': _user(id, name, bio: 'Climbs on weekends'),
             },
         ],
         ('GET', '/api/users/@me/friends/requests/sent') => <Object>[],
@@ -409,6 +478,7 @@ void main() {
           {..._command, ...jsonDecode(request.body) as Map<String, dynamic>, 'id': 'cmd-1'},
         ('DELETE', '/api/users/@me/teams/t-1/applications/a-1/commands/cmd-1') => http.Response('', 204),
         ('GET', '/api/rooms/r-general/messages') => [roomNewest],
+        ('POST', '/api/rooms/r-general/messages') => roomNewest,
         ('GET', '/api/spaces/s-1/commands') => {
           'applications': [
             {
@@ -516,6 +586,24 @@ void main() {
     expect((gaby.bio, gaby.bannerUrl), (null, null));
   });
 
+  test("a Space's members come with their bio, and a blank one is none", () async {
+    const ana = '00000000-0000-4000-8000-000000000004';
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    moreSpaceMembers = [
+      for (final (id, name, bio) in [(_leo, 'leo', 'Climbs on weekends'), (ana, 'ana', '  ')])
+        {
+          'id': 'm-$name',
+          'space_id': 's-1',
+          'user_id': id,
+          'created_at': _at,
+          'updated_at': _at,
+          'user': _user(id, name, bio: bio),
+        },
+    ];
+    final members = await repository.members(const RoomTarget(spaceId: 's-1', roomId: 'r-general'));
+    expect({for (final m in members) m.username: m.bio}, {'maya': null, 'leo': 'Climbs on weekends', 'ana': null});
+  });
+
   test('friends take the banner a Space\'s or a conversation\'s members have for them (#15)', () async {
     const banner = 'https://api.duvet.chat/attachments/$_banner';
     Map<String, String?> banners() => {for (final f in repository.friends.value.friends) f.username: f.bannerUrl};
@@ -565,7 +653,7 @@ void main() {
         'alias': 'Maya O.',
         'avatar': avatar,
         'banner': _banner,
-        'custom': 'Night owl',
+        'bio': 'Night owl',
       }),
     );
     final dm = repository.conversations.value.single;
@@ -583,23 +671,88 @@ void main() {
     );
     expect([for (final f in repository.friends.value.friends) f.displayName], ['leo', 'Maya O.']);
 
-    // An API from before bios leaves the bio out: the one known stays.
-    repository.handleEvent(_event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya'}));
+    // Her bio cleared: USER_UPDATE says none.
+    repository.handleEvent(_event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya', 'bio': null}));
     final again = (await repository.members(const ConversationTarget('c-1'))).firstWhere((m) => m.userId == _maya);
-    expect((again.displayName, again.bio, again.avatarUrl), ('Maya', 'Night owl', null));
+    expect((again.displayName, again.bio, again.avatarUrl), ('Maya', null, null));
+    expect((await repository.members(general)).single.bio, isNull);
     expect(repository.conversations.value.single.title, 'Maya');
   });
 
-  test('a group the API refuses to make or change says why, as the API says it', () async {
+  // mobile#435.
+  test('a custom status shows wherever its user does, and follows USER_UPDATE', () async {
+    const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+    await pumpEventQueue();
+    await repository.members(general);
+    expect(repository.conversations.value.single.customStatus, isNull);
+
+    repository.handleEvent(
+      _event('USER_UPDATE', {
+        'id': _maya,
+        'username': 'maya',
+        'alias': 'Maya',
+        'status_text': 'Out sketching',
+        'status_emoji': '🎨',
+      }),
+    );
+    final dm = repository.conversations.value.single.customStatus;
+    expect((dm?.emoji, dm?.text), ('🎨', 'Out sketching'));
+    final inDm = (await repository.members(const ConversationTarget('c-1'))).firstWhere((m) => m.userId == _maya);
+    expect(inDm.customStatus?.text, 'Out sketching');
+    expect((await repository.members(general)).single.customStatus?.emoji, '🎨');
+    expect(repository.friends.value.friends.firstWhere((f) => f.userId == _maya).customStatus?.text, 'Out sketching');
+
+    // Cleared, it's none anywhere.
+    repository.handleEvent(_event('USER_UPDATE', {'id': _maya, 'username': 'maya', 'alias': 'Maya'}));
+    expect(repository.conversations.value.single.customStatus, isNull);
+    expect((await repository.members(general)).single.customStatus, isNull);
+  });
+
+  test('a group the API refuses to make says why, as the API says it', () async {
     await repository.logIn('gaby@duvet.chat', 'secret');
     await expectLater(
       repository.createGroup('Crew', [_maya, _leo]),
       throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'You must be friends with $_leo')),
     );
-    // A server error says the API's words too, as the desktop shows them.
-    await expectLater(
-      repository.addToConversation('c-1', _leo),
-      throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'Internal server error')),
+  });
+
+  // Review Focus 2: a conversation's members change only by the engine of the app on a screen, as a commit of its
+  // group or a leave's statement. A repository without one (here, none at all) asks nothing.
+  test("without its engine, the app changes no conversation's members", () async {
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    final from = requests.length;
+    for (final change in [
+      () => repository.addToConversation('c-1', _leo),
+      () => repository.removeFromConversation('c-1', _leo),
+      () => repository.leaveConversation('c-1'),
+    ]) {
+      await expectLater(
+        change(),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', Notice.notReady.text)),
+      );
+    }
+    expect([
+      for (final r in requests.skip(from))
+        if (r.url.path.contains('/members')) r.url.path,
+    ], isEmpty);
+  });
+
+  // The comparison's C4, as the desktop does: a group that has no group yet takes no statement, so the app without its
+  // engine leaves it over REST, as the API takes it; a DM still can't be left, nor one with a group, by any but the
+  // engine.
+  test('without its engine, the app leaves a group that has no group yet over REST', () async {
+    groupWithoutMls = true;
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    final from = requests.length;
+    await repository.leaveConversation('c-2');
+    expect(
+      [
+        for (final r in requests.skip(from))
+          if (r.url.path.contains('/members')) '${r.method} ${r.url.path} ${r.body}',
+      ],
+      ['DELETE /api/users/@me/conversations/c-2/members/@me '],
     );
   });
 
@@ -674,6 +827,14 @@ void main() {
     await repository.loadFriends();
     final leo = repository.friends.value.friends.firstWhere((m) => m.userId == _leo);
     expect(leo.bannerUrl, endsWith(_banner));
+  });
+
+  test('a friend known only from the friends list comes with their bio (#466)', () async {
+    friendBios = true;
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    await repository.loadFriends();
+    final leo = repository.friends.value.friends.firstWhere((m) => m.userId == _leo);
+    expect(leo.bio, 'Climbs on weekends');
   });
 
   test('READY loads the friend requests, and FRIEND_* events keep them current', () async {
@@ -887,11 +1048,37 @@ void main() {
     expect(await store.read(), isNull);
   });
 
-  test('offline, a saved session opens from the cache, history too', () async {
+  test("offline, a saved session opens from the cache, a room's history too; a conversation's isn't kept", () async {
+    const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
     await repository.logIn('gaby@duvet.chat', 'secret');
+    repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+    repository.handleEvent(
+      _event('SPACE_CREATE', {
+        'space': {'id': 's-1', 'name': 'Design Guild', 'owner_id': _me, 'created_at': _at, 'updated_at': _at},
+        'rooms': {
+          'r-general': {
+            'id': 'r-general',
+            'space_id': 's-1',
+            'type': 1,
+            'name': 'general',
+            'position': 0,
+            'created_at': _at,
+            'updated_at': _at,
+          },
+        },
+        'roles_permissions': <String, dynamic>{},
+        'owner_id': _me,
+      }),
+    );
+    await repository.messages(general);
+    // End-to-end encrypted: what it says stays in the core's database alone.
     await repository.messages(const ConversationTarget('c-1'));
     // The cache writes a moment after the changes.
-    await eventually(() => expect(cache.data.keys, containsAll(['home', 'chat_c-1'])));
+    await eventually(() {
+      expect(cache.data.keys, containsAll(['home', 'chat_r-general']));
+      expect((jsonDecode(cache.data['home']!) as Map)['spaces'], hasLength(1));
+    });
+    expect(cache.data.keys, isNot(contains('chat_c-1')));
 
     final offline = DuvetRepository(
       store: store,
@@ -907,22 +1094,29 @@ void main() {
     await eventually(() => expect(offline.status.value, LiveStatus.offline));
     expect(offline.profile.value?.username, 'gaby');
     expect(offline.conversations.value.single.title, 'Maya');
-    final page = await offline.messages(const ConversationTarget('c-1'));
-    expect(page.map((m) => m.content), ['first', 'second']);
+    final page = await offline.messages(general);
+    expect(page.map((m) => m.content), ['newest']);
+    await expectLater(offline.messages(const ConversationTarget('c-1')), throwsA(anything));
   });
 
-  test('history comes oldest first, and sending passes the nonce', () async {
-    await repository.logIn('gaby@duvet.chat', 'secret');
-    const target = ConversationTarget('c-1');
+  // An encrypted conversation's text is only ever its devices' (PLAN-E2E-CLIENTES.md; I1 of the desktop's task 16
+  // review): what the API lists of it shows none of what it says, and nothing goes to it in the clear.
+  test(
+    "a conversation's history comes oldest first with no text from the API, and nothing goes in the clear",
+    () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      const target = ConversationTarget('c-1');
 
-    final history = await repository.messages(target);
-    expect(history.map((m) => m.content), ['first', 'second']);
-    expect(history.first.authorName, 'maya');
+      final history = await repository.messages(target);
+      expect(history.map((m) => m.id), ['1', '2']);
+      expect(history.map((m) => m.content), ['', '']);
+      expect(history.first.authorName, 'maya');
 
-    final sent = await repository.send(target, 'hello', nonce: 'n-1');
-    expect(sent.content, 'hello');
-    expect(sent.nonce, 'n-1');
-  });
+      // Without an engine on a screen, a conversation's message isn't sent at all.
+      await expectLater(repository.send(target, 'hello', nonce: 'n-1'), throwsA(isA<ActionFailed>()));
+      expect(requests.where((r) => r.method == 'POST' && r.url.path.endsWith('/conversations/c-1/messages')), isEmpty);
+    },
+  );
 
   test('a file marked as a spoiler uploads under its SPOILER_ name, and the picked file stays', () async {
     await repository.logIn('gaby@duvet.chat', 'secret');
@@ -931,7 +1125,7 @@ void main() {
     final picked = await File('${dir.path}/scaled_1.jpg').writeAsBytes([1, 2, 3]);
 
     await repository.send(
-      const ConversationTarget('c-1'),
+      const RoomTarget(spaceId: 's-1', roomId: 'r-general'),
       '',
       nonce: 'n-1',
       files: [OutgoingFile(path: picked.path, name: 'SPOILER_cat.jpg', contentType: 'image/jpeg')],
@@ -994,11 +1188,41 @@ void main() {
     addTearDown(sub.cancel);
     repository.handleEvent(_event('DM_MESSAGE_CREATE', _dm('9', _maya, 'live')));
     await pumpEventQueue();
-    expect((events.single as MessageCreated).message.content, 'live');
+    // A conversation's text is what this device's own database holds: none of the API's words (PLAN-E2E-CLIENTES.md).
+    final live = (events.single as MessageCreated).message;
+    expect((live.id, live.content), ('9', ''));
     expect(repository.unread.value, contains('c-1'));
 
     repository.markRead(const ConversationTarget('c-1'), '9');
     expect(repository.unread.value, isNot(contains('c-1')));
+  });
+
+  // I4 of task 17's review, its repository half: an encrypted message's update from the API brings none of its text:
+  // the chat reads what the device holds again, and no copy of the API's reaches it.
+  test("an encrypted message's update reads the device again, never the API's copy", () async {
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+    final events = <MessageEvent>[];
+    final sub = repository.messageEvents(const ConversationTarget('c-1')).listen(events.add);
+    addTearDown(sub.cancel);
+    repository.handleEvent(_event('DM_MESSAGE_UPDATE', {..._dm('9', _maya, ''), 'seq': 3}));
+    await pumpEventQueue();
+    expect(events.whereType<MessageUpdated>(), isEmpty);
+    expect(events.whereType<ContentChanged>(), hasLength(1));
+  });
+
+  // M1 of task 17's review: a live encrypted message this device can't read yet (no engine here) draws as loading,
+  // neither an empty bubble nor waiting.
+  test('a live encrypted message the device cannot read yet loads', () async {
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+    final events = <MessageEvent>[];
+    final sub = repository.messageEvents(const ConversationTarget('c-1')).listen(events.add);
+    addTearDown(sub.cancel);
+    repository.handleEvent(_event('DM_MESSAGE_CREATE', {..._dm('9', _maya, ''), 'seq': 3}));
+    await pumpEventQueue();
+    final live = (events.single as MessageCreated).message;
+    expect((live.loading, live.waiting), (true, false));
   });
 
   test('a call notice leaves the conversation read for whoever saw the call, unread for the rest (#158)', () async {
@@ -1009,6 +1233,7 @@ void main() {
     Map<String, dynamic> notice(String id, List<String> participants) => {
       ..._dm(id, _maya, ''),
       'content': null,
+      'seq': null,
       'type': 3,
       'call': {'participants': participants, 'started_at': '2026-10-23T09:00:00Z', 'ended_at': '2026-10-23T09:05:30Z'},
     };
@@ -2644,7 +2869,11 @@ void main() {
           ('e-2', 'party', 's-2', 'https://api.duvet.chat/attachments/f-2'),
         ],
       );
-      expect([for (final s in await repository.stickers()) (s.id, s.spaceId, s.attachmentId)], [('k-1', 's-2', 'f-3')]);
+      // The default ones first, which have no Space nor attachment.
+      expect(
+        [for (final s in await repository.stickers()) (s.id, s.spaceId, s.attachmentId)],
+        [('ghost/wave', '', ''), ('k-1', 's-2', 'f-3')],
+      );
       expect(repository.emojiNameOf('e-2'), 'party');
       await repository.customEmojis();
       await repository.stickers();
@@ -2672,6 +2901,48 @@ void main() {
       expect((asked('/api/users/@me/emojis'), asked('/api/users/@me/stickers')), (3, 3));
     });
 
+    test(
+      'the default stickers come at their files\' versioned URLs on the API; a failed list of them is asked for again '
+      'alone, the Spaces\' kept',
+      () async {
+        await repository.logIn('gaby@duvet.chat', 'secret');
+        int asked(String path) => requests.where((r) => r.url.path == path).length;
+        defaultStickersReply = http.Response('{"error":"internal server error"}', 500);
+        expect([for (final s in await repository.stickers()) s.id], ['k-1']);
+
+        defaultStickersReply = _defaultPacks;
+        final stickers = await repository.stickers();
+        expect([for (final s in stickers) s.id], ['ghost/wave', 'k-1']);
+        final art = stickers.first.art!;
+        expect((art.name, art.packName), ('Ghost waving', 'Duvet ghost'));
+        expect(art.tags, ['hi', 'bye']);
+        expect(
+          [art.animated.light, art.animated.dark, art.still.light, art.still.dark],
+          [
+            'https://api.duvet.chat/stickers/ghost/wave/light.webp?v=w1',
+            'https://api.duvet.chat/stickers/ghost/wave/dark.webp?v=w2',
+            'https://api.duvet.chat/stickers/ghost/wave/light.still.webp?v=t1',
+            'https://api.duvet.chat/stickers/ghost/wave/dark.still.webp?v=t2',
+          ],
+        );
+        // A message's default sticker is drawn from the list's files once it came.
+        expect(repository.defaultStickerArt('ghost/wave')?.animated.light, art.animated.light);
+        // One the list lacks (a newer pack): its files by their names, on the API, and no name of its own.
+        final missing = repository.defaultStickerArt('ghost/new')!;
+        expect(
+          (missing.name, missing.animated.light, missing.still.dark),
+          (
+            '',
+            'https://api.duvet.chat/stickers/ghost/new/light.webp',
+            'https://api.duvet.chat/stickers/ghost/new/dark.still.webp',
+          ),
+        );
+
+        await repository.stickers();
+        expect((asked('/api/stickers/default'), asked('/api/users/@me/stickers')), (2, 1));
+      },
+    );
+
     test('any emoji\'s image is the API\'s, by its ID', () {
       expect(repository.emojiUrl('e-9'), 'https://api.duvet.chat/emojis/e-9');
     });
@@ -2696,46 +2967,53 @@ void main() {
       );
       await pumpEventQueue();
       final m = (events.single as MessageCreated).message;
-      expect((m.reply?.messageId, m.reply?.authorName, m.reply?.content), ('1', 'Gaby', 'ship it?'));
+      // A conversation's quote has no text but what this device holds of the message it quotes.
+      expect((m.reply?.messageId, m.reply?.authorName, m.reply?.content), ('1', 'Gaby', ''));
       expect((m.reactions.single.emoji, m.reactions.single.count), ('🎉', 2));
 
-      await repository.send(const ConversationTarget('c-1'), 'yes', nonce: 'n1', replyTo: '9');
+      // A room's reply goes out as a reference (a conversation's goes through its engine: test/e2e/send_test.dart).
+      const room = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+      await repository.send(room, 'yes', nonce: 'n1', replyTo: '9');
       final send = requests.lastWhere((r) => r.method == 'POST');
       final body = jsonDecode(send.body) as Map;
       expect((body['message_reference'] as Map)['message_id'], '9');
       expect(body.containsKey('allowed_mentions'), isFalse);
 
-      await repository.send(
-        const ConversationTarget('c-1'),
-        'quietly',
-        nonce: 'n2',
-        replyTo: '9',
-        mentionRepliedUser: false,
-      );
+      await repository.send(room, 'quietly', nonce: 'n2', replyTo: '9', mentionRepliedUser: false);
       final quiet = jsonDecode(requests.lastWhere((r) => r.method == 'POST').body) as Map;
       expect(quiet['allowed_mentions'], {'replied_user': false});
     });
 
     test('a search sends the desktop\'s filters and a cursor, and answers the total', () async {
       await repository.logIn('gaby@duvet.chat', 'secret');
-      final page = await repository.search(
-        SearchQuery(
-          'second',
-          conversationId: 'c-1',
-          authorIds: const [_me],
-          has: const ['image', 'link'],
-          pinned: false,
-          after: DateTime.utc(2026, 11, 8),
-          cursor: '9',
-        ),
+      final query = SearchQuery(
+        'second',
+        spaceId: 's-1',
+        authorIds: const [_me],
+        has: const ['image', 'link'],
+        pinned: false,
+        after: DateTime.utc(2026, 11, 8),
+        cursor: '9',
       );
+      final page = await repository.search(query);
       expect((page.total, page.hits.single.message.content), (40, 'second'));
       final url = requests.lastWhere((r) => r.url.path.endsWith('/messages/search')).url;
+      expect(url.queryParameters['query'], 'second');
       expect(url.queryParametersAll['has'], ['image', 'link']);
       expect(url.queryParameters['author_id'], _me);
       expect(url.queryParameters['pinned'], 'false');
       expect(url.queryParameters['after'], startsWith('2026-11-08T00:00:00'));
       expect(url.queryParameters['cursor'], '9');
+      // The next page starts after this one's last.
+      expect(page.next?.cursor, '2');
+      // A conversation's search goes to this device's database (test/e2e/search_test.dart): without an engine here,
+      // none is ready, and the API isn't asked.
+      final asked = requests.length;
+      await expectLater(
+        repository.search(const SearchQuery('', conversationId: 'c-1', pinned: true)),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', Notice.notReady.text)),
+      );
+      expect(requests.length, asked);
     });
 
     test('the newest message of a room is fetched alone, and kept live', () async {
@@ -2773,10 +3051,11 @@ void main() {
       int fetches() => requests.where((r) => r.method == 'GET' && r.url.path.endsWith('/messages')).length;
       String? preview(String id) => repository.recents.value.firstWhere((c) => c.target.id == id).previewText;
 
-      // The list of conversations dates the DM after its preview.
+      // The list of conversations dates the DM after its preview: its newest message, whose text only this device's own
+      // database holds, none here.
       await repository.logIn('gaby@duvet.chat', 'secret');
       await pumpEventQueue();
-      expect(preview('c-1'), 'second');
+      expect(preview('c-1'), 'Sent a message');
 
       // READY names a newer message than the room's preview.
       repository.handleEvent(_event('READY', ready('last')));
@@ -2948,18 +3227,39 @@ void main() {
     });
   });
 
+  group('a new password', () {
+    test('one the API refuses says why, as the API says it; a link that stopped working is no refusal', () async {
+      resetRefusal = http.Response(jsonEncode({'error': 'this password is too common'}), 400);
+      await expectLater(
+        repository.resetPassword('t0k', 'Password123'),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'This password is too common')),
+      );
+      resetRefusal = http.Response(jsonEncode({'error': 'invalid or expired token'}), 404);
+      await expectLater(
+        repository.resetPassword('t0k', 'a new password 7'),
+        throwsA(isA<duvet.DuvetApiException>().having((e) => e.statusCode, 'statusCode', 404)),
+      );
+      resetRefusal = null;
+      await repository.resetPassword('t0k', 'a new password 7');
+      expect(requests.last.url.path, '/api/auth/reset-password');
+      expect(jsonDecode(requests.last.body), {'token': 't0k', 'password': 'a new password 7'});
+    });
+  });
+
   group('profile', () {
     test('the bio saves, trimmed; left out, it stays; empty clears it', () async {
       await repository.logIn('gaby@duvet.chat', 'secret');
       await repository.updateProfile(alias: 'Gaby', bio: '  Night runner 😀 ');
-      expect(jsonDecode(requests.last.body), {'alias': 'Gaby', 'custom': 'Night runner 😀'});
+      expect(jsonDecode(requests.last.body), {'alias': 'Gaby', 'bio': 'Night runner 😀'});
       expect(repository.profile.value!.bio, 'Night runner 😀');
 
       await repository.updateProfile(alias: 'Gabriela');
       expect(jsonDecode(requests.last.body), {'alias': 'Gabriela'});
       expect(repository.profile.value!.bio, 'Night runner 😀');
 
+      // Cleared: the API answers none, which is what was asked.
       await repository.updateProfile(alias: 'Gabriela', bio: '');
+      expect(jsonDecode(requests.last.body), {'alias': 'Gabriela', 'bio': ''});
       expect(repository.profile.value!.bio, isNull);
     });
 
@@ -3078,6 +3378,39 @@ void main() {
       const p = Profile(id: _me, username: 'gaby', status: Presence.doNotDisturb);
       expect(profileFromJson(profileToJson(p)).status, Presence.doNotDisturb);
       expect(profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby'))).status, Presence.online);
+    });
+
+    test('a custom status saves both fields, and clears with both empty (mobile#435)', () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      await repository.setCustomStatus(const CustomStatus(text: 'Shipping', emoji: '🚀'));
+      expect(jsonDecode(requests.last.body), {'status_text': 'Shipping', 'status_emoji': '🚀'});
+      final saved = repository.profile.value!.customStatus;
+      expect((saved?.text, saved?.emoji), ('Shipping', '🚀'));
+
+      await repository.setCustomStatus(const CustomStatus(text: 'Words alone'));
+      expect(jsonDecode(requests.last.body), {'status_text': 'Words alone', 'status_emoji': ''});
+      expect(repository.profile.value!.customStatus?.emoji, isNull);
+
+      await repository.setCustomStatus(null);
+      expect(jsonDecode(requests.last.body), {'status_text': '', 'status_emoji': ''});
+      expect(repository.profile.value!.customStatus, isNull);
+    });
+
+    test('the cache keeps custom statuses (mobile#435)', () {
+      const status = CustomStatus(text: 'Shipping', emoji: '🚀');
+      final p = profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby', customStatus: status)));
+      expect((p.customStatus?.text, p.customStatus?.emoji), ('Shipping', '🚀'));
+      final c = conversationFromJson(
+        conversationToJson(const ConversationSummary(id: 'c-1', title: 'Maya', isGroup: false, customStatus: status)),
+      );
+      expect((c.customStatus?.text, c.customStatus?.emoji), ('Shipping', '🚀'));
+      expect(profileFromJson({'id': _me, 'username': 'gaby'}).customStatus, isNull);
+    });
+
+    test('the cache keeps the flags, staff among them (mobile#188)', () {
+      expect(profileFromJson(profileToJson(const Profile(id: _me, username: 'gaby', flags: staffFlag))).staff, isTrue);
+      // A profile kept before flags were: none.
+      expect(profileFromJson({'id': _me, 'username': 'gaby'}).staff, isFalse);
     });
   });
 

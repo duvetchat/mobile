@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:duvet/data/emoji_catalog.dart';
@@ -15,6 +16,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 const _maya = FakeRepository.maya;
 final _me = FakeRepository.me.id;
@@ -196,8 +198,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('The notes'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^PDF, notes\.pdf')), findsOneWidget);
-      expect(find.bySemanticsLabel('👍 1'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'^Replying to Gaby: Yes, way better')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Reactions: 👍 1')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nReplying to Gaby: Yes, way better')), findsOneWidget);
       expect(find.text('Maya'), findsWidgets);
       expect(find.text('Unknown'), findsNothing);
       await longPress(tester, 'see the notes');
@@ -223,7 +225,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel(RegExp(r'^Replying to Gaby: Yes, much better\.')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nReplying to Gaby: Yes, much better\.')), findsOneWidget);
       semantics.dispose();
     });
 
@@ -257,7 +259,7 @@ void main() {
       expect(repository.edits.single, ('m2', 'Yes, much better.'));
       expect(find.text('Yes, much better.'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^PDF, panels\.pdf')), findsOneWidget);
-      expect(find.bySemanticsLabel('👍 1'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Reactions: 👍 1')), findsOneWidget);
       semantics.dispose();
     });
   });
@@ -391,8 +393,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Leo used /poll start'), findsOneWidget);
-      expect(find.bySemanticsLabel('Leo used Ballot. Jump to message'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nLeo used /poll start\n')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nLeo used Ballot\n')), findsOneWidget);
+      expect(customActions(tester), contains('Jump to message'));
       semantics.dispose();
     });
 
@@ -805,6 +808,30 @@ void main() {
       expect(repository.reads.last.$2, 't1');
       semantics.dispose();
     });
+
+    testWidgets("a thread leaves out a message's pin notice, which isn't a reply to it", (tester) async {
+      final repository = await openGeneral(tester, setUp: (r) => r.threads['m3'] = [r.history['r-general']!.single]);
+      await longPress(tester, 'Pushed the new type ramp');
+      await tapLabel(tester, 'View thread');
+      // A pin notice references the message it pins, as a reply does.
+      repository.push(
+        'r-general',
+        MessageCreated(
+          ChatMessage(
+            id: 'p1',
+            authorId: _maya,
+            authorName: 'Maya',
+            content: '',
+            createdAt: DateTime(2026, 10, 23, 9, 5),
+            isNotice: true,
+            reply: const MessageReply(messageId: 'm3', authorName: 'Leo', content: 'Pushed the new type ramp'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('pinned a message')), findsNothing);
+      semantics.dispose();
+    });
   });
 
   testWidgets('different webhooks, or one under another name, start runs of their own', (tester) async {
@@ -906,7 +933,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Maya O.'), findsOneWidget);
       expect(avatarAt(avatar), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'^Replying to Maya O\.: Ship the ramp\?')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\nReplying to Maya O\.: Ship the ramp\?')), findsOneWidget);
       // The webhook's.
       expect(find.text('Maya'), findsOneWidget);
       semantics.dispose();
@@ -1201,6 +1228,9 @@ class _Gifs implements GifSource {
 
   @override
   String get attribution => 'GIFs from Tenor';
+
+  @override
+  Future<Uint8List?> bytes(String url) async => null;
 
   @override
   Future<List<Gif>> trending() async => const [party];

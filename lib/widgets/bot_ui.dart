@@ -15,6 +15,7 @@ import 'media.dart';
 import 'message_content.dart';
 import 'rows.dart';
 import 'skeleton.dart';
+import '../l10n/l10n.dart';
 
 /// The choices a select offers: its own options, or the chat's members,
 /// rooms or roles.
@@ -27,6 +28,9 @@ class BotComponents extends StatefulWidget {
   final MessageDirectory directory;
   final SelectChoices choices;
 
+  /// Their message, whose files they show.
+  final String messageId;
+
   /// Uses a button (no values) or a select (its values).
   final Future<void> Function(UiComponent component, List<String>? values) onUse;
   const BotComponents({
@@ -34,6 +38,7 @@ class BotComponents extends StatefulWidget {
     required this.directory,
     required this.choices,
     required this.onUse,
+    required this.messageId,
     super.key,
   });
 
@@ -95,7 +100,7 @@ class _BotComponentsState extends State<BotComponents> {
           container: true,
           button: true,
           enabled: !c.disabled,
-          label: c.placeholder ?? 'Choose',
+          label: c.placeholder ?? context.l10n.botChoose,
           value: chosen.join(', '),
           excludeSemantics: true,
           onTap: c.disabled ? null : () => _pick(c),
@@ -114,7 +119,7 @@ class _BotComponentsState extends State<BotComponents> {
                 children: [
                   Expanded(
                     child: Text(
-                      chosen.isEmpty ? (c.placeholder ?? 'Choose') : chosen.join(', '),
+                      chosen.isEmpty ? (c.placeholder ?? context.l10n.botChoose) : chosen.join(', '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: DuvetType.body.copyWith(
@@ -195,6 +200,7 @@ class _BotComponentsState extends State<BotComponents> {
         return _Spoiler(
           hidden: c.spoiler,
           child: MessageAttachments(
+            messageId: widget.messageId,
             maxWidth: 268,
             attachments: [
               MessageAttachment(
@@ -233,12 +239,17 @@ class _BotComponentsState extends State<BotComponents> {
         Widget video(GalleryItem item, double width, double height) {
           void open() => openVideo(
             context,
-            MessageAttachment(id: item.url, filename: 'Video', contentType: item.contentType!, url: item.url),
+            MessageAttachment(
+              id: item.url,
+              filename: context.l10n.mediaKindVideo,
+              contentType: item.contentType!,
+              url: item.url,
+            ),
           );
           return Semantics(
             container: true,
             button: true,
-            label: 'Video',
+            label: context.l10n.mediaKindVideo,
             excludeSemantics: true,
             onTap: open,
             child: GestureDetector(
@@ -325,7 +336,7 @@ class _BotComponentsState extends State<BotComponents> {
 MessageAttachment _picture(String url, String? description, String? attachmentId, [String? contentType]) =>
     MessageAttachment(
       id: attachmentId ?? url,
-      filename: description ?? 'Image',
+      filename: description ?? deviceL10n.mediaImage,
       contentType: contentType ?? 'image/png',
       url: url,
     );
@@ -393,11 +404,14 @@ class _Enlargeable extends StatelessWidget {
       image: true,
       button: true,
       label: pictures[index].filename,
-      hint: 'Double tap to open',
       excludeSemantics: true,
       onTap: open,
+      onTapHint: context.l10n.tapHintOpen,
       // Opaque: a picture that failed to load still opens on a tap.
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: open, child: child),
+      child: FocusTarget(
+        onPressed: open,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: open, child: child),
+      ),
     );
   }
 }
@@ -425,36 +439,39 @@ class _SpoilerState extends State<_Spoiler> {
     return Semantics(
       container: true,
       button: true,
-      label: 'Spoiler',
-      hint: 'Double tap to reveal',
+      label: context.l10n.mediaSpoiler,
       excludeSemantics: true,
       onTap: _reveal,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _reveal,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-          child: Stack(
-            children: [
-              IgnorePointer(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16, tileMode: TileMode.decal),
-                  child: widget.child,
+      onTapHint: context.l10n.tapHintReveal,
+      child: FocusTarget(
+        onPressed: _reveal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _reveal,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+            child: Stack(
+              children: [
+                IgnorePointer(
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16, tileMode: TileMode.decal),
+                    child: widget.child,
+                  ),
                 ),
-              ),
-              Positioned.fill(
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: const Color(0xB3141416), borderRadius: BorderRadius.circular(6)),
-                    child: Text(
-                      'Spoiler',
-                      style: DuvetType.tabLabel.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                Positioned.fill(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xB3141416), borderRadius: BorderRadius.circular(6)),
+                      child: Text(
+                        context.l10n.mediaSpoiler,
+                        style: DuvetType.tabLabel.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -479,7 +496,7 @@ class _BotButton extends StatelessWidget {
     final text = [if (picture == null) ?c.emoji, ?c.label].join(' ');
     final link = c.style == ButtonStyleKind.link;
     return DuvetButton(
-      label: text.isEmpty ? c.emoji ?? 'Button' : text,
+      label: text.isEmpty ? c.emoji ?? context.l10n.botButton : text,
       leading: picture,
       icon: link ? FLucideIcons.externalLink : null,
       busy: busy,
@@ -524,7 +541,7 @@ Future<List<String>?> showSelectSheet(
   MessageDirectory directory = MessageDirectory.empty,
 }) => showGlassSheet<List<String>>(
   context,
-  label: select.placeholder ?? 'Choose',
+  label: select.placeholder ?? context.l10n.botChoose,
   builder: (context, scroll) => _Select(select: select, options: options, directory: directory, scroll: scroll),
 );
 
@@ -559,7 +576,10 @@ class _SelectState extends State<_Select> {
     final many = _max > 1;
     return Column(
       children: [
-        SheetTitle(title: widget.select.placeholder ?? 'Choose', caption: many ? 'Up to $_max' : null),
+        SheetTitle(
+          title: widget.select.placeholder ?? context.l10n.botChoose,
+          caption: many ? context.l10n.botUpTo(_max) : null,
+        ),
         Expanded(
           child: ListView(
             controller: widget.scroll,
@@ -599,7 +619,7 @@ class _SelectState extends State<_Select> {
                     ),
                   ),
                 ),
-              if (widget.options.isEmpty) const ListNote('Nothing to choose'),
+              if (widget.options.isEmpty) ListNote(context.l10n.botNothingToChoose),
             ],
           ),
         ),
@@ -607,7 +627,7 @@ class _SelectState extends State<_Select> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: DuvetButton(
-              label: 'Done',
+              label: context.l10n.commonDone,
               variant: ButtonVariant.primary,
               expand: true,
               onPressed: _chosen.length < _min ? null : () => Navigator.of(context).pop(_chosen.toList()),
@@ -724,7 +744,7 @@ class _ModalState extends State<_Modal> {
       await context.repository.submitModal(widget.modal, answers.components!);
       navigator.pop();
     } catch (e) {
-      if (mounted) setState(() => _failure = e is ActionFailed ? e.message : 'This interaction failed');
+      if (mounted) setState(() => _failure = e is ActionFailed ? e.message : context.l10n.chatInteractionFailed);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -777,13 +797,17 @@ class _ModalState extends State<_Modal> {
           child: Row(
             children: [
               Expanded(
-                child: DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop()),
+                child: DuvetButton(
+                  label: context.l10n.commonCancel,
+                  expand: true,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 flex: 2,
                 child: DuvetButton(
-                  label: 'Submit',
+                  label: context.l10n.chatModalSubmit,
                   variant: ButtonVariant.primary,
                   expand: true,
                   busy: _sending,
@@ -811,7 +835,7 @@ class _ModalState extends State<_Modal> {
     final id = input!.customId!;
     final label = [
       c.label ?? '',
-      if (!isRequired(input) && input.type != ComponentKind.checkbox) '· optional',
+      if (!isRequired(input) && input.type != ComponentKind.checkbox) context.l10n.botOptionalMark,
     ].join(' ');
     final problem = _problems[id];
     Widget titled(Widget child) => Column(
@@ -920,7 +944,7 @@ class _ModalState extends State<_Modal> {
                   children: [
                     Expanded(
                       child: Text(
-                        names.isEmpty ? (input.placeholder ?? 'Choose') : names.join(', '),
+                        names.isEmpty ? (input.placeholder ?? context.l10n.botChoose) : names.join(', '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: DuvetType.body.copyWith(
@@ -1060,28 +1084,28 @@ class _CommandFormState extends State<_CommandForm> {
           final length = text.runes.length;
           final max = o.maxLength ?? 6000;
           if (o.minLength case final min? when length < min) {
-            problems[o.name] = 'Takes $min characters at least';
+            problems[o.name] = context.l10n.botMinChars(min);
             continue;
           }
           if (length > max) {
-            problems[o.name] = 'Takes $max characters at most';
+            problems[o.name] = context.l10n.botMaxChars(max);
             continue;
           }
           values[o.name] = text;
         } else {
           final n = _numberIn(o, text);
           if (n == null) {
-            problems[o.name] = o.type == OptionKind.integer ? 'A whole number' : 'A number';
+            problems[o.name] = o.type == OptionKind.integer ? context.l10n.botWholeNumber : context.l10n.botANumber;
             continue;
           }
           if (o.minValue != null && n < o.minValue! || o.maxValue != null && n > o.maxValue!) {
-            problems[o.name] = 'From ${o.minValue ?? '…'} to ${o.maxValue ?? '…'}';
+            problems[o.name] = context.l10n.botFromTo('${o.minValue ?? '…'}', '${o.maxValue ?? '…'}');
             continue;
           }
           values[o.name] = n;
         }
       }
-      if (o.required && !values.containsKey(o.name)) problems[o.name] = 'This one is required';
+      if (o.required && !values.containsKey(o.name)) problems[o.name] = context.l10n.botRequired;
     }
     if (problems.isNotEmpty) {
       setState(() => _problems = problems);
@@ -1146,7 +1170,7 @@ class _CommandFormState extends State<_CommandForm> {
         Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.paddingOf(context).bottom),
           child: DuvetButton(
-            label: 'Send /${command.path}',
+            label: context.l10n.botSendCommand(command.path),
             variant: ButtonVariant.primary,
             expand: true,
             onPressed: _send,
@@ -1158,7 +1182,7 @@ class _CommandFormState extends State<_CommandForm> {
 
   Widget _option(BuildContext context, BotCommandOption o) {
     final colors = context.theme.colors;
-    final label = '${o.name}${o.required ? '' : ' · optional'}';
+    final label = '${o.name}${o.required ? '' : ' ${context.l10n.botOptionalMark}'}';
     final problem = _problems[o.name];
     if (_texts[o.name] case final c?) {
       return DuvetTextField(
@@ -1174,7 +1198,10 @@ class _CommandFormState extends State<_CommandForm> {
     final List<ComponentOption> choices = o.choices.isNotEmpty
         ? [for (final ch in o.choices) ComponentOption(label: ch.name, value: '${ch.value}')]
         : o.type == OptionKind.boolean
-        ? const [ComponentOption(label: 'Yes', value: 'true'), ComponentOption(label: 'No', value: 'false')]
+        ? [
+            ComponentOption(label: context.l10n.commonYes, value: 'true'),
+            ComponentOption(label: context.l10n.commonNo, value: 'false'),
+          ]
         : widget.choicesFor(o);
     final raw = {for (final ch in o.choices) '${ch.value}': ch.value};
     return Column(
@@ -1239,18 +1266,18 @@ class _BotInviteCardState extends State<BotInviteCard> {
     final repository = context.repository;
     final space = await showGlassSheet<Space>(
       context,
-      label: 'Add ${bot.name} to a Space',
+      label: context.l10n.botAddToSpace(bot.name),
       builder: (context, scroll) => ListView(
         controller: scroll,
         children: [
-          SheetTitle(title: 'Add ${bot.name} to…'),
+          SheetTitle(title: context.l10n.botAddTo(bot.name)),
           for (final s in repository.spaces.value)
             ListRow(
               leading: SpaceIcon(space: s),
               title: s.name,
               onTap: () => Navigator.of(context).pop(s),
             ),
-          if (repository.spaces.value.isEmpty) const ListNote('You’re not in any spaces'),
+          if (repository.spaces.value.isEmpty) ListNote(context.l10n.shellNoSpaces),
         ],
       ),
     );
@@ -1263,7 +1290,7 @@ class _BotInviteCardState extends State<BotInviteCard> {
       if (mounted) {
         showFToast(
           context: context,
-          title: Text(e is ActionFailed ? e.message : 'Couldn’t add ${bot.name} to ${space.name}'),
+          title: Text(e is ActionFailed ? e.message : context.l10n.botAddFailed(bot.name, space.name)),
           duration: const Duration(seconds: 3),
         );
       }
@@ -1283,7 +1310,7 @@ class _BotInviteCardState extends State<BotInviteCard> {
         }
         return Semantics(
           container: true,
-          label: 'Invite for the bot ${bot.name}',
+          label: context.l10n.botInviteFor(bot.name),
           explicitChildNodes: true,
           child: Container(
             width: 280,
@@ -1297,7 +1324,10 @@ class _BotInviteCardState extends State<BotInviteCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ExcludeSemantics(
-                  child: Text('ADD A BOT', style: DuvetType.overline.copyWith(color: colors.mutedForeground)),
+                  child: Text(
+                    context.l10n.botAddABot,
+                    style: DuvetType.overline.copyWith(color: colors.mutedForeground),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -1324,7 +1354,7 @@ class _BotInviteCardState extends State<BotInviteCard> {
                 ),
                 const SizedBox(height: 16),
                 DuvetButton(
-                  label: _added == null ? 'Add to a Space' : 'Added to $_added',
+                  label: _added == null ? context.l10n.botAddToASpace : context.l10n.botAddedTo(_added!),
                   expand: true,
                   onPressed: _added == null ? () => _add(bot) : null,
                 ),

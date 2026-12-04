@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../l10n/l10n.dart';
 import 'models.dart';
 
 /// What the app keeps to open without the network: who's signed in, the
@@ -19,6 +20,9 @@ abstract interface class ChatCacheStore {
 
   /// The keys of what's kept.
   Future<List<String>> keys();
+
+  /// Deletes what's kept under [key].
+  Future<void> delete(String key);
 
   /// Deletes the keys starting with [prefix] but the [keep] written last.
   Future<void> trim(String prefix, int keep);
@@ -59,6 +63,12 @@ class FileChatCacheStore implements ChatCacheStore {
   ];
 
   @override
+  Future<void> delete(String key) async {
+    final file = File('${(await _dir()).path}/${_name(key)}.json');
+    if (await file.exists()) await file.delete();
+  }
+
+  @override
   Future<void> trim(String prefix, int keep) async {
     final files = [
       await for (final file in (await _dir()).list())
@@ -85,6 +95,8 @@ class MemoryChatCacheStore implements ChatCacheStore {
   Future<void> clear() async => data.clear();
   @override
   Future<List<String>> keys() async => [...data.keys];
+  @override
+  Future<void> delete(String key) async => data.remove(key);
   @override
   Future<void> trim(String prefix, int keep) async {
     final pages = [
@@ -227,6 +239,20 @@ class ChatCache {
 
   // The pages saved and not written yet, by chat ID.
   final _pages = <String, List<ChatMessage>>{};
+
+  /// Deletes every chat's page but [roomIds]'s. A version before this one kept conversations' pages too, their text
+  /// in the clear, and conversations are end-to-end encrypted now: no page of theirs is kept (DuvetRepository). A
+  /// room's page that [roomIds] doesn't name goes too, as nothing else tells it from a conversation's: its room
+  /// fetches it again.
+  Future<void> keepRoomPages(Set<String> roomIds) async {
+    try {
+      for (final key in await _store.keys()) {
+        if (key.startsWith(_page) && !roomIds.contains(key.substring(_page.length))) await _store.delete(key);
+      }
+    } catch (e) {
+      debugPrint('cache: $e');
+    }
+  }
 
   static Map<String, Object?> _pageToJson(List<ChatMessage> page) => {
     'messages': [for (final m in page) messageToJson(m)],
@@ -398,6 +424,9 @@ Map<String, Object?> profileToJson(Profile p) => {
   'bio': p.bio,
   'emailVerified': p.emailVerified,
   'status': p.status.name,
+  'flags': p.flags,
+  'statusText': p.customStatus?.text,
+  'statusEmoji': p.customStatus?.emoji,
 };
 
 Profile profileFromJson(Map<String, Object?> j) => Profile(
@@ -409,6 +438,8 @@ Profile profileFromJson(Map<String, Object?> j) => Profile(
   bio: j['bio'] as String?,
   emailVerified: j['emailVerified'] as bool? ?? true,
   status: j['status'] == Presence.doNotDisturb.name ? Presence.doNotDisturb : Presence.online,
+  flags: j['flags'] as int? ?? 0,
+  customStatus: CustomStatus.of(j['statusText'] as String?, j['statusEmoji'] as String?),
 );
 
 Map<String, Object?> conversationToJson(ConversationSummary c) => {
@@ -421,6 +452,8 @@ Map<String, Object?> conversationToJson(ConversationSummary c) => {
   'updatedAt': c.updatedAt?.toUtc().toIso8601String(),
   'ownerId': c.ownerId,
   'name': c.name,
+  'statusText': c.customStatus?.text,
+  'statusEmoji': c.customStatus?.emoji,
 };
 
 ConversationSummary conversationFromJson(Map<String, Object?> j) => ConversationSummary(
@@ -433,6 +466,7 @@ ConversationSummary conversationFromJson(Map<String, Object?> j) => Conversation
   updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? '')?.toLocal(),
   ownerId: j['ownerId'] as String?,
   name: j['name'] as String?,
+  customStatus: CustomStatus.of(j['statusText'] as String?, j['statusEmoji'] as String?),
 );
 
 Map<String, Object?> spaceToJson(Space s) => {
@@ -517,6 +551,7 @@ Map<String, Object?> messageToJson(ChatMessage m) => {
     },
   if (m.rawComponents.isNotEmpty) 'components': m.rawComponents,
   'stickerUrl': m.stickerUrl,
+  'defaultStickerId': ?m.defaultStickerId,
   'attachments': [for (final a in m.attachments) _attachmentToJson(a)],
   if (m.deletedAttachments.isNotEmpty)
     'deletedAttachments': [for (final a in m.deletedAttachments) _attachmentToJson(a)],
@@ -603,7 +638,7 @@ ChatMessage messageFromJson(Map<String, Object?> j) => ChatMessage(
   isComponentsV2: j['isComponentsV2'] as bool? ?? false,
   interaction: switch (j['interaction']) {
     final Map<String, Object?> i => MessageInteraction(
-      userName: i['userName'] as String? ?? 'Someone',
+      userName: i['userName'] as String? ?? deviceL10n.commonSomeone,
       userAvatarUrl: i['userAvatarUrl'] as String?,
       command: i['command'] as String?,
       interactedMessageId: i['interactedMessageId'] as String?,
@@ -619,6 +654,7 @@ ChatMessage messageFromJson(Map<String, Object?> j) => ChatMessage(
       if (c is Map<String, dynamic>) c,
   ],
   stickerUrl: j['stickerUrl'] as String?,
+  defaultStickerId: j['defaultStickerId'] as String?,
   attachments: [for (final a in j['attachments'] as List? ?? const []) _attachmentFromJson(a as Map)],
   deletedAttachments: [for (final a in j['deletedAttachments'] as List? ?? const []) _attachmentFromJson(a as Map)],
   embeds: [

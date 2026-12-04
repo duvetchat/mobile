@@ -3,6 +3,8 @@
 /// them (`types/index.ts`'s `Component` on desktop).
 library;
 
+import '../l10n/l10n.dart';
+
 abstract final class ComponentKind {
   static const actionRow = 1;
   static const button = 2;
@@ -385,18 +387,20 @@ String? problemOf(UiComponent input, ModalValue value) {
       return null;
     case ComponentKind.textInput:
       final length = (value is String ? value : '').runes.length;
-      if (length == 0) return isRequired(input) ? 'This field is required' : null;
-      if (length < (input.minLength ?? 0)) return 'Must be at least ${input.minLength} characters';
-      if (length > (input.maxLength ?? 4000)) return 'Must be at most ${input.maxLength ?? 4000} characters';
+      if (length == 0) return isRequired(input) ? deviceL10n.dialogFieldRequired : null;
+      if (length < (input.minLength ?? 0)) return deviceL10n.chatModalMinLength(input.minLength!);
+      if (length > (input.maxLength ?? 4000)) return deviceL10n.chatModalMaxLength(input.maxLength ?? 4000);
       return null;
     case ComponentKind.radioGroup:
-      return value == null && isRequired(input) ? 'This field is required' : null;
+      return value == null && isRequired(input) ? deviceL10n.dialogFieldRequired : null;
     default:
       final count = value is List ? value.length : 0;
-      if (count == 0) return isRequired(input) ? 'This field is required' : null;
+      if (count == 0) return isRequired(input) ? deviceL10n.dialogFieldRequired : null;
       final max = input.maxValues ?? (input.type == ComponentKind.checkboxGroup ? input.options.length : 1);
       final min = input.minValues ?? 1;
-      return count < min || count > max ? 'Choose ${min == max ? '$min' : '$min to $max'}' : null;
+      return count < min || count > max
+          ? (min == max ? deviceL10n.chatModalChooseExactly(min) : deviceL10n.chatModalChooseRange(min, max))
+          : null;
   }
 }
 

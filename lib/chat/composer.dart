@@ -1,8 +1,8 @@
 part of '../chat_view.dart';
 
 /// Above the field, inside the bar: what the composer is doing besides a new
-/// message. "Replying to **Maya** — text" or "Editing message", 40pt,
-/// `base-sunken`, with a close button. It springs up and the field slides
+/// message. "Replying to **Maya** — text" or "Editing message", 48pt (taller
+/// with large text), `base-sunken`, with a close button. It springs up and the field slides
 /// down with it.
 class _ComposerStrip extends StatelessWidget {
   final MessageReply? reply;
@@ -18,16 +18,18 @@ class _ComposerStrip extends StatelessWidget {
     final colors = context.theme.colors;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final reply = this.reply;
+    // Around the name, wherever the language puts it.
+    final replyingTo = context.l10n.chatReplyingTo('\u0000').split('\u0000');
     final Widget? strip = editing
         ? _strip(
             context,
             key: const ValueKey('edit'),
             icon: FLucideIcons.pencil,
             text: TextSpan(
-              text: 'Editing message',
+              text: context.l10n.chatEditingMessage,
               style: TextStyle(color: colors.foreground, fontWeight: FontWeight.w500),
             ),
-            closeLabel: 'Cancel editing',
+            closeLabel: context.l10n.chatCancelEditing,
           )
         : reply == null
         ? null
@@ -36,15 +38,16 @@ class _ComposerStrip extends StatelessWidget {
             key: ValueKey(reply.messageId),
             text: TextSpan(
               children: [
-                const TextSpan(text: 'Replying to '),
+                TextSpan(text: replyingTo.first),
                 TextSpan(
                   text: reply.authorName,
                   style: TextStyle(color: colors.foreground, fontWeight: FontWeight.w500),
                 ),
+                if (replyingTo.last.isNotEmpty) TextSpan(text: replyingTo.last),
                 if (reply.content.isNotEmpty) TextSpan(text: ' — ${reply.content}'),
               ],
             ),
-            closeLabel: 'Cancel reply',
+            closeLabel: context.l10n.chatReplyCancel,
             trailing: onToggleMention == null ? null : _mentionToggle(context, reply),
           );
     return AnimatedSize(
@@ -84,7 +87,7 @@ class _ComposerStrip extends StatelessWidget {
         container: true,
         liveRegion: true,
         child: Container(
-          height: 40,
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.only(left: 12),
           decoration: BoxDecoration(
             color: colors.secondary,
@@ -124,31 +127,35 @@ class _ComposerStrip extends StatelessWidget {
       container: true,
       button: true,
       toggled: on,
-      label: 'Mention ${reply.authorName}',
+      label: context.l10n.chatMentionNamed(reply.authorName),
       excludeSemantics: true,
       onTap: onToggleMention,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onToggleMention,
-        child: Container(
-          height: 32,
-          margin: const EdgeInsets.only(left: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: on
-                ? tokens.selectedFill
-                : light
-                ? tokens.violetText.withValues(alpha: 0.08)
-                : colors.card,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
-            boxShadow: on || light ? null : tokens.shadowRest,
-          ),
-          child: Text(
-            on ? '@ ON' : '@ OFF',
-            style: DuvetType.snippet.copyWith(
-              color: on ? tokens.violetText : colors.mutedForeground,
-              fontWeight: FontWeight.w500,
+      child: FocusTarget(
+        onPressed: onToggleMention,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggleMention,
+          // The 32pt chip in a 48pt touch target, taller with large text.
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 32),
+            margin: const EdgeInsets.only(left: 8, top: 8, bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on
+                  ? tokens.selectedFill
+                  : light
+                  ? tokens.violetText.withValues(alpha: 0.08)
+                  : colors.card,
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusChip),
+              boxShadow: on || light ? null : tokens.shadowRest,
+            ),
+            child: Text(
+              on ? '@ ON' : '@ OFF',
+              style: DuvetType.snippet.copyWith(
+                color: on ? tokens.violetText : colors.mutedForeground,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
@@ -173,6 +180,10 @@ class _ComposerField extends StatelessWidget {
   /// Holding Send while there's nothing to send, its mic, records a voice
   /// note: no fifth control.
   final VoidCallback onHoldStart;
+
+  /// A screen reader's double tap on the mic: a voice note recorded
+  /// hands-free, with its own Cancel and Send, as Add's Voice note starts one.
+  final VoidCallback onRecord;
   final ValueChanged<Offset> onHoldMove;
   final VoidCallback onHoldEnd;
 
@@ -186,6 +197,7 @@ class _ComposerField extends StatelessWidget {
     required this.onEmoji,
     required this.onSend,
     required this.onHoldStart,
+    required this.onRecord,
     required this.onHoldMove,
     required this.onHoldEnd,
   });
@@ -196,7 +208,7 @@ class _ComposerField extends StatelessWidget {
     final tokens = context.duvet;
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusCard));
     return Container(
-      constraints: const BoxConstraints(minHeight: 40),
+      constraints: const BoxConstraints(minHeight: IconAction.tapTarget),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: radius,
@@ -214,14 +226,14 @@ class _ComposerField extends StatelessWidget {
               Builder(
                 builder: (anchor) => IconAction(
                   icon: FLucideIcons.plus,
-                  label: 'Add photos, a sticker or a mention',
+                  label: context.l10n.chatAddMenuLabel,
                   color: colors.mutedForeground,
                   onPressed: editing ? null : () => onAttach(anchor),
                 ),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
@@ -237,21 +249,23 @@ class _ComposerField extends StatelessWidget {
                     decoration: InputDecoration.collapsed(
                       hintText: hint,
                       hintStyle: DuvetType.body.copyWith(color: colors.mutedForeground),
-                    ),
+                    ).copyWith(contentPadding: fieldTouchPadding),
                   ),
                 ),
               ),
               IconAction(
                 icon: FLucideIcons.smilePlus,
-                label: 'Emoji and stickers',
+                label: context.l10n.mediaPickerLabel,
                 color: colors.mutedForeground,
                 onPressed: onEmoji,
               ),
               GestureDetector(
+                // The button says what holding it does; screen readers record hands-free instead (onRecord).
+                excludeFromSemantics: true,
                 onLongPressStart: canSend || editing ? null : (_) => onHoldStart(),
                 onLongPressMoveUpdate: canSend || editing ? null : (d) => onHoldMove(d.offsetFromOrigin),
                 onLongPressEnd: canSend || editing ? null : (_) => onHoldEnd(),
-                child: _SendButton(enabled: canSend, editing: editing, onPressed: onSend),
+                child: _SendButton(enabled: canSend, editing: editing, onPressed: onSend, onRecord: onRecord),
               ),
             ],
           ),
@@ -265,7 +279,8 @@ class _SendButton extends StatelessWidget {
   final bool enabled;
   final bool editing;
   final VoidCallback onPressed;
-  const _SendButton({required this.enabled, required this.editing, required this.onPressed});
+  final VoidCallback? onRecord;
+  const _SendButton({required this.enabled, required this.editing, required this.onPressed, this.onRecord});
 
   @override
   Widget build(BuildContext context) {
@@ -279,37 +294,46 @@ class _SendButton extends StatelessWidget {
       button: true,
       enabled: enabled || voice,
       label: editing
-          ? 'Save edit'
+          ? context.l10n.chatSaveEdit
           : voice
-          ? 'Voice note, touch and hold to record'
-          : 'Send',
+          ? context.l10n.chatVoiceNoteRecord
+          : context.l10n.chatSend,
       excludeSemantics: true,
-      onTap: enabled ? onPressed : null,
-      child: Pressable(
-        onTap: enabled ? onPressed : null,
-        builder: (context, pressed) => SizedBox.square(
-          dimension: 40,
-          child: Center(
-            child: AnimatedContainer(
-              duration: pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: enabled ? Duvet.accent : Colors.transparent,
-                borderRadius: radius,
-                boxShadow: enabled && !pressed ? tokens.shadowControl : null,
-              ),
-              child: InsetShadow(
-                shadows: enabled && pressed ? tokens.shadowPressed : const [],
-                borderRadius: radius,
-                child: Icon(
-                  editing
-                      ? FLucideIcons.check
-                      : voice
-                      ? FLucideIcons.mic
-                      : FLucideIcons.arrowUp,
-                  size: 24,
-                  color: enabled ? colors.primaryForeground : colors.mutedForeground,
+      // Touch holds the mic to record; a screen reader's double tap records hands-free.
+      onTap: enabled
+          ? onPressed
+          : voice
+          ? onRecord
+          : null,
+      child: FocusTarget(
+        // The keyboard's Enter on the mic records hands-free, as a screen reader's double tap does.
+        onPressed: voice ? onRecord : null,
+        child: Pressable(
+          onTap: enabled ? onPressed : null,
+          builder: (context, pressed) => SizedBox.square(
+            dimension: IconAction.tapTarget,
+            child: Center(
+              child: AnimatedContainer(
+                duration: pressed ? DuvetTokens.pressIn : DuvetTokens.pressOut,
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: enabled ? Duvet.accent : Colors.transparent,
+                  borderRadius: radius,
+                  boxShadow: enabled && !pressed ? tokens.shadowControl : null,
+                ),
+                child: InsetShadow(
+                  shadows: enabled && pressed ? tokens.shadowPressed : const [],
+                  borderRadius: radius,
+                  child: Icon(
+                    editing
+                        ? FLucideIcons.check
+                        : voice
+                        ? FLucideIcons.mic
+                        : FLucideIcons.arrowUp,
+                    size: 24,
+                    color: enabled ? colors.primaryForeground : colors.mutedForeground,
+                  ),
                 ),
               ),
             ),
@@ -353,9 +377,7 @@ class _RecordingField extends StatelessWidget {
       container: true,
       liveRegion: true,
       explicitChildNodes: true,
-      label: locked
-          ? 'Recording voice note, $seconds seconds'
-          : 'Recording voice note, $seconds seconds. Release to send, slide left to cancel, slide up to lock',
+      label: locked ? context.l10n.chatRecordingSeconds(seconds) : context.l10n.chatRecordingSecondsHint(seconds),
       child: Container(
         decoration: BoxDecoration(
           color: colors.card,
@@ -398,20 +420,20 @@ class _RecordingField extends StatelessWidget {
                   // The mic's opposite, in red: this one throws the recording away.
                   IconAction(
                     icon: FLucideIcons.micOff,
-                    label: 'Cancel recording',
+                    label: context.l10n.chatRecordingCancel,
                     color: colors.destructive,
                     onPressed: onCancel,
                   ),
                   Semantics(
                     container: true,
                     button: true,
-                    label: 'Send voice note',
+                    label: context.l10n.chatRecordingSend,
                     excludeSemantics: true,
                     onTap: onSend,
                     child: _SendButton(enabled: true, editing: false, onPressed: onSend),
                   ),
                 ] else
-                  const SizedBox(width: 44, height: 40),
+                  const SizedBox.square(dimension: IconAction.tapTarget),
               ],
             ),
           ),
@@ -438,7 +460,7 @@ class _RecordingHint extends StatelessWidget {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                'Slide to cancel · release to send · up to lock',
+                context.l10n.chatRecordingSlideHint,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: DuvetType.caption.copyWith(color: colors.mutedForeground),
@@ -536,7 +558,8 @@ class _AttachmentTray extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       image: true,
-                      label: '${f.isSpoiler ? 'Spoiler, ' : ''}${_kind(f.contentType)}, ${f.displayName}',
+                      label:
+                          '${f.isSpoiler ? '${context.l10n.mediaSpoiler}, ' : ''}${_kind(f.contentType)}, ${f.displayName}',
                       excludeSemantics: true,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
@@ -544,7 +567,7 @@ class _AttachmentTray extends StatelessWidget {
                           width: 64,
                           height: 64,
                           color: colors.secondary,
-                          child: f.contentType.startsWith('image/')
+                          child: isPictureType(f.contentType)
                               ? ImageFiltered(
                                   // A spoiler is blurred here, as it'll be covered in the chat.
                                   enabled: f.isSpoiler,
@@ -571,7 +594,7 @@ class _AttachmentTray extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       button: true,
-                      label: 'Remove ${f.displayName}',
+                      label: context.l10n.chatFileRemove(f.displayName),
                       excludeSemantics: true,
                       onTap: () => onRemove(f),
                       child: GestureDetector(
@@ -608,7 +631,7 @@ class _AttachmentTray extends StatelessWidget {
                       container: true,
                       button: true,
                       toggled: f.isSpoiler,
-                      label: 'Mark ${f.displayName} as spoiler',
+                      label: context.l10n.chatFileSpoilerLabel(f.displayName),
                       excludeSemantics: true,
                       onTap: () => onToggleSpoiler(f),
                       child: GestureDetector(
@@ -651,12 +674,12 @@ class _AttachmentTray extends StatelessWidget {
   }
 
   static String _kind(String type) => type == 'image/gif' || type == 'image/apng'
-      ? 'GIF'
-      : type.startsWith('image/')
-      ? 'Photo'
+      ? deviceL10n.mediaKindGif
+      : isPictureType(type)
+      ? deviceL10n.mediaKindPhoto
       : type.startsWith('video/')
-      ? 'Video'
-      : 'File';
+      ? deviceL10n.mediaKindVideo
+      : deviceL10n.mediaKindFile;
 }
 
 class _TrayBadge extends StatelessWidget {
@@ -672,4 +695,82 @@ class _TrayBadge extends StatelessWidget {
       style: DuvetType.tabLabel.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
     ),
   );
+}
+
+/// A contact's changed key over a conversation's message box (PLAN-E2E-CLIENTES.md, Task 29; decision 25), in each
+/// conversation with them until the person closes it, with their security number to check. For one the person had
+/// verified, the strong notice on a danger tint: it says to check before sending, as what goes there next waits for
+/// their yes. The desktop's KeyChangeNotice, in the encryption banner's look.
+class _KeyChangeNotice extends StatelessWidget {
+  const _KeyChangeNotice({required this.name, required this.verified, required this.onVerify, required this.onClose});
+
+  /// The contact, by the name the app shows them.
+  final String name;
+
+  /// The person had verified the identity that changed.
+  final bool verified;
+  final VoidCallback onVerify;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
+    final named = {'name': name};
+    final text = [Notice.keyChanged.fill(named), if (verified) Notice.keyChangedVerified.fill(named)].join(' ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: verified
+                ? Color.alphaBlend(colors.destructive.withValues(alpha: 0.14), colors.secondary)
+                : colors.secondary,
+            borderRadius: radius,
+          ),
+          child: InsetShadow(
+            shadows: context.duvet.shadowWell,
+            borderRadius: radius,
+            padding: const EdgeInsets.only(left: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: ExcludeSemantics(
+                    child: Icon(
+                      FLucideIcons.shieldAlert,
+                      size: 16,
+                      color: verified ? colors.destructive : colors.foreground,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // The sentence, then its action under it: both wrap, whatever the text's size.
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(text, style: DuvetType.caption.copyWith(color: colors.foreground)),
+                      ),
+                      Transform.translate(
+                        // Its label lines up with the sentence: the action's own padding is 8.
+                        offset: const Offset(-8, 0),
+                        child: TextAction(label: Notice.verifyNumber.said, onPressed: onVerify),
+                      ),
+                    ],
+                  ),
+                ),
+                IconAction(icon: FLucideIcons.x, label: closeNotice, onPressed: onClose),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

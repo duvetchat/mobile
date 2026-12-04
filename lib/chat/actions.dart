@@ -19,7 +19,13 @@ enum _Action {
 
 /// The quick reactions: Unicode emoji, as reactions name them.
 const _quickReactions = ['👍', '❤️', '😂', '😮', '👏'];
-const _quickNames = {'👍': 'thumbs up', '❤️': 'heart', '😂': 'laughing', '😮': 'surprised', '👏': 'clapping'};
+Map<String, String> get _quickNames => {
+  '👍': deviceL10n.chatReactionThumbsUp,
+  '❤️': deviceL10n.chatReactionHeart,
+  '😂': deviceL10n.chatReactionLaughing,
+  '😮': deviceL10n.chatReactionSurprised,
+  '👏': deviceL10n.chatReactionClapping,
+};
 
 /// A long press on a message: the chat dims behind a scrim, the bubble lifts,
 /// a glass bar of quick reactions sits over it and a glass menu of its
@@ -32,7 +38,6 @@ Future<(_Action, String?)?> _showMessageActions(
   required List<GlassMenuItem<_Action>> items,
   required String? me,
   List<Reaction>? reactions,
-  EmojiCatalog? catalog,
 }) => Navigator.of(context, rootNavigator: true).push(
   _MessageActionsRoute(
     bubble: bubble,
@@ -40,7 +45,6 @@ Future<(_Action, String?)?> _showMessageActions(
     items: items,
     me: me,
     reactions: reactions,
-    catalog: catalog,
     capturedThemes: InheritedTheme.capture(from: context, to: Navigator.of(context, rootNavigator: true).context),
   ),
 );
@@ -53,7 +57,6 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
 
   /// Null when the message can't take reactions (not sent yet).
   final List<Reaction>? reactions;
-  final EmojiCatalog? catalog;
   final CapturedThemes capturedThemes;
 
   _MessageActionsRoute({
@@ -62,7 +65,6 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
     required this.items,
     required this.me,
     required this.reactions,
-    required this.catalog,
     required this.capturedThemes,
   });
 
@@ -78,7 +80,7 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
   bool get barrierDismissible => true;
 
   @override
-  String get barrierLabel => 'Close message options';
+  String get barrierLabel => deviceL10n.chatCloseMessageOptions;
 
   @override
   Duration get transitionDuration => DuvetTokens.dropdownIn;
@@ -115,15 +117,18 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
 
     return capturedThemes.wrap(
       Semantics(
-        label: 'Message options',
+        label: context.l10n.chatMessageOptions,
         explicitChildNodes: true,
         scopesRoute: true,
         namesRoute: true,
         child: Stack(
           children: [
-            // The scrim: the conversation softened behind, still there.
+            // The scrim: the conversation softened behind, still there. Screen
+            // readers close the menu through the route's own barrier, which
+            // says what it does.
             Positioned.fill(
               child: GestureDetector(
+                excludeFromSemantics: true,
                 onTap: () => Navigator.of(context).pop(),
                 child: FadeTransition(
                   opacity: animation,
@@ -147,7 +152,6 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
                       for (final r in reactions)
                         if (me != null && r.users.contains(me)) r.key,
                     },
-                    catalog: catalog,
                   ),
                 ),
                 min(screen.width - 32, 320),
@@ -229,8 +233,7 @@ class _Lift extends AnimatedWidget {
 /// button opens the full picker.
 class _QuickReactions extends StatelessWidget {
   final Set<String> mine;
-  final EmojiCatalog? catalog;
-  const _QuickReactions({required this.mine, required this.catalog});
+  const _QuickReactions({required this.mine});
 
   @override
   Widget build(BuildContext context) {
@@ -247,8 +250,9 @@ class _QuickReactions extends StatelessWidget {
           child: Pressable(
             onTap: () => Navigator.of(context).pop(value),
             builder: (context, pressed) => Container(
-              width: 44,
-              height: 44,
+              // A whole touch target.
+              width: 48,
+              height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: on ? tokens.selectedFill : (pressed ? colors.secondary : null),
@@ -259,7 +263,7 @@ class _QuickReactions extends StatelessWidget {
           ),
         );
     return Semantics(
-      label: 'Quick reactions',
+      label: context.l10n.chatQuickReactions,
       explicitChildNodes: true,
       child: GlassSurface(
         child: Padding(
@@ -276,15 +280,20 @@ class _QuickReactions extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 2),
                   child: button(
-                    label:
-                        'React ${catalog?.nameOf(emoji) ?? _quickNames[emoji] ?? emoji}${mine.contains(emoji) ? ', you reacted' : ''}',
+                    // The quick ones by their names in the app's language; any other as itself, which a
+                    // screen reader names in the phone's.
+                    label: context.l10n.chatReactionToggle(
+                      _quickNames[emoji] ?? emoji,
+                      mine.contains(emoji) ? 'yes' : 'no',
+                    ),
                     on: mine.contains(emoji),
                     value: (_Action.react, emoji),
-                    child: Text(emoji, style: DuvetType.emojiStyle(24, height: 1.1)),
+                    // A picture to pick, as an icon is: the button's size, whatever the text size.
+                    child: Text(emoji, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(24, height: 1.1)),
                   ),
                 ),
               button(
-                label: 'More reactions',
+                label: context.l10n.chatReactionsMore,
                 value: (_Action.moreReactions, null),
                 child: Icon(FLucideIcons.smilePlus, size: 24, color: colors.mutedForeground),
               ),
@@ -306,7 +315,7 @@ Future<bool?> _showDeleteSheet(
   required String where,
 }) => showGlassDialogSheet<bool>(
   context,
-  label: 'Delete this message?',
+  label: context.l10n.chatDeleteMessageTitle,
   builder: (context) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
@@ -318,7 +327,7 @@ Future<bool?> _showDeleteSheet(
         children: [
           Semantics(
             header: true,
-            child: Text('Delete this message?', style: DuvetType.title.copyWith(color: colors.foreground)),
+            child: Text(context.l10n.chatDeleteMessageTitle, style: DuvetType.title.copyWith(color: colors.foreground)),
           ),
           const SizedBox(height: 16),
           // The message itself, in a recess.
@@ -358,18 +367,22 @@ Future<bool?> _showDeleteSheet(
           ),
           const SizedBox(height: 16),
           Text(
-            'It will be removed for everyone in $where. This can’t be undone.',
+            context.l10n.chatDeleteForEveryoneIn(where),
             style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
           ),
           const SizedBox(height: 24),
           DuvetButton(
-            label: 'Delete for everyone',
+            label: context.l10n.chatDeleteForEveryone,
             variant: ButtonVariant.destructive,
             expand: true,
             onPressed: () => Navigator.of(context).pop(true),
           ),
           const SizedBox(height: 12),
-          DuvetButton(label: 'Cancel', expand: true, onPressed: () => Navigator.of(context).pop(false)),
+          DuvetButton(
+            label: context.l10n.commonCancel,
+            expand: true,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
         ],
       ),
     );
@@ -378,10 +391,10 @@ Future<bool?> _showDeleteSheet(
 
 /// What a message with no text carries, in words.
 String readableAttachments(ChatMessage m) => switch (m) {
-  ChatMessage(stickerUrl: _?) => 'Sticker',
-  ChatMessage(attachments: [_]) => '1 file',
-  ChatMessage(:final attachments) when attachments.isNotEmpty => '${attachments.length} files',
-  _ => 'Message',
+  ChatMessage(isSticker: true) => deviceL10n.chatPreviewSticker,
+  ChatMessage(attachments: [_]) => deviceL10n.chatFileCount(1),
+  ChatMessage(:final attachments) when attachments.isNotEmpty => deviceL10n.chatFileCount(attachments.length),
+  _ => deviceL10n.chatMessageNoun,
 };
 
 /// A reply's original when it isn't loaded in the chat: on its own, in a sheet.
@@ -391,7 +404,7 @@ Future<void> _showOriginalSheet(
   required MessageDirectory directory,
 }) => showGlassDialogSheet<void>(
   context,
-  label: 'Original message',
+  label: context.l10n.chatOriginalMessage,
   builder: (context) {
     final colors = context.theme.colors;
     final tokens = context.duvet;
@@ -431,7 +444,7 @@ Future<void> _showOriginalSheet(
           ),
           if (message.attachments.isNotEmpty) ...[
             const SizedBox(height: 4),
-            MessageAttachments(attachments: message.attachments),
+            MessageAttachments(attachments: message.attachments, messageId: message.id),
           ],
         ],
       ),

@@ -123,3 +123,6 @@ android-qa-output/
 
 # Golden test failures: the diffs a failing golden writes next to its test
 test/failures/
+
+# The Dart gen-l10n writes from lib/l10n/*.arb on every pub get (l10n.yaml)
+/lib/l10n/app_localizations*.dart

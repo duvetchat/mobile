@@ -6,6 +6,7 @@ import '../data/markdown.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/scope.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'avatar.dart';
 import 'depth.dart';
@@ -124,7 +125,7 @@ ChatTarget targetOf(MessageLink link) => link.conversationId != null
     : RoomTarget(spaceId: link.spaceId!, roomId: link.roomId!);
 
 /// What's said of a link to a room the user can't see, which opens nothing.
-const roomUnavailable = 'That room isn’t available';
+String get roomUnavailable => deviceL10n.chatRoomUnavailable;
 
 /// Whether [link] points into a room its Space doesn't list to the user, one
 /// they can't see (or that's gone): opening it would only fail. A Space not
@@ -164,11 +165,13 @@ class _MessageLinkCardState extends State<MessageLinkCard> {
     final link = widget.link;
     final String where;
     if (link.conversationId case final id?) {
-      where = repository.conversations.value.where((c) => c.id == id).firstOrNull?.title ?? 'Direct message';
+      where =
+          repository.conversations.value.where((c) => c.id == id).firstOrNull?.title ??
+          context.l10n.chatLinkDirectMessage;
     } else {
       final space = repository.spaces.value.where((s) => s.id == link.spaceId).firstOrNull;
       final room = space?.rooms.where((r) => r.id == link.roomId).firstOrNull;
-      where = room == null ? 'A room' : '# ${room.name} · ${space!.name}';
+      where = room == null ? context.l10n.chatLinkARoom : '# ${room.name} · ${space!.name}';
     }
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusButton));
     return FutureBuilder(
@@ -176,8 +179,8 @@ class _MessageLinkCardState extends State<MessageLinkCard> {
       builder: (context, snapshot) {
         final m = snapshot.data;
         final label = m == null
-            ? (snapshot.hasError ? 'Linked message, unavailable' : 'Linked message, loading')
-            : 'Linked message from ${m.authorName} in $where. Jump to message';
+            ? (snapshot.hasError ? context.l10n.chatLinkedUnavailable : context.l10n.chatLinkedLoading)
+            : context.l10n.chatLinkedFrom(m.authorName, where);
         return Semantics(
           container: true,
           button: m != null,
@@ -201,7 +204,7 @@ class _MessageLinkCardState extends State<MessageLinkCard> {
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                          snapshot.hasError ? 'This message is unavailable' : 'Loading…',
+                          snapshot.hasError ? context.l10n.chatLinkedMessageUnavailable : context.l10n.commonLoading,
                           style: DuvetType.snippet.copyWith(color: colors.mutedForeground),
                         ),
                       )
@@ -251,7 +254,7 @@ class _MessageLinkCardState extends State<MessageLinkCard> {
                       Row(
                         children: [
                           Text(
-                            'Jump to message',
+                            context.l10n.chatJumpToMessage,
                             style: DuvetType.caption.copyWith(color: tokens.accentText, fontWeight: FontWeight.w500),
                           ),
                           const SizedBox(width: 4),
@@ -300,13 +303,17 @@ class _InviteCardState extends State<InviteCard> {
       final spaceId = await context.repository.joinInvite(invite.code);
       if (!mounted) return;
       setState(() => _joined = spaceId);
-      showFToast(context: context, title: Text('You joined ${invite.spaceName}'), duration: const Duration(seconds: 3));
+      showFToast(
+        context: context,
+        title: Text(context.l10n.peopleJoinedSpace(invite.spaceName)),
+        duration: const Duration(seconds: 3),
+      );
     } catch (e) {
       // The API's reason, as the desktop shows it.
       if (mounted) {
         showFToast(
           context: context,
-          title: Text(e is ActionFailed ? e.message : 'Couldn’t join'),
+          title: Text(e is ActionFailed ? e.message : context.l10n.peopleJoinFailed),
           duration: const Duration(seconds: 3),
         );
       }
@@ -330,7 +337,7 @@ class _InviteCardState extends State<InviteCard> {
         final spaceId = _joined ?? invite.spaceId;
         return Semantics(
           container: true,
-          label: 'Invite to ${invite.spaceName}',
+          label: context.l10n.peopleInviteTo(invite.spaceName),
           explicitChildNodes: true,
           child: Container(
             width: 280,
@@ -345,7 +352,7 @@ class _InviteCardState extends State<InviteCard> {
               children: [
                 ExcludeSemantics(
                   child: Text(
-                    'YOU’RE INVITED TO A SPACE',
+                    context.l10n.peopleInvitedToSpace,
                     style: DuvetType.overline.copyWith(color: colors.mutedForeground),
                   ),
                 ),
@@ -367,7 +374,7 @@ class _InviteCardState extends State<InviteCard> {
                             style: DuvetType.rowTitle.copyWith(color: colors.foreground),
                           ),
                           Text(
-                            invite.memberCount == 1 ? '1 member' : '${invite.memberCount} members',
+                            context.l10n.peopleMemberCount(invite.memberCount),
                             style: DuvetType.caption.copyWith(color: colors.mutedForeground),
                           ),
                         ],
@@ -378,13 +385,13 @@ class _InviteCardState extends State<InviteCard> {
                 const SizedBox(height: 16),
                 if (joined)
                   DuvetButton(
-                    label: 'Open ${invite.spaceName}',
+                    label: context.l10n.peopleOpenSpace(invite.spaceName),
                     expand: true,
                     onPressed: () => widget.onOpenSpace(spaceId),
                   )
                 else
                   DuvetButton(
-                    label: 'Join ${invite.spaceName}',
+                    label: context.l10n.peopleJoinSpace(invite.spaceName),
                     variant: ButtonVariant.primary,
                     expand: true,
                     busy: _joining,

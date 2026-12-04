@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -10,7 +11,9 @@ import '../data/gifs.dart';
 import '../data/images.dart';
 import '../data/models.dart';
 import '../data/recent_emoji.dart';
+import '../l10n/l10n.dart';
 import '../theme.dart';
+import 'depth.dart' show FocusTarget;
 import 'glass.dart';
 import 'rows.dart';
 import 'skeleton.dart';
@@ -54,7 +57,7 @@ Future<PickerChoice?> showEmojiPicker(
   bool gifs = false,
 }) => showGlassSheet<PickerChoice>(
   context,
-  label: gifs ? 'Emoji, stickers and GIFs' : 'Emoji and stickers',
+  label: gifs ? context.l10n.mediaPickerLabelGifs : context.l10n.mediaPickerLabel,
   initialSize: 0.62,
   builder: (context, scroll) => _Picker(
     scroll: scroll,
@@ -149,9 +152,9 @@ class _PickerState extends State<_Picker> {
             value: _tab,
             onChanged: (t) => setState(() => _tab = t),
             options: {
-              PickerTab.emoji: 'Emoji',
-              PickerTab.stickers: 'Stickers',
-              if (widget.gifs) PickerTab.gifs: 'GIFs',
+              PickerTab.emoji: context.l10n.chatPickerEmoji,
+              PickerTab.stickers: context.l10n.chatPickerStickers,
+              if (widget.gifs) PickerTab.gifs: context.l10n.chatPickerGifs,
             },
           ),
         ),
@@ -197,14 +200,14 @@ class _PickerState extends State<_Picker> {
             child: Padding(
               padding: const EdgeInsets.all(32),
               child: Text(
-                'No emoji match “$query”',
+                context.l10n.mediaEmojiNoMatch(query),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: colors.mutedForeground),
               ),
             ),
           ),
         ...custom,
-        if (found.isNotEmpty) ..._section('Results', found),
+        if (found.isNotEmpty) ..._section(context.l10n.mediaEmojiResults, found),
       ];
     } else {
       final customById = {for (final e in _custom) e.code: e};
@@ -217,7 +220,7 @@ class _PickerState extends State<_Picker> {
             EmojiEntry(r, catalog.nameOf(r) ?? r),
       ].take(RecentEmoji.shown).toList();
       slivers = [
-        if (recent.isNotEmpty) ..._section('Recently used', recent, recent: true),
+        if (recent.isNotEmpty) ..._section(context.l10n.mediaEmojiRecent, recent, recent: true),
         ...bySpaces(_custom),
         for (final c in catalog.categories) ..._section(c.label, c.emojis),
       ];
@@ -227,7 +230,7 @@ class _PickerState extends State<_Picker> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: _SearchField(controller: _search, hint: 'Search emoji'),
+          child: _SearchField(controller: _search, hint: context.l10n.mediaEmojiSearch),
         ),
         if (query.isEmpty) _categoryBar(catalog),
         Expanded(
@@ -250,10 +253,11 @@ class _PickerState extends State<_Picker> {
     final entries = <(String, String, Widget)>[
       for (final g in bySpace(_custom, (e) => e.spaceId, widget.spaces, first: widget.currentSpaceId))
         (_spaceKey(g.space), g.space.name, SpaceIcon(space: g.space, size: 24)),
-      for (final c in catalog.categories) (c.label, c.label, Text(c.icon, style: DuvetType.emojiStyle(22))),
+      for (final c in catalog.categories)
+        (c.label, c.label, Text(c.icon, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(22))),
     ];
     return SizedBox(
-      height: 44,
+      height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -261,13 +265,13 @@ class _PickerState extends State<_Picker> {
           for (final (key, label, icon) in entries)
             Semantics(
               button: true,
-              label: 'Jump to $label',
+              label: context.l10n.mediaJumpToSection(label),
               excludeSemantics: true,
               onTap: () => _jumpTo(key),
               child: InkResponse(
-                radius: 22,
+                radius: 24,
                 onTap: () => _jumpTo(key),
-                child: SizedBox(width: 44, height: 44, child: Center(child: icon)),
+                child: SizedBox(width: 48, height: 48, child: Center(child: icon)),
               ),
             ),
         ],
@@ -293,13 +297,7 @@ class _PickerState extends State<_Picker> {
     child: Padding(
       key: _sectionKeys.putIfAbsent(key ?? label, GlobalKey.new),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Semantics(
-        header: true,
-        child: Text(
-          label.toUpperCase(),
-          style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground),
-        ),
-      ),
+      child: OverlineText(label, style: DuvetType.overline.copyWith(color: context.theme.colors.mutedForeground)),
     ),
   );
 
@@ -309,16 +307,21 @@ class _PickerState extends State<_Picker> {
     _header(label, key: key),
     SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 48),
-        delegate: SliverChildBuilderDelegate(
-          (context, i) => switch (entries[i]) {
-            final CustomEmoji e => _customCell(e, recent: recent),
-            final EmojiEntry e => _unicodeCell(e, recent: recent),
-            _ => const SizedBox.shrink(),
-          },
-          childCount: entries.length,
-          addAutomaticKeepAlives: false,
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) => SliverGrid(
+          // As many columns as fit 48pt wide: each cell a whole touch target.
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: math.max(1, constraints.crossAxisExtent ~/ 48),
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => switch (entries[i]) {
+              final CustomEmoji e => _customCell(e, recent: recent),
+              final EmojiEntry e => _unicodeCell(e, recent: recent),
+              _ => const SizedBox.shrink(),
+            },
+            childCount: entries.length,
+            addAutomaticKeepAlives: false,
+          ),
         ),
       ),
     ),
@@ -333,7 +336,8 @@ class _PickerState extends State<_Picker> {
     label: e.name,
     onTap: () => _pick(PickedEmoji(e.emoji)),
     onRemove: recent ? () => _forget(e.emoji) : null,
-    child: Text(e.emoji, style: DuvetType.emojiStyle(28, height: 1.15)),
+    // A picture to pick, as an icon is: the cell's size, whatever the text size.
+    child: Text(e.emoji, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(28, height: 1.15)),
   );
 
   Widget _customCell(CustomEmoji e, {bool recent = false}) => _Cell(
@@ -362,7 +366,7 @@ class _PickerState extends State<_Picker> {
         ),
       ),
     );
-    if (_stickersError != null) return message('Couldn’t load stickers');
+    if (_stickersError != null) return message(context.l10n.spaceStickersLoadFailed);
     final stickers = _stickers;
     if (stickers == null) {
       return _loadingGrid(
@@ -376,28 +380,47 @@ class _PickerState extends State<_Picker> {
       );
     }
     final query = _search.text.trim().toLowerCase();
-    final shown = query.isEmpty ? stickers : stickers.where((s) => s.name.toLowerCase().contains(query));
-    // Each Space's, under its name.
-    final groups = bySpace(shown, (s) => s.spaceId, widget.spaces, first: widget.currentSpaceId);
+    bool matches(Sticker s) =>
+        query.isEmpty ||
+        s.name.toLowerCase().contains(query) ||
+        (s.art?.tags.any((t) => t.toLowerCase().contains(query)) ?? false);
+    final shown = stickers.where(matches);
+    // The default ones first, under their pack's name, which anyone may send anywhere; then each Space's, under its
+    // name.
+    final packs = <String, List<Sticker>>{};
+    for (final s in shown) {
+      if (s.art case final art?) (packs[art.packName] ??= []).add(s);
+    }
+    final groups = [
+      for (final MapEntry(key: name, value: items) in packs.entries)
+        (key: 'stickers:pack:$name', name: name, items: items),
+      for (final g in bySpace(
+        shown.where((s) => s.art == null),
+        (s) => s.spaceId,
+        widget.spaces,
+        first: widget.currentSpaceId,
+      ))
+        (key: 'stickers:${g.space.id}', name: g.space.name, items: g.items),
+    ];
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: _SearchField(controller: _search, hint: 'Search stickers'),
+          child: _SearchField(controller: _search, hint: context.l10n.mediaStickerSearch),
         ),
         Expanded(
           child: groups.isEmpty
               ? message(
                   query.isEmpty || stickers.isEmpty
-                      ? 'Your Spaces have no stickers yet'
-                      : 'No stickers match “${_search.text.trim()}”',
+                      ? context.l10n.mediaStickersNone
+                      : context.l10n.mediaStickersNoMatch(_search.text.trim()),
                 )
               : CustomScrollView(
                   controller: widget.scroll,
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
                     for (final g in groups) ...[
-                      _header(g.space.name, key: 'stickers:${g.space.id}'),
+                      _header(g.name, key: g.key),
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         sliver: SliverGrid(
@@ -409,16 +432,21 @@ class _PickerState extends State<_Picker> {
                           delegate: SliverChildBuilderDelegate((context, i) {
                             final s = g.items[i];
                             return _Cell(
-                              label: 'Sticker, ${s.name}',
-                              hint: 'Double tap to send',
+                              label: context.l10n.mediaStickerNamed(s.name),
+                              tapHint: context.l10n.tapHintSend,
                               onTap: () => _pick(PickedSticker(s)),
                               child: Padding(
                                 padding: const EdgeInsets.all(6),
                                 child: Image(
-                                  image: cachedImage(
-                                    s.url,
-                                    cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round(),
-                                  ),
+                                  image: cachedImage(switch (s.art) {
+                                    // A default sticker's picture for the theme, still when the system asks for
+                                    // less motion.
+                                    final art? => art.url(
+                                      dark: Theme.of(context).brightness == Brightness.dark,
+                                      still: MediaQuery.disableAnimationsOf(context),
+                                    ),
+                                    null => s.url,
+                                  }, cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round()),
                                   fit: BoxFit.contain,
                                   excludeFromSemantics: true,
                                   errorBuilder: (_, _, _) => Center(child: Text(s.name, textAlign: TextAlign.center)),
@@ -441,7 +469,7 @@ class _PickerState extends State<_Picker> {
 /// Where a spinner was: [cell] in each place of a grid of cells at most
 /// [extent] wide, as the one coming lays them out, under one pulse.
 Widget _loadingGrid(double extent, Widget cell, {double spacing = 0, EdgeInsetsGeometry? padding}) => Semantics(
-  label: 'Loading',
+  label: deviceL10n.commonLoadingShort,
   child: ExcludeSemantics(
     child: DuvetSkeleton(
       child: GridView.builder(
@@ -469,7 +497,7 @@ class _LoadingGifs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Loading',
+    label: context.l10n.commonLoadingShort,
     child: ExcludeSemantics(
       child: DuvetSkeleton(
         child: SingleChildScrollView(
@@ -507,13 +535,15 @@ class _LoadingGifs extends StatelessWidget {
 /// hundreds, and an animation each would cost a controller and a ticker.
 class _Cell extends StatefulWidget {
   final String label;
-  final String? hint;
+
+  /// What a tap does, as a verb, in screen readers' own words ("double tap to send").
+  final String? tapHint;
   final VoidCallback onTap;
 
   /// In Recently used: a long press offers to take it out of there.
   final VoidCallback? onRemove;
   final Widget child;
-  const _Cell({required this.label, required this.onTap, required this.child, this.hint, this.onRemove});
+  const _Cell({required this.label, required this.onTap, required this.child, this.tapHint, this.onRemove});
 
   @override
   State<_Cell> createState() => _CellState();
@@ -522,7 +552,7 @@ class _Cell extends StatefulWidget {
 class _CellState extends State<_Cell> {
   bool _pressed = false;
 
-  static const _remove = 'Remove from recently used';
+  static String get _remove => deviceL10n.mediaEmojiRemoveRecent;
 
   Future<void> _offerRemove() async {
     // Kept: the cell may be gone by the time the menu answers.
@@ -530,7 +560,7 @@ class _CellState extends State<_Cell> {
     final sure = await showGlassMenu<bool>(
       context,
       label: widget.label,
-      items: const [GlassMenuItem(icon: FLucideIcons.trash2, label: _remove, value: true, destructive: true)],
+      items: [GlassMenuItem(icon: FLucideIcons.trash2, label: _remove, value: true, destructive: true)],
     );
     if (sure == true) remove();
   }
@@ -539,25 +569,28 @@ class _CellState extends State<_Cell> {
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: widget.label,
-    hint: widget.hint,
+    onTapHint: widget.tapHint,
     excludeSemantics: true,
     onTap: widget.onTap,
     // The long press, for a screen reader; it needs no menu to confirm.
-    customSemanticsActions: {const CustomSemanticsAction(label: _remove): ?widget.onRemove},
-    child: GestureDetector(
-      onLongPress: widget.onRemove == null ? null : _offerRemove,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: Transform.scale(
-        scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? 0.9 : 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: _pressed ? context.theme.colors.foreground.withValues(alpha: 0.08) : null,
-            borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+    customSemanticsActions: {CustomSemanticsAction(label: _remove): ?widget.onRemove},
+    child: FocusTarget(
+      onPressed: widget.onTap,
+      child: GestureDetector(
+        onLongPress: widget.onRemove == null ? null : _offerRemove,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: Transform.scale(
+          scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? 0.9 : 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _pressed ? context.theme.colors.foreground.withValues(alpha: 0.08) : null,
+              borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
+            ),
+            child: Center(child: widget.child),
           ),
-          child: Center(child: widget.child),
         ),
       ),
     ),
@@ -584,7 +617,7 @@ class _SearchField extends StatelessWidget {
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
-                tooltip: 'Clear search',
+                tooltip: context.l10n.mediaSearchClear,
                 onPressed: controller.clear,
                 icon: Icon(FLucideIcons.x, size: 20, color: colors.mutedForeground),
               ),
@@ -612,44 +645,65 @@ class _Segmented<T> extends StatelessWidget {
     final tokens = context.duvet;
     final colors = context.theme.colors;
     return Container(
-      height: 40,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.foreground.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
-      ),
-      child: Row(
-        children: [
-          for (final MapEntry(:key, value: label) in options.entries)
-            Expanded(
-              child: Semantics(
+      // The recess as the app's other choices have it: opaque, so its words
+      // read on whatever the sheet's glass shows through. Each choice a whole
+      // 48pt target, the chosen one tinted 4pt inside it; taller with large text.
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(color: colors.secondary, borderRadius: BorderRadius.circular(DuvetTokens.radiusField)),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Side by side while each fits its cell on one line; else, with large text, one under another, the whole
+          // width each: a word is never broken, and the text never shrunk.
+          final style = DuvetType.label;
+          final cell = constraints.maxWidth / options.length - 16;
+          final sideBySide = options.values.every((label) => lineWidth(context, label, style) <= cell);
+          final choices = [
+            for (final MapEntry(:key, value: label) in options.entries)
+              Semantics(
                 button: true,
                 selected: key == value,
                 label: label,
                 excludeSemantics: true,
                 onTap: () => onChanged(key),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(key),
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 250),
-                    curve: DuvetTokens.decelerate,
-                    decoration: BoxDecoration(
-                      color: key == value ? tokens.accentTint : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      label,
-                      style: DuvetType.label.copyWith(color: key == value ? tokens.accentText : colors.mutedForeground),
+                child: FocusTarget(
+                  onPressed: () => onChanged(key),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(key),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: AnimatedContainer(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 250),
+                        curve: DuvetTokens.decelerate,
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: key == value ? tokens.accentTint : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: DuvetType.label.copyWith(
+                            color: key == value ? tokens.accentText : colors.mutedForeground,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
+          ];
+          if (!sideBySide) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: choices);
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final c in choices) Expanded(child: c)],
             ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -670,6 +724,15 @@ class _GifTabState extends State<_GifTab> {
   static const _topics = ['Trending', 'Celebrate', 'Thanks', 'Yes', 'Tired'];
   final _search = TextEditingController();
   String _topic = 'Trending';
+
+  /// A topic's chip, and what it searches: in the app's language.
+  String _topicLabel(String topic) => switch (topic) {
+    'Celebrate' => context.l10n.mediaGifCelebrate,
+    'Thanks' => context.l10n.mediaGifThanks,
+    'Yes' => context.l10n.mediaGifYes,
+    'Tired' => context.l10n.mediaGifTired,
+    _ => context.l10n.mediaGifTrending,
+  };
   Future<List<Gif>>? _results;
   int _request = 0;
   Timer? _typing;
@@ -695,7 +758,9 @@ class _GifTabState extends State<_GifTab> {
   }
 
   void _load() {
-    final query = _search.text.trim().isNotEmpty ? _search.text.trim() : (_topic == 'Trending' ? '' : _topic);
+    final query = _search.text.trim().isNotEmpty
+        ? _search.text.trim()
+        : (_topic == 'Trending' ? '' : _topicLabel(_topic));
     final request = ++_request;
     final results = query.isEmpty ? GifSource.instance.trending() : GifSource.instance.search(query);
     final shown = results.then((r) => request == _request ? r : const <Gif>[]);
@@ -713,7 +778,7 @@ class _GifTabState extends State<_GifTab> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SearchField(hint: 'Search GIFs', controller: _search, onChanged: _typed),
+          child: SearchField(hint: context.l10n.mediaGifSearch, controller: _search, onChanged: _typed),
         ),
         SizedBox(
           height: 40,
@@ -727,12 +792,12 @@ class _GifTabState extends State<_GifTab> {
                   child: Semantics(
                     button: true,
                     selected: topic == _topic && _search.text.trim().isEmpty,
-                    label: topic,
+                    label: _topicLabel(topic),
                     excludeSemantics: true,
                     onTap: () => _choose(topic),
                     child: GestureDetector(
                       onTap: () => _choose(topic),
-                      child: _Chip(text: topic, on: topic == _topic && _search.text.trim().isEmpty),
+                      child: _Chip(text: _topicLabel(topic), on: topic == _topic && _search.text.trim().isEmpty),
                     ),
                   ),
                 ),
@@ -746,7 +811,7 @@ class _GifTabState extends State<_GifTab> {
               if (snapshot.hasError) {
                 return Center(
                   child: Text(
-                    'Couldn’t load GIFs. Check your connection and try again.',
+                    context.l10n.mediaGifLoadFailed,
                     textAlign: TextAlign.center,
                     style: DuvetType.body.copyWith(color: colors.mutedForeground),
                   ),
@@ -756,7 +821,10 @@ class _GifTabState extends State<_GifTab> {
               if (gifs == null) return const _LoadingGifs();
               if (gifs.isEmpty) {
                 return Center(
-                  child: Text('No GIFs found', style: DuvetType.body.copyWith(color: colors.mutedForeground)),
+                  child: Text(
+                    context.l10n.mediaGifEmpty,
+                    style: DuvetType.body.copyWith(color: colors.mutedForeground),
+                  ),
                 );
               }
               // Two columns, each GIF placed in the shorter one.
@@ -827,7 +895,7 @@ class _GifTile extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     image: true,
-    label: gif.description.isEmpty ? 'GIF' : 'GIF, ${gif.description}',
+    label: gif.description.isEmpty ? 'GIF' : context.l10n.mediaGifNamed(gif.description),
     excludeSemantics: true,
     onTap: onTap,
     child: GestureDetector(

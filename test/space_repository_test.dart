@@ -30,7 +30,7 @@ duvet.GatewayEventPayload _event(String type, Map<String, dynamic> data) => duve
 Map<String, dynamic> _user(String id, String username, {bool bot = false}) => {
   'id': id,
   'username': username,
-  'custom': '',
+  'bio': null,
   'status_id': 1,
   'is_bot': bot,
   'created_at': _at,
@@ -1633,22 +1633,79 @@ void main() {
       expect(body, containsPair('use_path_style', true));
     });
 
-    test('a bucket that holds files isn\'t deleted, and says how many', () async {
+    test('a bucket that holds files isn\'t deleted, and says how many; with them, it is', () async {
       await signIn();
-      routes[('DELETE', '/api/spaces/s-1/buckets/b-1')] = (_) => http.Response(
-        jsonEncode({'error': 'bucket has files', 'files': 2}),
-        409,
-        headers: {'content-type': 'application/json'},
-      );
+      routes[('DELETE', '/api/spaces/s-1/buckets/b-1')] = (request) =>
+          request.url.queryParameters['delete_files'] == 'true'
+          ? http.Response('', 204)
+          : http.Response(
+              jsonEncode({'error': 'bucket has files', 'files': 2, 'unlisted': 0}),
+              409,
+              headers: {'content-type': 'application/json'},
+            );
       await expectLater(
         repository.deleteSpaceBucket('s-1', 'b-1'),
-        throwsA(
-          isA<ActionFailed>().having(
-            (e) => e.message,
-            'message',
-            'This bucket still holds 2 files. Delete them first.',
-          ),
-        ),
+        throwsA(isA<BucketHasFiles>().having((e) => e.files, 'files', 2)),
+      );
+      await repository.deleteSpaceBucket('s-1', 'b-1', deleteFiles: true);
+      expect(requests.last.url.queryParameters, {'delete_files': 'true'});
+    });
+
+    test('one bucket\'s files are asked for by its ID', () async {
+      await signIn();
+      repository.handleEvent(
+        _event('SPACE_CREATE', _space(roles: {'role-store': Perm.manageBuckets}, mine: ['role-store'])),
+      );
+      storage();
+      await repository.spaceStorage('s-1', bucket: 'b-1');
+      expect(requests.where((r) => r.url.path == '/api/spaces/s-1/attachments').single.url.queryParameters, {
+        'bucket': 'b-1',
+      });
+    });
+
+    test('its transfers go through its routes: started, listed, cancelled and their failed files', () async {
+      await signIn();
+      Map<String, dynamic> transfer(int status) => {
+        'id': 't-1',
+        'owner_id': 's-1',
+        'started_by': _me,
+        'source_bucket_id': 'b-1',
+        'target_bucket_id': 'b-2',
+        'keep_source': true,
+        'same_bucket': false,
+        'status': status,
+        'total_files': 2,
+        'total_bytes': 2048,
+        'moved_files': 0,
+        'moved_bytes': 0,
+        'skipped_files': 0,
+        'failed_files': 0,
+        'created_at': _at,
+        'updated_at': _at,
+      };
+      routes[('POST', '/api/spaces/s-1/storage/transfers')] = (_) => transfer(0);
+      routes[('GET', '/api/spaces/s-1/storage/transfers')] = (_) => [transfer(1)];
+      routes[('POST', '/api/spaces/s-1/storage/transfers/t-1/cancel')] = (_) => http.Response('', 204);
+      routes[('GET', '/api/spaces/s-1/storage/transfers/t-1')] = (_) => transfer(4);
+      routes[('GET', '/api/spaces/s-1/storage/transfers/t-1/files')] = (_) => <Object>[];
+
+      final started = await repository.startTransfer(spaceId: 's-1', source: 'b-1', target: 'b-2', keepSource: true);
+      expect(jsonDecode(requests.last.body), {'source': 'b-1', 'target': 'b-2', 'keep_source': true});
+      expect((started.spaceId, started.sourceBucketId), ('s-1', 'b-1'));
+      await repository.loadTransfers(spaceId: 's-1');
+      expect(repository.transfers.value['t-1']?.status, TransferStatus.moving);
+      await repository.cancelTransfer(repository.transfers.value['t-1']!);
+      expect(repository.transfers.value['t-1']?.status, TransferStatus.cancelled);
+      await repository.failedTransferFiles(repository.transfers.value['t-1']!);
+      expect(
+        [for (final r in requests.where((r) => r.url.path.contains('/storage/transfers'))) '${r.method} ${r.url.path}'],
+        [
+          'POST /api/spaces/s-1/storage/transfers',
+          'GET /api/spaces/s-1/storage/transfers',
+          'POST /api/spaces/s-1/storage/transfers/t-1/cancel',
+          'GET /api/spaces/s-1/storage/transfers/t-1',
+          'GET /api/spaces/s-1/storage/transfers/t-1/files',
+        ],
       );
     });
 
@@ -2280,6 +2337,130 @@ void main() {
       repository.handleEvent(_event('ROOM_CREATE', {..._room('r-general'), 'read_state': state(true)}));
       repository.handleEvent(_event('SPACE_CREATE', _space()));
       expect(repository.unread.value, {'r-general'});
+    });
+  });
+
+  // duvetchat/mobile#424.
+  group('ownership', () {
+    // s-1 as the user owns it.
+    Map<String, dynamic> owned(String owner) => {
+      'id': 's-1',
+      'name': 'Duvet Official',
+      'owner_id': owner,
+      'created_at': _at,
+      'updated_at': _at,
+    };
+
+    test('a Space handed on is its new owner\'s at once, as SPACE_UPDATE from another phone makes it', () async {
+      routes[('PUT', '/api/spaces/s-1/owner')] = (request) {
+        expect(jsonDecode(request.body), {'user_id': _maya});
+        return owned(_maya);
+      };
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', {..._space(), 'space': owned(_me), 'owner_id': _me}));
+      expect(repository.spaceProfile('s-1')!.owner, isTrue);
+
+      await repository.transferSpace('s-1', _maya);
+      expect(repository.spaceProfile('s-1')!.owner, isFalse);
+      expect(repository.spaces.value.single.ownerId, _maya);
+
+      // Handed back on another phone.
+      repository.handleEvent(_event('SPACE_UPDATE', owned(_me)));
+      expect(repository.spaceProfile('s-1')!.owner, isTrue);
+    });
+
+    test('a transfer the API refuses says its reason, and the Space stays the user\'s', () async {
+      routes[('PUT', '/api/spaces/s-1/owner')] = (_) =>
+          http.Response(jsonEncode({'error': "a bot can't own a space"}), 400);
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', {..._space(), 'space': owned(_me), 'owner_id': _me}));
+      await expectLater(
+        repository.transferSpace('s-1', _leo),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', "A bot can't own a space")),
+      );
+      expect(repository.spaceProfile('s-1')!.owner, isTrue);
+    });
+
+    test('a team handed on, here or by TEAM_UPDATE, is told with its new owner', () async {
+      routes[('PUT', '/api/users/@me/teams/t-1/owner')] = (request) {
+        expect(jsonDecode(request.body), {'user_id': _maya});
+        return {'id': 't-1', 'name': 'Acme', 'owner_id': _maya, 'created_at': _at, 'updated_at': _at};
+      };
+      await signIn();
+      final told = <String>[];
+      final heard = repository.teamChanged.listen((t) => told.add('${t.id} ${t.name} ${t.ownerId}'));
+      addTearDown(heard.cancel);
+
+      await repository.transferTeam('t-1', _maya);
+      repository.handleEvent(
+        _event('TEAM_UPDATE', {'id': 't-1', 'name': 'Acme', 'owner_id': _leo, 'created_at': _at, 'updated_at': _at}),
+      );
+      await pumpEventQueue();
+      expect(told, ['t-1 Acme $_maya', 't-1 Acme $_leo']);
+    });
+  });
+
+  // mobile#188.
+  group('flags and badges', () {
+    test('the user\'s own flags tell staff; anyone\'s are read from their user, and saved together', () async {
+      routes[('GET', '/api/users/@me')] = (_) => {..._user(_me, 'gaby'), 'email_verified': true, 'flags': staffFlag};
+      routes[('GET', '/api/users/$_leo')] = (_) => {..._user(_leo, 'leo'), 'flags': 0, 'badges': 1};
+      routes[('PATCH', '/api/internal/users/$_leo/flags-badges')] = (request) => {
+        ..._user(_leo, 'leo'),
+        ...jsonDecode(request.body) as Map<String, dynamic>,
+      };
+      await signIn();
+      expect(repository.profile.value!.staff, isTrue);
+
+      expect(await repository.userFlags(_leo), (flags: 0, badges: 1));
+      await repository.setUserFlags(_leo, flags: staffFlag, badges: 0);
+      expect((requests.last.method, requests.last.url.path), ('PATCH', '/api/internal/users/$_leo/flags-badges'));
+      expect(jsonDecode(requests.last.body), {'flags': staffFlag, 'badges': 0});
+    });
+
+    test('anyone else isn\'t staff, and a save the API refuses says why', () async {
+      routes[('PATCH', '/api/internal/users/$_leo/flags-badges')] = (_) =>
+          http.Response(jsonEncode({'error': 'staff only'}), 403, headers: {'content-type': 'application/json'});
+      await signIn();
+      expect(repository.profile.value!.staff, isFalse);
+      await expectLater(
+        repository.setUserFlags(_leo, flags: staffFlag, badges: 0),
+        throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'Staff only')),
+      );
+    });
+  });
+
+  // mobile#416.
+  group('voice moderation', () {
+    test('Mute members and Move members are their bits, in Perm.all, and the role editor lists them', () {
+      expect((Perm.muteMembers, Perm.moveMembers), (1 << 21, 1 << 22));
+      expect((Perm.all & Perm.muteMembers, Perm.all & Perm.moveMembers), (Perm.muteMembers, Perm.moveMembers));
+      final voice = [for (final p in permissionGroups.firstWhere((g) => g.$1 == 'Voice').$2) p.bit];
+      expect(voice, containsAll([Perm.muteMembers, Perm.moveMembers]));
+    });
+
+    test('a moderator\'s say names the member by their member ID, and sends only what\'s given', () async {
+      await signIn();
+      repository.handleEvent(_event('SPACE_CREATE', _space()));
+      routes[('GET', '/api/spaces/s-1/members')] = (_) => [
+        _member('mem-me', _me, 'gaby'),
+        _member('mem-maya', _maya, 'maya'),
+      ];
+      final bodies = <Object?>[];
+      routes[('PATCH', '/api/spaces/s-1/members/mem-maya/voice')] = (request) {
+        bodies.add(jsonDecode(request.body));
+        return _member('mem-maya', _maya, 'maya');
+      };
+      await repository.setMemberVoice('s-1', _maya, muted: true);
+      await repository.setMemberVoice('s-1', _maya, deafened: false);
+      await repository.setMemberVoice('s-1', _maya, roomId: 'r-stage');
+      await repository.setMemberVoice('s-1', _maya, disconnect: true);
+      expect(bodies, [
+        {'muted': true},
+        {'deafened': false},
+        {'room_id': 'r-stage'},
+        {'room_id': null},
+      ]);
     });
   });
 }

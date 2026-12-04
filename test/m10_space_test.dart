@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 import 'support/fake_repository.dart';
+import 'support/semantics_actions.dart';
 
 class _NoLinks implements DeepLinkSource {
   @override
@@ -99,8 +100,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // A choice on the room permissions card shown, its card scrolled to it.
+  // The room permissions card shown, scrolled back to its top.
+  Future<void> cardTop(WidgetTester tester) async {
+    await tester.drag(find.byType(PageView), const Offset(0, 5000));
+    await tester.pumpAndSettle();
+  }
+
+  // A choice on the room permissions card shown, its card scrolled to it from its top: a row's choices stand one
+  // under another when they don't fit side by side (large text, the test's wide font), so the one sought can be above
+  // where the card was left.
   Future<void> onCard(WidgetTester tester, String row, String choice) async {
+    await cardTop(tester);
     final found = find.descendant(of: find.bySemanticsLabel(row), matching: find.text(choice)).hitTestable();
     await tester.dragUntilVisible(found, find.byType(PageView), const Offset(0, -150));
     await tester.pumpAndSettle();
@@ -398,6 +408,76 @@ void main() {
     );
     expect(find.text('Kick from Space'), findsOneWidget);
     expect(find.text('Ban from Space'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('the owner hands the Space on to a member, after asking; then it\'s theirs', (tester) async {
+    final repository = await pumpMayaProfile(tester, name: 'leo');
+    await reveal(tester, find.text('Transfer ownership'));
+    await tester.tap(find.text('Transfer ownership'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transfer Design Guild to leo?'), findsOneWidget);
+    expect(find.textContaining('You stay a member with your roles'), findsOneWidget);
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(repository.admin, ['space owner s-guild ${FakeRepository.leo}']);
+    expect(find.text('leo owns Design Guild now'), findsOneWidget);
+    // No longer the owner: nothing of the owner's is left on the profile.
+    expect(find.text('Transfer ownership'), findsNothing);
+    expect(find.text('Kick from Space'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('a transfer the server refuses says why, and the Space stays the user\'s', (tester) async {
+    final repository = await pumpMayaProfile(
+      tester,
+      name: 'leo',
+      setUp: (r) => r.refusals['transferSpace'] = 'Member not found',
+    );
+    await reveal(tester, find.text('Transfer ownership'));
+    await tester.tap(find.text('Transfer ownership'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(repository.admin, ['space owner s-guild ${FakeRepository.leo}']);
+    expect(find.text('Member not found'), findsOneWidget);
+    expect(find.text('Transfer ownership'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('no Transfer ownership for an Administrator who doesn\'t own the Space', (tester) async {
+    await pumpMayaProfile(tester, name: 'leo', setUp: (r) => r.spaceOwner = false);
+    expect(find.text('Transfer ownership'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('a Space handed on from another phone takes its owner\'s actions away at once', (tester) async {
+    final repository = await pumpMayaProfile(tester, name: 'leo');
+    expect(find.text('Transfer ownership'), findsOneWidget);
+    // Its SPACE_UPDATE, naming leo.
+    repository.spaceHandedOn('s-guild', FakeRepository.leo);
+    await tester.pumpAndSettle();
+    expect(find.text('Transfer ownership'), findsNothing);
+    expect(find.text('Kick from Space'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('Space settings\' members offer Transfer ownership too, on a person who isn\'t the user', (tester) async {
+    const helper = Member(userId: 'u-helper', username: 'helper', alias: 'Helper', isBot: true);
+    final repository = await pumpSettings(tester, setUp: (r) => r.extraRoomMembers.add(helper));
+    await tapLabel(tester, RegExp(r'^Members'));
+    for (final (name, offered) in [('Helper', false), ('Gaby', false), ('leo', true)]) {
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+      expect(find.text('Transfer ownership'), offered ? findsOneWidget : findsNothing, reason: name);
+      if (offered) break;
+      await tapLabel(tester, 'Back');
+    }
+    await tester.tap(find.text('Transfer ownership'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(repository.admin, ['space owner s-guild ${FakeRepository.leo}']);
     semantics.dispose();
   });
 
@@ -764,15 +844,16 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the hint says it moves; a room alone in its category has nowhere to go', (tester) async {
+    testWidgets('a tap shows the options, in a screen reader\'s words; one alone in its category has no moves', (
+      tester,
+    ) async {
       await pumpSettings(tester, setUp: twoAndTwo);
       await tapLabel(tester, RegExp(r'^Rooms'));
-      expect(
-        nodeOf(tester, 'Category Work').getSemanticsData().hint,
-        'Double tap for options, or use actions to move it with its rooms',
-      );
-      expect(find.bySemanticsLabel('# general, Double tap for options, or use actions to move it'), findsOneWidget);
-      expect(find.bySemanticsLabel('# crit, Double tap for options'), findsOneWidget);
+      // No hint of its own (mobile#54): TalkBack says "double tap to show options", and offers the moves as actions.
+      expect(tapHintOf(nodeOf(tester, 'Category Work')), 'show options');
+      expect(nodeOf(tester, 'Category Work').getSemanticsData().hint, isEmpty);
+      expect(tapHintOf(nodeOf(tester, '# general')), 'show options');
+      expect(movesOn(tester, '# general'), isNotEmpty);
       expect(movesOn(tester, RegExp(r'^# crit')), isEmpty);
       semantics.dispose();
     });
@@ -1063,7 +1144,7 @@ void main() {
     expect(find.bySemanticsLabel('lounge, Voice room'), findsOneWidget);
     await tapLabel(tester, 'lounge, Voice room');
     expect(find.bySemanticsLabel('Rename'), findsNothing);
-    await tapLabel(tester, RegExp(r'^# general, Double tap for options'));
+    await tapLabel(tester, '# general');
     expect(find.bySemanticsLabel('Rename'), findsOneWidget);
     semantics.dispose();
   });
@@ -1282,6 +1363,19 @@ void main() {
     await tapLabel(tester, 'Custom color');
     final hex = find.descendant(of: find.byType(ColorPick), matching: find.byType(EditableText));
     const error = 'Use #RRGGBB, as #30A46C';
+    // Typing scrolls the field into view, and can scroll the preview above out of it: the kinds of color stand one
+    // under another when they don't fit side by side (large text, the test's wide font). Scrolled back to it, not
+    // dragged: the color wheel in the sheet's middle takes a drag.
+    Future<void> seePreview() async {
+      await tester.ensureVisible(
+        find.descendant(
+          of: find.byType(ListView).last,
+          matching: find.bySemanticsLabel(RegExp('^Preview: '), skipOffstage: false),
+          skipOffstage: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
     // Half a code waits; a wrong one is turned down and changes nothing.
     await tester.enterText(hex, '#12345');
@@ -1295,13 +1389,15 @@ void main() {
     await tester.enterText(hex, '#123456');
     await tester.pumpAndSettle();
     expect(find.text(error), findsNothing);
-    expect(find.bySemanticsLabel('Preview: Moderator, #123456'), findsOneWidget);
     expect(find.bySemanticsLabel('Custom color, #123456'), findsOneWidget);
+    await seePreview();
+    expect(find.bySemanticsLabel('Preview: Moderator, #123456'), findsOneWidget);
 
     await tapLabel(tester, 'Gradient');
     await tapLabel(tester, 'End');
     await tester.enterText(hex, '#ABCDEF');
     await tester.pumpAndSettle();
+    await seePreview();
     expect(find.bySemanticsLabel('Preview: Moderator, gradient, #123456 to #ABCDEF'), findsOneWidget);
     await tapLabel(tester, 'Done');
     await tapLabel(tester, 'Save');
@@ -1401,10 +1497,8 @@ void main() {
         },
       );
       await tapLabel(tester, RegExp(r'^Roles'));
-      final helpers = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Helpers')).last);
-      expect(helpers.getSemanticsData().label, isNot(contains('use actions to move it')));
+      // Its moves are the list's, as every role's: a move past the user's highest role is refused, and says why.
       final admins = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Admins, ')).last);
-      expect(admins.getSemanticsData().label, contains('use actions to move it'));
       admins.owner!.performAction(
         admins.id,
         SemanticsAction.customAction,
@@ -1640,14 +1734,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(DuvetChip, 'Maya'), findsOneWidget);
     expect(find.text('Theirs alone, over what their roles say'), findsOneWidget);
-    await tester.tap(
-      find.descendant(of: find.bySemanticsLabel('Send messages'), matching: find.text('Deny')).hitTestable(),
-    );
-    await tester.pumpAndSettle();
+    await onCard(tester, 'Send messages', 'Deny');
     const maya = FakeRepository.maya;
     expect(repository.admin.last, 'overwrite r-general $maya +0 -${Perm.sendMessages}');
     expect(repository.overwrites('s-guild', 'r-general').single.targetType, 1);
 
+    await cardTop(tester);
     await tester.tap(find.bySemanticsLabel('Remove Maya’s own permissions'));
     await tester.pumpAndSettle();
     expect(repository.admin.last, 'overwrite r-general $maya +0 -0');
@@ -1973,16 +2065,26 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('storage: a bucket added, edited with its limits kept, turned off, and refused while it holds files', (
+  testWidgets('storage: a bucket added, edited with its limits kept, turned off, and kept while it holds files', (
     tester,
   ) async {
     final repository = await pumpSettings(
       tester,
       setUp: (r) => r
-        ..refusals['deleteSpaceBucket'] = 'This bucket still holds 2 files. Delete them first.'
-        ..storageOfSpace = const SpaceStorage(
+        ..spaceFileBucket['a-1'] = 'b-1'
+        ..storageOfSpace = SpaceStorage(
           used: 3 * 1024 * 1024,
-          buckets: [
+          files: [
+            MyFile(
+              id: 'a-1',
+              name: 'poster.png',
+              contentType: 'image/png',
+              sizeBytes: 3 * 1024 * 1024,
+              createdAt: DateTime(2026, 10, 1),
+              url: 'https://example.invalid/poster.png',
+            ),
+          ],
+          buckets: const [
             Bucket(
               id: 'b-1',
               name: 'Guild bucket',
@@ -2022,8 +2124,9 @@ void main() {
     await tapLabel(tester, 'Delete');
     await tapLabel(tester, 'Delete bucket');
     expect(repository.admin.last, 'bucket- b-1');
-    expect(find.text('This bucket still holds 2 files. Delete them first.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('This bucket has 1 file'), findsOneWidget);
+    await tapLabel(tester, 'Cancel');
+    expect(find.bySemanticsLabel(RegExp(r'^Active, Guild R2')), findsOneWidget);
 
     // Added: the secret is needed, and the owner's trust asked first.
     await tapLabel(tester, 'Add a bucket');
@@ -2082,5 +2185,126 @@ void main() {
     expect(repository.admin.last, 'files-');
     expect(find.text('No files yet'), findsOneWidget);
     semantics.dispose();
+  });
+
+  // mobile#195: a Space's files by bucket, moved between its buckets, and its buckets emptied before they go.
+  group('storage, moving files', () {
+    const mb = 1024 * 1024;
+    MyFile file(String id, String name) => MyFile(
+      id: id,
+      name: name,
+      contentType: 'image/png',
+      sizeBytes: mb,
+      createdAt: DateTime(2026, 10, 1),
+      url: 'https://example.invalid/$name',
+    );
+    void twoBuckets(FakeRepository r) => r
+      ..spaceFileBucket.addAll({'a-1': 'b-1', 'a-2': 'b-1', 'a-3': 'b-2'})
+      ..storageOfSpace = SpaceStorage(
+        used: 3 * mb,
+        files: [file('a-1', 'wave.png'), file('a-2', 'parrot.png'), file('a-3', 'old-sticker.png')],
+        buckets: const [
+          Bucket(id: 'b-1', name: 'Guild R2', used: 2 * mb, active: true),
+          Bucket(id: 'b-2', name: 'Archive', used: mb, max: 100 * mb),
+        ],
+      );
+
+    testWidgets('one bucket\'s files are listed, picked and moved to another', (tester) async {
+      final repository = await pumpSettings(tester, setUp: twoBuckets);
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      expect(repository.transferCalls, ['load s-guild']);
+      // Every file at first; only Guild R2's once it's picked.
+      expect(find.text('old-sticker.png'), findsOneWidget);
+      await tapLabel(tester, 'Guild R2');
+      expect(find.text('old-sticker.png'), findsNothing);
+      expect(find.bySemanticsLabel('2.0 MB used by 2 files'), findsOneWidget);
+      expect(find.text('Delete all files'), findsNothing, reason: 'only on the whole list');
+
+      await tapLabel(tester, RegExp(r'^wave\.png, '));
+      expect(find.text('1 file selected · 1.0 MB'), findsOneWidget);
+      await tapLabel(tester, 'Move to…');
+      // A Space's storages are its buckets: no default storage to move to.
+      expect(find.bySemanticsLabel('Default storage'), findsNothing);
+      expect(find.text('1.0 MB to move · 99.0 MB free'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Move 1 file').hitTestable().last);
+      await tester.pumpAndSettle();
+      expect(repository.transferCalls.last, 'start s-guild b-1>b-2 ids=a-1 kinds=null');
+      expect(find.bySemanticsLabel(RegExp(r'^Waiting to move to Archive')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('another admin\'s transfer shows who started it', (tester) async {
+      final repository = await pumpSettings(tester, setUp: twoBuckets);
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      repository.transferUpdate(
+        const StorageTransfer(
+          id: 't-9',
+          ownerId: 's-guild',
+          startedBy: FakeRepository.maya,
+          sourceBucketId: 'b-2',
+          targetBucketId: 'b-1',
+          status: TransferStatus.moving,
+          totalFiles: 4,
+          movedFiles: 1,
+        ),
+        live: false,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel(
+          'Moving to Guild R2, 1 of 4 files · 25%. From Archive · 0 B of 0 B moved · started by Maya',
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('a bucket that holds files is moved from or deleted with them, which takes Manage files', (
+      tester,
+    ) async {
+      final repository = await pumpSettings(tester, setUp: twoBuckets);
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      await tapLabel(tester, 'Options for Archive');
+      await tapLabel(tester, 'Move files…');
+      expect(find.text('From Archive · 1.0 MB'), findsOneWidget);
+      expect(find.text('Keep the originals in Archive'), findsOneWidget);
+      await tapLabel(tester, 'Cancel');
+
+      await tapLabel(tester, 'Options for Archive');
+      await tapLabel(tester, 'Delete');
+      await tapLabel(tester, 'Delete bucket');
+      expect(find.textContaining('the emojis and stickers made from it are deleted'), findsOneWidget);
+      await tapLabel(tester, 'Delete them');
+      expect(repository.admin.last, 'bucket- b-2 with files');
+      expect(find.bySemanticsLabel('Options for Archive'), findsNothing);
+      expect(find.text('old-sticker.png'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('with Manage storage alone, a bucket\'s files neither move nor go with it', (tester) async {
+      final repository = await pumpSettings(
+        tester,
+        setUp: (r) {
+          twoBuckets(r);
+          r
+            ..spaceOwner = false
+            ..spacePerms = Perm.manageBuckets;
+        },
+      );
+      await tapLabel(tester, RegExp(r'^Storage, '));
+      await tapLabel(tester, 'Guild R2');
+      expect(find.bySemanticsLabel('Select all'), findsNothing, reason: 'moving takes Manage files too');
+      await tapLabel(tester, 'Options for Archive');
+      expect(find.bySemanticsLabel('Move files…'), findsNothing);
+      await tapLabel(tester, 'Delete');
+      await tapLabel(tester, 'Delete bucket');
+      expect(repository.admin.last, 'bucket- b-2');
+      expect(
+        find.text('This bucket has 1 file. Moving or deleting it takes the Manage files permission.'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      semantics.dispose();
+    });
   });
 }

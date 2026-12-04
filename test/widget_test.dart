@@ -450,11 +450,15 @@ void main() {
     tester.platformDispatcher.localesTestValue = const [Locale('es', 'ES')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await pumpApp(tester, signedIn: false);
-    await openSignIn(tester);
+    // In Spanish, which the app speaks since #55.
+    expect(find.text('Habla con tu gente.'), findsOneWidget);
+    await tester.tap(find.text('Iniciar sesión'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inicia sesión en Duvet'), findsOneWidget);
 
     await tester.enterText(find.byType(EditableText).at(0), 'gaby@duvet.chat');
     await tester.enterText(find.byType(EditableText).at(1), 'secret');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Iniciar sesión'));
     await tester.pumpAndSettle();
     expect(find.text('Maya'), findsOneWidget);
   });
@@ -665,6 +669,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: find.byType(Scrollable).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    // Its dialog's own Sign out (decision 13: the device and its data stay).
+    await tester.tap(find.text('Sign out').hitTestable().last);
     await tester.pumpAndSettle();
     expect(find.text('Talk with your people.'), findsOneWidget);
   });

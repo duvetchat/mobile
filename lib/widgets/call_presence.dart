@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
+import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'depth.dart';
 import 'rows.dart';
@@ -63,7 +64,7 @@ class CallPresenceCard extends StatelessWidget {
           Expanded(
             child: Semantics(
               container: true,
-              label: '$title, live, $detail',
+              label: context.l10n.callLiveLabel(title, detail),
               excludeSemantics: true,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -85,7 +86,7 @@ class CallPresenceCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          'Live · $detail',
+                          context.l10n.callLiveDetail(detail),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: DuvetType.caption.copyWith(color: colors.mutedForeground),
@@ -98,7 +99,7 @@ class CallPresenceCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          DuvetButton(label: 'Join', onPressed: onJoin),
+          DuvetButton(label: context.l10n.commonJoin, onPressed: onJoin),
         ],
       ),
     );

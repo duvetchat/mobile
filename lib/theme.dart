@@ -385,7 +385,9 @@ class DuvetTokens {
     glass: Color(0xC7F5F7FF),
     glassEdge: Color(0x0F15172B),
     grabber: Color(0x2E15172B),
-    accentText: Duvet.accent,
+    // A shade under the accent: on its own tint over `base-sunken` (a chosen
+    // tab), the accent itself read at 4.4:1, under WCAG's 4.5.
+    accentText: Color(0xFF2944EB),
     accentTint: Color(0x1A2F4CFF),
     azureTint: Color(0x1F1C8CFF),
     violetText: Color(0xFF6A58D6),

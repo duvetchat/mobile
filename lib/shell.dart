@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:forui/forui.dart';
 
+import 'l10n/l10n.dart';
 import 'theme.dart';
 
 /// How much room the window gives the app, by its width alone (inside the notch's sides): a phone on its side is
@@ -337,7 +338,7 @@ class PaneEmpty extends StatelessWidget {
           children: [
             Icon(FLucideIcons.messageCircle, size: 32, color: colors.mutedForeground),
             const SizedBox(height: 12),
-            Text('Pick a chat to open it here', style: DuvetType.body.copyWith(color: colors.mutedForeground)),
+            Text(context.l10n.shellPickChatHere, style: DuvetType.body.copyWith(color: colors.mutedForeground)),
           ],
         ),
       ),

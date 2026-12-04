@@ -101,7 +101,7 @@ void main() {
   testWidgets('the chat title opens the Channel Switcher; a pick swaps the chat', (tester) async {
     await pumpApp(tester, setUp: twoRooms);
     await openGeneral(tester);
-    await tapLabel(tester, 'Channel general, switch channel');
+    await tapLabel(tester, 'Room general, switch room');
     // The current room is selected.
     final current = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^# general')).last);
     expect(current.getSemanticsData().flagsCollection.isSelected.toString(), contains('isTrue'));
@@ -213,8 +213,8 @@ void main() {
     await tapLabel(tester, 'More');
     await tapLabel(tester, 'Pinned messages');
     expect(find.bySemanticsLabel(RegExp(r'Ramp is final')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Replying to Leo: Pushed')), findsOneWidget);
-    expect(find.bySemanticsLabel('👍 1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'\nReplying to Leo: Pushed')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Reactions: 👍 1')), findsOneWidget);
     final node = tester.getSemantics(find.bySemanticsLabel(RegExp(r'Ramp is final')));
     expect(
       node.getSemanticsData().customSemanticsActionIds?.map(CustomSemanticsAction.getAction).map((a) => a?.label),

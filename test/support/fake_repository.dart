@@ -4,6 +4,24 @@ import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
 import 'package:duvet/data/recent_chats.dart' as recent show previewOf;
 import 'package:duvet/data/repository.dart';
+import 'package:duvet/e2e/engine.dart'
+    show
+        BackupShown,
+        ContactsShown,
+        DeviceSetupActions,
+        DevicesAlong,
+        EngineStage,
+        EngineState,
+        HistoryOffer,
+        KeyChange,
+        KnownDevice,
+        SafetyNumber,
+        ScannedDevice,
+        SharedHistory,
+        ShownChange;
+import 'package:duvet/e2e/members.dart' show sameUsers;
+import 'package:duvet/e2e/sync.dart' show ConversationState;
+import 'package:duvet_client/duvet.dart' as duvet show Device;
 import 'package:duvet_client/duvet.dart' show Activity;
 import 'package:flutter/foundation.dart';
 
@@ -23,6 +41,24 @@ class FakeRepository implements ChatRepository {
     url: 'https://example.invalid/party.png',
     spaceId: 's-guild',
   );
+  static const ghostWave = DefaultStickerArt(
+    id: 'ghost/wave',
+    name: 'Ghost waving',
+    packName: 'Duvet ghost',
+    tags: ['hi', 'bye'],
+    animated: (
+      light: 'https://example.invalid/stickers/ghost/wave/light.webp',
+      dark: 'https://example.invalid/stickers/ghost/wave/dark.webp',
+    ),
+    still: (
+      light: 'https://example.invalid/stickers/ghost/wave/light.still.webp',
+      dark: 'https://example.invalid/stickers/ghost/wave/dark.still.webp',
+    ),
+  );
+
+  /// The default stickers [stickers] lists before the Spaces'.
+  List<Sticker> defaultStickers = [Sticker.defaultOne(ghostWave)];
+
   static const wave = Sticker(
     id: '05050505-0000-4000-8000-000000000001',
     name: 'wave',
@@ -170,6 +206,9 @@ class FakeRepository implements ChatRepository {
   final lastRead = <String, String>{};
   final _resumed = StreamController<void>.broadcast();
   final edits = <(String, String)>[];
+
+  /// What an edit is refused with, while a test sets it: nothing of it is made.
+  Object? editRefusal;
   final deletes = <String>[];
   final reactions = <(String, String, bool)>[];
 
@@ -186,6 +225,10 @@ class FakeRepository implements ChatRepository {
   /// Reports the last upload's progress, as the client would.
   void Function(double progress)? lastUpload;
   final voiceNotes = <(List<int>, String)>[];
+
+  /// Each voice note's waveform and length as they were sent (an encrypted conversation's convention).
+  final voiceWaveforms = <List<int>?>[];
+  final voiceLengths = <Duration?>[];
   final recordings = <ChatTarget>[];
   final joined = <String>[];
   final invites = <String, InvitePreview>{};
@@ -196,8 +239,12 @@ class FakeRepository implements ChatRepository {
     List<int> audio, {
     required String nonce,
     String format = 'ogg',
+    List<int>? waveform,
+    Duration? length,
   }) async {
     voiceNotes.add((audio, format));
+    voiceWaveforms.add(waveform);
+    voiceLengths.add(length);
     return ChatMessage(
       id: 'voice-${voiceNotes.length}',
       authorId: me.id,
@@ -220,8 +267,14 @@ class FakeRepository implements ChatRepository {
   @override
   Future<void> sendRecording(ChatTarget target) async => recordings.add(target);
 
+  /// Set, [uploadLimit] answers once it completes.
+  Completer<void>? holdUploadLimit;
+
   @override
-  Future<int?> uploadLimit() async => limit;
+  Future<int?> uploadLimit() async {
+    await holdUploadLimit?.future;
+    return limit;
+  }
 
   final searches = <SearchQuery>[];
   final pinned = <String, List<ChatMessage>>{};
@@ -251,7 +304,8 @@ class FakeRepository implements ChatRepository {
               ),
     ];
     final from = query.cursor == null ? 0 : all.indexWhere((h) => h.message.id == query.cursor) + 1;
-    return (hits: all.skip(from).take(searchPageSize).toList(), total: all.length);
+    final hits = all.skip(from).take(searchPageSize).toList();
+    return (hits: hits, total: all.length, next: hits.isEmpty ? null : query.from(cursor: hits.last.message.id));
   }
 
   @override
@@ -433,14 +487,34 @@ class FakeRepository implements ChatRepository {
     account.add('forgot $email');
   }
 
+  /// Why the server refuses a new password, if it does.
+  String? newPasswordRefused;
+
   @override
-  Future<void> resetPassword(String token, String password) async => account.add('reset $token');
+  Future<void> resetPassword(String token, String password) async {
+    if (newPasswordRefused != null) throw ActionFailed(newPasswordRefused!);
+    account.add('reset $token');
+  }
 
   @override
   Future<void> sendChangeEmail(String email) async => account.add('change-send $email');
 
   @override
   Future<void> changeEmail(String token, String email) async => account.add('change $token $email');
+
+  /// What the next deletions throw, in turn ([AccountOwnsPlaces], [ActionFailed]); with none left, the account goes.
+  final deletionRefusals = <Object>[];
+
+  /// Completes a deletion when set; otherwise it answers at once.
+  Completer<void>? holdDeletion;
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    account.add('delete-account $password');
+    await holdDeletion?.future;
+    if (deletionRefusals.isNotEmpty) throw deletionRefusals.removeAt(0);
+    await endSession();
+  }
 
   /// Why the server refuses a profile change or a picture, if it does.
   String? profileRefused;
@@ -477,6 +551,25 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> setCustomStatus(CustomStatus? status) async {
+    account.add('custom status ${status?.emoji ?? ''} ${status?.text ?? ''}'.trim());
+    _refuse('setCustomStatus');
+    final p = profile.value!;
+    profile.value = Profile(
+      id: p.id,
+      username: p.username,
+      alias: p.alias,
+      avatarUrl: p.avatarUrl,
+      bannerUrl: p.bannerUrl,
+      bio: p.bio,
+      emailVerified: p.emailVerified,
+      status: p.status,
+      flags: p.flags,
+      customStatus: status,
+    );
+  }
+
+  @override
   Future<void> uploadProfileImage(ProfileImage kind, String path, {void Function(double progress)? onProgress}) async {
     await _upload(onProgress);
     if (pictureRefused != null) throw ActionFailed(pictureRefused!);
@@ -510,8 +603,14 @@ class FakeRepository implements ChatRepository {
     await holdUploads?.future;
   }
 
+  /// Where each of [files] is, by its ID: a bucket's ID, or the default storage's when it isn't here.
+  final fileStorage = <String, String>{};
+
   @override
-  Future<List<MyFile>> myFiles() async => [...files];
+  Future<List<MyFile>> myFiles({String? bucket}) async => [
+    for (final f in files)
+      if (bucket == null || (fileStorage[f.id] ?? defaultStorage) == bucket) f,
+  ];
 
   @override
   Future<void> deleteMyFile(String id) async {
@@ -520,7 +619,164 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
+  Future<void> deleteAllMyFiles() async {
+    account.add('delete all');
+    _refuse('deleteAllMyFiles');
+    files = [];
+  }
+
+  @override
   Future<StorageInfo> storage() async => usage;
+
+  StorageInfo _withBuckets(List<Bucket> buckets) =>
+      StorageInfo(used: usage.used, max: usage.max, uploadLimit: usage.uploadLimit, buckets: buckets);
+
+  @override
+  Future<void> createMyBucket(BucketDraft draft) async {
+    account.add('bucket+ ${draft.name} ${_limits(draft)}');
+    _refuse('createMyBucket');
+    usage = _withBuckets([
+      ...usage.buckets,
+      Bucket(
+        id: 'b-${draft.name}',
+        name: draft.name,
+        region: draft.region,
+        endpoint: draft.endpoint,
+        bucketName: draft.bucketName,
+        accessKey: draft.accessKey,
+        pathStyle: draft.pathStyle,
+        max: draft.max,
+        uploadLimit: draft.uploadLimit,
+      ),
+    ]);
+  }
+
+  @override
+  Future<void> updateMyBucket(String bucketId, BucketDraft draft) async {
+    account.add('bucket* $bucketId ${draft.name} ${_limits(draft)}');
+    _refuse('updateMyBucket');
+    usage = _withBuckets([
+      for (final b in usage.buckets)
+        b.id != bucketId
+            ? b
+            : Bucket(
+                id: b.id,
+                name: draft.name,
+                region: draft.region,
+                endpoint: draft.endpoint,
+                bucketName: draft.bucketName,
+                accessKey: draft.accessKey,
+                pathStyle: draft.pathStyle,
+                active: b.active,
+                used: b.used,
+                max: draft.max,
+                uploadLimit: draft.uploadLimit,
+              ),
+    ]);
+  }
+
+  @override
+  Future<void> deleteMyBucket(String bucketId, {bool deleteFiles = false}) async {
+    account.add('bucket- $bucketId${deleteFiles ? ' with files' : ''}');
+    _refuse('deleteMyBucket');
+    final held = files.where((f) => fileStorage[f.id] == bucketId).length;
+    // The API's 409 while it holds files.
+    if (held > 0 && !deleteFiles) throw BucketHasFiles(held);
+    files.removeWhere((f) => fileStorage[f.id] == bucketId);
+    usage = _withBuckets([...usage.buckets.where((b) => b.id != bucketId)]);
+  }
+
+  @override
+  Future<void> setMyBucketActive(String bucketId, bool active) async {
+    account.add('bucket ${active ? 'on' : 'off'} $bucketId');
+    _refuse('setMyBucketActive');
+    // One active at most, as the API keeps it.
+    usage = _withBuckets([
+      for (final b in usage.buckets)
+        Bucket(
+          id: b.id,
+          name: b.name,
+          region: b.region,
+          endpoint: b.endpoint,
+          bucketName: b.bucketName,
+          accessKey: b.accessKey,
+          pathStyle: b.pathStyle,
+          active: b.id == bucketId ? active : (!active && b.active),
+          used: b.used,
+          max: b.max,
+          uploadLimit: b.uploadLimit,
+        ),
+    ]);
+  }
+
+  // Storage transfers: what the routes were asked, in order, and what's known of each, by ID.
+  final transferCalls = <String>[];
+  @override
+  final ValueNotifier<Map<String, StorageTransfer>> transfers = ValueNotifier(const {});
+  final _transferEnded = StreamController<StorageTransfer>.broadcast();
+
+  @override
+  Stream<StorageTransfer> get transferEnded => _transferEnded.stream;
+
+  /// A start refused as the API refuses one whose files don't fit.
+  NotEnoughRoom? noRoom;
+
+  /// The files that didn't move, by transfer.
+  final failedFiles = <String, List<TransferFile>>{};
+
+  /// A state of a transfer, as the repository keeps it: from a list, a start, or the gateway's update ([live]).
+  void transferUpdate(StorageTransfer t, {bool live = true}) {
+    final prev = transfers.value[t.id];
+    if (prev != null && !t.isNoOlderThan(prev)) return;
+    transfers.value = {...transfers.value, t.id: t};
+    if (!t.active && (prev?.active ?? live)) _transferEnded.add(t);
+  }
+
+  @override
+  Future<void> loadTransfers({String? spaceId}) async => transferCalls.add('load ${spaceId ?? 'mine'}');
+
+  @override
+  Future<void> refreshTransfers({String? spaceId}) async {}
+
+  @override
+  Future<StorageTransfer> startTransfer({
+    String? spaceId,
+    required String source,
+    required String target,
+    List<String>? ids,
+    List<FileKind>? kinds,
+    bool keepSource = false,
+  }) async {
+    transferCalls.add(
+      'start ${spaceId ?? 'mine'} $source>$target ids=${ids?.join(',')} kinds=${kinds?.map((k) => k.name).join(',')}'
+      '${keepSource ? ' keep' : ''}',
+    );
+    if (noRoom case final refused?) throw refused;
+    _refuse('startTransfer');
+    final t = StorageTransfer(
+      id: 't-${transferCalls.length}',
+      ownerId: spaceId ?? me.id,
+      startedBy: me.id,
+      sourceBucketId: source == defaultStorage ? null : source,
+      targetBucketId: target == defaultStorage ? null : target,
+      totalFiles: ids?.length ?? 0,
+    );
+    transferUpdate(t, live: false);
+    return t;
+  }
+
+  @override
+  Future<void> cancelTransfer(StorageTransfer transfer) async {
+    transferCalls.add('cancel ${transfer.id}');
+    _refuse('cancelTransfer');
+  }
+
+  @override
+  Future<List<TransferFile>> failedTransferFiles(StorageTransfer transfer, {String? after}) async {
+    final all = failedFiles[transfer.id] ?? const <TransferFile>[];
+    final from = after == null ? 0 : all.indexWhere((f) => f.id == after) + 1;
+    return all.skip(from).take(failedFilesPage).toList();
+  }
 
   // Running a Space: what the admin screens did, in order.
   final admin = <String>[];
@@ -990,8 +1246,20 @@ class FakeRepository implements ChatRepository {
     webhookList = webhookList.where((w) => w.id != webhook.id).toList();
   }
 
+  /// Which bucket each of the Space's files is in, by its ID.
+  final spaceFileBucket = <String, String>{};
+
   @override
-  Future<SpaceStorage> spaceStorage(String spaceId) async => storageOfSpace;
+  Future<SpaceStorage> spaceStorage(String spaceId, {String? bucket}) async => bucket == null
+      ? storageOfSpace
+      : SpaceStorage(
+          used: storageOfSpace.used,
+          buckets: storageOfSpace.buckets,
+          files: [
+            for (final f in storageOfSpace.files)
+              if (spaceFileBucket[f.id] == bucket) f,
+          ],
+        );
 
   String _limits(BucketDraft d) =>
       'region=${d.region} path=${d.pathStyle} max=${d.max} limit=${d.uploadLimit} secret=${d.secret}';
@@ -1051,13 +1319,19 @@ class FakeRepository implements ChatRepository {
   }
 
   @override
-  Future<void> deleteSpaceBucket(String spaceId, String bucketId) async {
-    admin.add('bucket- $bucketId');
+  Future<void> deleteSpaceBucket(String spaceId, String bucketId, {bool deleteFiles = false}) async {
+    admin.add('bucket- $bucketId${deleteFiles ? ' with files' : ''}');
     _refuse('deleteSpaceBucket');
     final s = storageOfSpace;
+    final held = s.files.where((f) => spaceFileBucket[f.id] == bucketId).length;
+    // The API's 409 while it holds files.
+    if (held > 0 && !deleteFiles) throw BucketHasFiles(held);
     storageOfSpace = SpaceStorage(
       used: s.used,
-      files: s.files,
+      files: [
+        for (final f in s.files)
+          if (spaceFileBucket[f.id] != bucketId) f,
+      ],
       buckets: s.buckets.where((b) => b.id != bucketId).toList(),
     );
   }
@@ -1175,6 +1449,25 @@ class FakeRepository implements ChatRepository {
   Future<void> removeTeamMember(String teamId, String userId) async {
     admin.add('team kick $teamId $userId');
     teamMemberList[teamId]?.removeWhere((m) => m.userId == userId);
+  }
+
+  @override
+  Future<void> transferTeam(String teamId, String userId) async {
+    admin.add('team owner $teamId $userId');
+    _refuse('transferTeam');
+    final team = teamList.firstWhere((t) => t.id == teamId);
+    teamElsewhere(DevTeam(id: team.id, name: team.name, ownerId: userId));
+  }
+
+  final _teamChanged = StreamController<DevTeam>.broadcast();
+
+  @override
+  Stream<DevTeam> get teamChanged => _teamChanged.stream;
+
+  /// TEAM_UPDATE: [team] as it is now.
+  void teamElsewhere(DevTeam team) {
+    teamList = [for (final t in teamList) t.id == team.id ? team : t];
+    _teamChanged.add(team);
   }
 
   @override
@@ -1358,6 +1651,23 @@ class FakeRepository implements ChatRepository {
   @override
   Future<Member> user(String userId) async => users[userId] ?? (throw const ActionFailed('Couldn’t find that user'));
 
+  /// Each user's flags and badges, as the API has them; every save, in order.
+  final userFlagsOf = <String, ({int flags, int badges})>{};
+  final flagsSaved = <(String, int, int)>[];
+
+  @override
+  Future<({int flags, int badges})> userFlags(String userId) async {
+    _refuse('userFlags');
+    return userFlagsOf[userId] ?? (flags: 0, badges: 0);
+  }
+
+  @override
+  Future<void> setUserFlags(String userId, {required int flags, required int badges}) async {
+    _refuse('setUserFlags');
+    flagsSaved.add((userId, flags, badges));
+    userFlagsOf[userId] = (flags: flags, badges: badges);
+  }
+
   @override
   Future<void> addBot(String spaceId, String botId) async {
     _refuse('addBot');
@@ -1377,6 +1687,30 @@ class FakeRepository implements ChatRepository {
 
   final kicked = <(String, String)>[];
   final banned = <(String, String, String?)>[];
+
+  /// Each moderator's say on someone's voice, as `<user> <what>`.
+  final voiceModerated = <String>[];
+
+  @override
+  Future<void> setMemberVoice(
+    String spaceId,
+    String userId, {
+    bool? muted,
+    bool? deafened,
+    String? roomId,
+    bool disconnect = false,
+  }) async {
+    _refuse('setMemberVoice');
+    voiceModerated.add(
+      [
+        userId,
+        if (muted != null) 'muted:$muted',
+        if (deafened != null) 'deafened:$deafened',
+        if (roomId != null) 'room:$roomId',
+        if (disconnect) 'disconnect',
+      ].join(' '),
+    );
+  }
 
   @override
   Future<void> kick(String spaceId, String userId) async {
@@ -1419,6 +1753,32 @@ class FakeRepository implements ChatRepository {
   void banElsewhere(String spaceId, SpaceBan ban) {
     banList = [ban, ...banList];
     _bansChanged.add(spaceId);
+  }
+
+  @override
+  Future<void> transferSpace(String spaceId, String userId) async {
+    admin.add('space owner $spaceId $userId');
+    _refuse('transferSpace');
+    spaceHandedOn(spaceId, userId);
+  }
+
+  /// [spaceId]'s SPACE_UPDATE naming [ownerId] its owner, the user no longer it.
+  void spaceHandedOn(String spaceId, String ownerId) {
+    spaceOwner = false;
+    spaces.value = [
+      for (final s in spaces.value)
+        s.id != spaceId
+            ? s
+            : Space(
+                id: s.id,
+                name: s.name,
+                iconUrl: s.iconUrl,
+                sections: s.sections,
+                onlineCount: s.onlineCount,
+                bannerUrl: s.bannerUrl,
+                ownerId: ownerId,
+              ),
+    ];
   }
 
   @override
@@ -1574,6 +1934,250 @@ class FakeRepository implements ChatRepository {
   @override
   void wentToBack() => wentToBackTimes++;
 
+  /// What the encryption engine shows; a test sets it. Starting, as an app with no engine shows nothing of it.
+  @override
+  final ValueNotifier<EngineState> encryption = ValueNotifier(EngineState.starting);
+
+  /// What the encrypted backup shows; a test sets it. Days going up, as an engine shows before its first pass.
+  @override
+  final ValueNotifier<BackupShown> backup = ValueNotifier(BackupShown.uploading);
+
+  /// The person's taps on it, by name, in order.
+  final encryptionTaps = <String>[];
+
+  @override
+  Future<void> makeIdentity() async => encryptionTaps.add('makeIdentity');
+
+  @override
+  Future<void> keySaved() async => encryptionTaps.add('keySaved');
+
+  @override
+  Future<void> uploadLater() async => encryptionTaps.add('uploadLater');
+
+  @override
+  Future<void> startOver() async => encryptionTaps.add('startOver');
+
+  /// The user's devices the Devices page lists; a test sets them. Null fails the read, as an API out of reach would.
+  List<duvet.Device>? deviceList = const [];
+
+  @override
+  Future<List<duvet.Device>> devices() async => deviceList ?? (throw Exception("the devices couldn't be read"));
+
+  @override
+  Future<void> removeDevice(String deviceId, {bool changeKeys = false, List<String> named = const []}) async =>
+      encryptionTaps.add(
+        '${changeKeys ? 'removeDevice $deviceId, changeKeys' : 'removeDevice $deviceId'}'
+        '${named.isEmpty ? '' : ', named ${named.join(' ')}'}',
+      );
+
+  @override
+  Future<void> changeKeys({List<String> named = const []}) async =>
+      encryptionTaps.add(named.isEmpty ? 'changeKeys' : 'changeKeys, named ${named.join(' ')}');
+
+  @override
+  Future<void> finishKeysWithout() async => encryptionTaps.add('finishKeysWithout');
+
+  /// A new device's setup and approvals: each tap recorded in [encryptionTaps], with what it was given; a scanned QR
+  /// names [scanned] (none unless a test sets it), and [setupFails] makes the next act throw it.
+  @override
+  late final DeviceSetupActions deviceSetup = _SetupTaps(this);
+
+  ScannedDevice? scanned;
+
+  /// Whether a scanned device's approval sends its transfer (false: its send failed, and the transfer waits).
+  var scanSends = true;
+  Object? setupFails;
+
+  @override
+  Future<void> removeThisDevice() async {
+    encryptionTaps.add('removeThisDevice');
+    await endSession();
+  }
+
+  /// The devices an earlier removal of this device's takes along with the next list or key change; a test sets them.
+  DevicesAlong devicesAlongList = (unsent: const [], unregistered: const []);
+
+  @override
+  Future<DevicesAlong> devicesAlong([String? asked]) async => (
+    unsent: [...devicesAlongList.unsent.where((id) => id != asked)],
+    unregistered: [...devicesAlongList.unregistered.where((id) => id != asked)],
+  );
+
+  /// What this device knows of devices the API may no longer list, by ID: their name, client and when they were added.
+  final knownDevices = <String, KnownDevice>{};
+
+  @override
+  KnownDevice? knownDevice(String deviceId) => knownDevices[deviceId];
+
+  /// What the engine tells of the user's devices, in the notices' words; a test adds to it.
+  final deviceNoticesTold = StreamController<String>.broadcast();
+
+  @override
+  final ValueNotifier<bool> serverKeyChanged = ValueNotifier(false);
+
+  @override
+  Stream<String> get deviceNotices => deviceNoticesTold.stream;
+
+  /// What each encrypted conversation says over its message box; a test sets it.
+  @override
+  final ValueNotifier<Map<String, ConversationState>> conversationStates = ValueNotifier(const {});
+
+  @override
+  Future<List<String>> restartGroup(String conversationId, {List<String> leaving = const []}) async {
+    encryptionTaps.add('restartGroup $conversationId${leaving.isEmpty ? '' : ' $leaving'}');
+    if (restartRefusal case final refusal?) throw refusal;
+    return sameUsers(leaving, restartLeavesOut) ? const [] : restartLeavesOut;
+  }
+
+  /// What a restart is refused with, as the engine throws the core's or the API's refusal; none goes through.
+  Object? restartRefusal;
+
+  /// Whom a restart leaves out, which the person is asked about first.
+  List<String> restartLeavesOut = const [];
+
+  @override
+  Future<void> acceptMembers(String conversationId, List<String> users) async =>
+      encryptionTaps.add('acceptMembers $conversationId ${users.join(' ')}');
+
+  /// What the engine shows of the person's contacts; a test sets it, and the taps below change it.
+  @override
+  final ValueNotifier<ContactsShown> contacts = ValueNotifier(ContactsShown.none);
+
+  /// The security number with each user, as the core would give it; a test sets them.
+  final safetyNumbers = <String, SafetyNumber>{};
+
+  /// What reading a security number throws, when a test says.
+  Object? safetyNumberError;
+
+  /// What Mark as verified and a scan answer, and what a scan throws when a test says.
+  bool verifyAnswer = true;
+  Object? verifyScannedError;
+
+  /// Each conversation's changed keys, as the engine holds them; a test sets them.
+  final keyChanges = <String, Map<String, KeyChange>>{};
+
+  @override
+  bool canVerify(String userId) => userId != me.id && encryption.value.stage == EngineStage.ready;
+
+  /// Whom the app looked at as their profile opened ([contactVerified]), in order: none of the person's taps.
+  final contactLooks = <String>[];
+
+  @override
+  Future<bool> contactVerified(String userId) async {
+    contactLooks.add(userId);
+    return contacts.value.verified[userId] ?? false;
+  }
+
+  @override
+  Future<SafetyNumber> safetyNumber(String userId) async {
+    if (safetyNumberError case final error?) throw error;
+    return safetyNumbers[userId] ?? (throw StateError('no number for $userId'));
+  }
+
+  @override
+  Future<bool> verifyContact(String userId, String digits) async {
+    encryptionTaps.add('verifyContact $userId $digits');
+    return _verified(userId, verifyAnswer);
+  }
+
+  @override
+  Future<bool> verifyScanned(String userId, String qr) async {
+    encryptionTaps.add('verifyScanned $userId $qr');
+    if (verifyScannedError case final error?) throw error;
+    return _verified(userId, verifyAnswer);
+  }
+
+  bool _verified(String userId, bool verified) {
+    if (verified) {
+      contacts.value = ContactsShown(
+        changes: {...contacts.value.changes}..remove(userId),
+        verified: {...contacts.value.verified, userId: true},
+      );
+    }
+    return verified;
+  }
+
+  /// Set, [keyChangesIn] answers once it completes, as the engine's turn answers after the work ahead of it: the
+  /// chat's ask before a send waits with it.
+  Completer<void>? holdKeyChanges;
+
+  @override
+  Future<Map<String, KeyChange>> keyChangesIn(String conversationId) async {
+    await holdKeyChanges?.future;
+    return {...?keyChanges[conversationId]};
+  }
+
+  @override
+  Future<void> closeKeyChange(String userId, String change) async {
+    encryptionTaps.add('closeKeyChange $userId $change');
+    _keyChangeDone(userId, change, (now) => now.verified && !now.confirmed ? now.copyWith(closed: true) : null);
+  }
+
+  @override
+  Future<void> confirmKeyChanges(List<ShownChange> changes) async {
+    encryptionTaps.add('confirmKeyChanges ${[for (final c in changes) '${c.user}:${c.change}'].join(' ')}');
+    for (final (:user, :change) in changes) {
+      _keyChangeDone(user, change, (now) => now.closed ? null : now.copyWith(confirmed: true));
+    }
+  }
+
+  // As the engine's contacts: [then] gives what's left of the change, or null once it's done with.
+  void _keyChangeDone(String userId, String change, KeyChange? Function(KeyChange now) then) {
+    for (final changes in keyChanges.values) {
+      final now = changes[userId];
+      if (now == null || now.change != change) continue;
+      final next = then(now);
+      if (next == null) {
+        changes.remove(userId);
+      } else {
+        changes[userId] = next;
+      }
+    }
+    contacts.value = ContactsShown(
+      changes: {...contacts.value.changes}..remove(userId),
+      verified: contacts.value.verified,
+    );
+  }
+
+  /// The shares of a conversation's history waiting for the person's yes; a test sets them.
+  @override
+  final ValueNotifier<Map<String, List<HistoryOffer>>> historyOffers = ValueNotifier(const {});
+
+  /// What a share comes to, or what it's refused with; a share is told in [encryptionTaps].
+  SharedHistory shareAnswer = (truncated: false, start: DateTime.utc(2026, 11, 19));
+  Object? shareRefusal;
+
+  @override
+  Future<SharedHistory> shareHistory(String conversationId, String userId, String range) async {
+    encryptionTaps.add('shareHistory $conversationId $userId $range');
+    if (shareRefusal case final refusal?) throw refusal;
+    return shareAnswer;
+  }
+
+  /// What a yes to an offer is refused with; one that goes takes its offer away.
+  Object? offerRefusal;
+
+  @override
+  Future<void> takeHistoryOffer(String conversationId, String shareId) async {
+    encryptionTaps.add('takeHistoryOffer $conversationId $shareId');
+    if (offerRefusal case final refusal?) throw refusal;
+    _dropOffer(shareId);
+  }
+
+  @override
+  Future<void> dismissHistoryOffer(String conversationId, String shareId) async {
+    encryptionTaps.add('dismissHistoryOffer $conversationId $shareId');
+    _dropOffer(shareId);
+  }
+
+  void _dropOffer(String shareId) => historyOffers.value = {
+    for (final MapEntry(:key, :value) in historyOffers.value.entries)
+      key: [
+        for (final offer in value)
+          if (offer.shareId != shareId) offer,
+      ],
+  };
+
   @override
   Future<void> logIn(String email, String password) async {
     if (password != this.password) throw Exception('rejected');
@@ -1601,6 +2205,7 @@ class FakeRepository implements ChatRepository {
   @override
   Future<ChatMessage> edit(ChatTarget target, String messageId, String content) async {
     edits.add((messageId, content));
+    if (editRefusal case final refusal?) throw refusal;
     final list = history[target.id] ?? [];
     final i = list.indexWhere((m) => m.id == messageId);
     final edited = (i >= 0 ? list[i] : message(messageId, author: me.id, name: me.displayName, text: '')).copyWith(
@@ -1616,6 +2221,55 @@ class FakeRepository implements ChatRepository {
     deletes.add(messageId);
     history[target.id]?.removeWhere((m) => m.id == messageId);
   }
+
+  /// What the device's database holds of a message now, by its ID, which [withContent] gives in its place.
+  final contents = <String, ChatMessage>{};
+
+  @override
+  Future<List<ChatMessage>> withContent(ChatTarget target, List<ChatMessage> messages) async => [
+    for (final m in messages)
+      if (!dropped.contains(m.id)) contents[m.id] ?? m,
+  ];
+
+  /// Messages a read of the device leaves out, as Ruling 15 drops rows from before the user joined.
+  final dropped = <String>{};
+
+  /// The nonces of the messages waiting on the device that the user sent again, and those they dismissed.
+  final resent = <String>[];
+  final discarded = <String>[];
+
+  @override
+  Future<ChatMessage> resend(ChatTarget target, String nonce) async {
+    resent.add(nonce);
+    if (failSends) throw Exception('offline');
+    final waiting = history[target.id]?.where((m) => m.nonce == nonce).firstOrNull;
+    return ChatMessage(
+      id: 'sent-$nonce',
+      authorId: me.id,
+      authorName: me.displayName,
+      content: waiting?.content ?? '',
+      createdAt: DateTime(2026, 10, 23, 9, 30),
+      nonce: nonce,
+    );
+  }
+
+  @override
+  Future<void> discard(ChatTarget target, String nonce) async => discarded.add(nonce);
+
+  /// What [changesRefused] tells, as a test hands it.
+  final changeRefusals = StreamController<ChangeRefused>.broadcast();
+
+  @override
+  Stream<ChangeRefused> get changesRefused => changeRefusals.stream;
+
+  @override
+  bool olderBeyond(ChatTarget target, String oldestId) => false;
+
+  /// What each chat's start says, by chat ID.
+  final chatStarts = <String, ChatStart>{};
+
+  @override
+  ChatStart chatStart(ChatTarget target) => chatStarts[target.id] ?? quietStart;
 
   @override
   Future<void> react(ChatTarget target, String messageId, String emoji, {required bool add, String? emojiId}) async {
@@ -1734,7 +2388,8 @@ class FakeRepository implements ChatRepository {
       content: content,
       createdAt: DateTime(2026, 10, 23, 9, 30),
       nonce: nonce,
-      stickerUrl: sticker?.url,
+      stickerUrl: sticker?.art == null ? sticker?.url : null,
+      defaultStickerId: sticker?.defaultId,
       reply: switch (replyTo) {
         null => null,
         final id => () {
@@ -1762,10 +2417,31 @@ class FakeRepository implements ChatRepository {
   /// More members of the rooms, after [everyone].
   final extraRoomMembers = <Member>[];
 
+  /// More members of the conversations, after [everyone] but Leo.
+  final extraConversationMembers = <Member>[];
+
+  /// Custom statuses by user ID, which the members lists carry.
+  final customStatuses = <String, CustomStatus>{};
+  Member _withStatus(Member m) => switch (customStatuses[m.userId]) {
+    final status? => Member(
+      userId: m.userId,
+      username: m.username,
+      alias: m.alias,
+      avatarUrl: m.avatarUrl,
+      isBot: m.isBot,
+      bio: m.bio,
+      bannerUrl: m.bannerUrl,
+      customStatus: status,
+    ),
+    null => m,
+  };
+
   @override
   Future<List<Member>> members(ChatTarget target, {bool refresh = false}) async {
-    if (target is! RoomTarget) return everyone.where((m) => m.userId != leo).toList();
-    final list = [...everyone, ...extraRoomMembers];
+    if (target is! RoomTarget) {
+      return [...everyone.where((m) => m.userId != leo), ...extraConversationMembers].map(_withStatus).toList();
+    }
+    final list = [...everyone, ...extraRoomMembers].map(_withStatus).toList();
     // As the real one: a list loaded tells who's in the Space.
     (spaceMembers[target.spaceId] ??= {}).addAll(list.map((m) => m.userId));
     return list;
@@ -1787,8 +2463,41 @@ class FakeRepository implements ChatRepository {
   final spaceEmojis = <CustomEmoji>[party];
   final spaceStickers = <Sticker>[wave];
 
+  /// While set, the stickers' list waits for it, as the API's does on a slow network.
+  Completer<void>? holdStickers;
+
+  // The default stickers' pictures as the real one knows them: once a list of them came back.
+  final _listedArt = <String, DefaultStickerArt>{};
+  var _listed = false;
+
   @override
-  Future<List<Sticker>> stickers() async => [...spaceStickers];
+  Future<List<Sticker>> stickers() async {
+    await holdStickers?.future;
+    for (final s in defaultStickers) {
+      _listedArt[s.id] = s.art!;
+    }
+    _listed = true;
+    return [...defaultStickers, ...spaceStickers];
+  }
+
+  @override
+  DefaultStickerArt? defaultStickerArt(String id) =>
+      _listedArt[id] ??
+      (_listed
+          ? DefaultStickerArt(
+              id: id,
+              name: '',
+              packName: '',
+              animated: (
+                light: 'https://example.invalid/stickers/$id/light.webp',
+                dark: 'https://example.invalid/stickers/$id/dark.webp',
+              ),
+              still: (
+                light: 'https://example.invalid/stickers/$id/light.still.webp',
+                dark: 'https://example.invalid/stickers/$id/dark.still.webp',
+              ),
+            )
+          : null);
 
   @override
   String emojiUrl(String emojiId) => 'https://example.invalid/emojis/$emojiId';
@@ -1824,6 +2533,8 @@ class FakeRepository implements ChatRepository {
   @override
   void dispose() {
     voiceSignaling.dispose();
+    transfers.dispose();
+    _transferEnded.close();
     _resumed.close();
     _signedOut.close();
     _events.close();
@@ -1833,4 +2544,53 @@ class FakeRepository implements ChatRepository {
     mobileOnly.dispose();
     activities.dispose();
   }
+}
+
+class _SetupTaps implements DeviceSetupActions {
+  _SetupTaps(this._repository);
+
+  final FakeRepository _repository;
+
+  Future<void> _tap(String tap) async {
+    _repository.encryptionTaps.add(tap);
+    if (_repository.setupFails case final error?) {
+      _repository.setupFails = null;
+      throw error;
+    }
+  }
+
+  @override
+  Future<void> recover(String recoveryKey) => _tap('recover $recoveryKey');
+  @override
+  Future<void> beginApproval() => _tap('beginApproval');
+  @override
+  Future<void> useCode() => _tap('useCode');
+  @override
+  Future<void> acceptCode(String code) => _tap('acceptCode $code');
+  @override
+  Future<void> endApproval() => _tap('endApproval');
+  @override
+  Future<void> resetIdentity() => _tap('resetIdentity');
+  @override
+  Future<void> finishSetup() => _tap('finishSetup');
+  @override
+  Future<void> approveDevice(String deviceId, String question) => _tap('approveDevice $deviceId $question');
+  @override
+  Future<void> declineDevice(String deviceId) => _tap('declineDevice $deviceId');
+  @override
+  Future<void> confirmApproval(String deviceId) => _tap('confirmApproval $deviceId');
+  @override
+  Future<ScannedDevice?> scannedDevice(String qr) async {
+    await _tap('scannedDevice $qr');
+    return _repository.scanned;
+  }
+
+  @override
+  Future<bool> approveScanned(String qr, ScannedDevice device) async {
+    await _tap('approveScanned $qr ${device.id}');
+    return _repository.scanSends;
+  }
+
+  @override
+  Future<void> sendScanned(String deviceId) => _tap('sendScanned $deviceId');
 }

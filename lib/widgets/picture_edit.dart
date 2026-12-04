@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../data/images.dart';
+import '../l10n/l10n.dart';
 import 'glass.dart';
 
 /// Takes a picture with the camera, for an icon, an avatar or a banner.
@@ -38,8 +39,8 @@ Future<PictureChoice?> showPictureSheet(BuildContext context, {required String t
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Column(
                   children: [
-                    row(FLucideIcons.image, 'Choose photo', PictureChoice.choose),
-                    row(FLucideIcons.camera, 'Take photo', PictureChoice.take),
+                    row(FLucideIcons.image, context.l10n.mediaChoosePhoto, PictureChoice.choose),
+                    row(FLucideIcons.camera, context.l10n.mediaTakePhoto, PictureChoice.take),
                     if (remove != null) row(FLucideIcons.trash2, remove, PictureChoice.remove, destructive: true),
                   ],
                 ),
@@ -62,7 +63,7 @@ class PictureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassRow(
     label: label,
-    detail: set ? 'Change or remove' : 'Not set',
+    detail: set ? context.l10n.mediaPictureChangeOrRemove : context.l10n.mediaPictureNotSet,
     onPressed: onPressed,
     trailing: Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),

@@ -7,16 +7,21 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Duvet saves photos you choose to keep.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Duvet takes photos to send in your chats and shows your camera in voice rooms and calls.</string>
+	<string>Duvet takes photos to send in your chats, shows your camera in voice rooms and calls, and scans friends’ and devices’ codes.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Duvet records voice notes and carries your voice in calls.</string>
 	<key>RTCAppGroupIdentifier</key>
 	<string>group.chat.duvet</string>
 	<key>RTCScreenSharingExtension</key>
 	<string>chat.duvet.broadcast</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>renew-session</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -33,6 +38,11 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>es</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Duvet</string>
 	<key>CFBundleExecutable</key>
