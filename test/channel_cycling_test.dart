@@ -21,6 +21,8 @@ const _random = RoomTarget(spaceId: 's-guild', roomId: 'r-random');
 void main() {
   const phone = Size(390, 844);
   const tablet = Size(1194, 834);
+  // The phone turned on its side: wide enough for the pane.
+  const sideways = Size(844, 390);
   late SemanticsHandle semantics;
 
   setUpAll(() => DeepLinkSource.instance = _NoLinks());
@@ -109,10 +111,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // The room [name] picked in the Channel Switcher, opened from the title of the chat on top.
-  Future<void> switchTo(WidgetTester tester, String name) async {
+  // The Channel Switcher, opened from the title of the chat on top.
+  Future<void> openSwitcher(WidgetTester tester) async {
     await tester.tap(find.bySemanticsLabel(RegExp(r'^Room .*switch room$')).last);
     await tester.pumpAndSettle();
+  }
+
+  // The room [name] picked in the Channel Switcher, opened from the title of the chat on top.
+  Future<void> switchTo(WidgetTester tester, String name) async {
+    await openSwitcher(tester);
     await tester.tap(find.bySemanticsLabel(RegExp('^# $name')).last);
     await tester.pumpAndSettle();
   }
@@ -241,5 +248,51 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  // The sheet still closes over the chat as the pick swaps it: what it leaves under the sheet stays on screen till
+  // the sheet is gone.
+  testRooms('the room under a notice\'s room picked shows from the first frame, not the room it leaves', (
+    tester,
+  ) async {
+    final repository = await pumpApp(tester, phone);
+    await openGeneral(tester);
+    await tapMention(tester, repository, _random);
+    await openSwitcher(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp('^# general')).last);
+    await tester.pump();
+    expect(shown(), [_general.id]);
+    await tester.pumpAndSettle();
+    expect(stacked(), 1);
+    expect(await backOut(tester), ['home']);
+  });
+
+  // Turned wide with the sheet open, the chats move into the pane as it closes, the switcher's pick with them: one
+  // left under the closing sheet would show its page twice.
+  testRooms('turned on its side with the switcher open, the room picked moves into the pane', (tester) async {
+    await pumpApp(tester, phone);
+    await openGeneral(tester);
+    await openSwitcher(tester);
+    tester.view.physicalSize = sideways * 2;
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^# random')).last);
+    await tester.pumpAndSettle();
+    expect(shown(), [_random.id]);
+    expect(stacked(), 1);
+  });
+
+  testRooms('turned on its side with the switcher open over a notice\'s room, the room under it moves into the pane', (
+    tester,
+  ) async {
+    final repository = await pumpApp(tester, phone);
+    await openGeneral(tester);
+    await tapMention(tester, repository, _random);
+    await openSwitcher(tester);
+    tester.view.physicalSize = sideways * 2;
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^# general')).last);
+    await tester.pumpAndSettle();
+    expect(shown(), [_general.id]);
+    expect(stacked(), 1);
   });
 }

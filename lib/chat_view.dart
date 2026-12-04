@@ -2278,7 +2278,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
 
   /// The Space's rooms in a glass sheet, this one selected; picking another
   /// swaps the chat: this one, not one a notice opened over it meanwhile, and
-  /// back to the one under it where that's the room picked.
+  /// the one under it too where that's the room picked.
   Future<void> _openSwitcher() async {
     final target = widget.target;
     if (target is! RoomTarget) return;
