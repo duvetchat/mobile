@@ -111,7 +111,7 @@ void main() {
 
   // The room [name] picked in the Channel Switcher, opened from the title of the chat on top.
   Future<void> switchTo(WidgetTester tester, String name) async {
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^Channel .*switch channel$')).last);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Room .*switch room$')).last);
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel(RegExp('^# $name')).last);
     await tester.pumpAndSettle();
@@ -205,7 +205,7 @@ void main() {
   ) async {
     final repository = await pumpApp(tester, phone);
     await openGeneral(tester);
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^Channel general.*switch channel$')).last);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Room general.*switch room$')).last);
     await tester.pumpAndSettle();
     // Over the sheet, which stays under it.
     await tapMention(tester, repository, _random);
