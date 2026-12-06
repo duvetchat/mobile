@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 
 import 'chat_view.dart' show openChat;
+import 'data/call_notices.dart';
 import 'data/models.dart';
+import 'data/repository.dart' show CallEntry, ChatRepository, callsPage;
 import 'data/scope.dart';
 import 'data/voice.dart';
 import 'tabs.dart' show voiceSnippet;
@@ -17,6 +19,7 @@ import 'widgets/chrome.dart';
 import 'widgets/duvet_mascot.dart';
 import 'widgets/depth.dart';
 import 'widgets/rows.dart';
+import 'widgets/sheets.dart' show LoadingSkeleton, placeholderRows;
 import 'widgets/voice_video.dart';
 import 'l10n/l10n.dart';
 
@@ -670,60 +673,206 @@ class _VoiceListenerState extends State<VoiceListener> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The Calls tab's list: the calls this phone saw, the newest first. Duvet
-/// keeps no call history, so this phone's is all there is.
-class CallHistoryList extends StatelessWidget {
+/// The Calls tab's list: the user's calls, the newest first, as the API keeps them ([ChatRepository.calls]), whichever
+/// of their devices was in each, as the desktop's Calls tab lists them. The newest page loads each time the list shows
+/// (its tab opened, the chat over it closed, the app back in front), the next as the list reaches its end; a call that
+/// ends while it's loaded joins it at the top as its notice comes ([ChatRepository.latest]).
+class CallHistoryList extends StatefulWidget {
   const CallHistoryList({super.key});
 
-  static String describe(CallRecord c) => switch (c.outcome) {
-    CallOutcome.answered => [
-      c.outgoing ? deviceL10n.callOutgoing : deviceL10n.callIncomingShort,
-      if (c.duration case final d?) callClock(d),
-    ].join(' · '),
-    CallOutcome.missed => deviceL10n.callMissed,
-    CallOutcome.declined => deviceL10n.callDeclined,
-    CallOutcome.cancelled => deviceL10n.callCancelled,
-    CallOutcome.unanswered => deviceL10n.callNoAnswer,
-    CallOutcome.failed => deviceL10n.callStatusFailed,
-  };
+  /// What a call's row says of it, from its [notice], for the user [me], and whether they missed it: the tab's own
+  /// words, shorter than the notice's sentence in the chat. How long it lasted counts its ringing, as the notice's does.
+  static ({String line, bool missed}) describe(ChatMessage notice, String? me) {
+    final call = notice.call!;
+    final caller = notice.authorId ?? '';
+    return switch (callNoticeCase(call, caller, me)) {
+      CallNoticeCase.joined => (
+        line: '${caller == me ? deviceL10n.callOutgoing : deviceL10n.callIncomingShort} · ${callClock(call.duration)}',
+        missed: false,
+      ),
+      CallNoticeCase.unanswered => (line: deviceL10n.callNoAnswer, missed: false),
+      CallNoticeCase.missed || CallNoticeCase.missedUnanswered => (line: deviceL10n.callMissed, missed: true),
+    };
+  }
+
+  @override
+  State<CallHistoryList> createState() => _CallHistoryListState();
+}
+
+class _CallHistoryListState extends State<CallHistoryList> {
+  ChatRepository? _repository;
+  late final AppLifecycleListener _lifecycle;
+
+  /// The calls loaded, the newest first; null until the first page comes.
+  List<CallEntry>? _calls;
+
+  /// Whether a page may follow the last one loaded.
+  bool _more = false;
+  bool _loadingMore = false;
+  bool _failed = false;
+
+  /// Whether the list shows: its tab open, nothing over it.
+  bool _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (_shown) unawaited(_loadNewest());
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final repository = context.repository;
+    if (!identical(repository, _repository)) {
+      _repository?.latest.removeListener(_onLatest);
+      _repository = repository..latest.addListener(_onLatest);
+    }
+    // As the app's icon tells: an IndexedStack's hidden tab reads as invisible; a covered route, as ticker-less. The
+    // home builds its tabs before they're opened.
+    final shown = Visibility.of(context) && TickerMode.valuesOf(context).enabled;
+    if (shown && !_shown) unawaited(_loadNewest());
+    _shown = shown;
+  }
+
+  @override
+  void dispose() {
+    _repository?.latest.removeListener(_onLatest);
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  // Into the calls loaded already, if any: the list keeps the pages it has, and where it was scrolled to.
+  Future<void> _loadNewest() async {
+    try {
+      final page = await _repository!.calls();
+      if (!mounted) return;
+      setState(() {
+        final calls = _calls;
+        _more = page.length >= callsPage || (calls != null && _more);
+        _calls = calls == null ? page : _merged(page, calls);
+        _failed = false;
+      });
+    } catch (e) {
+      debugPrint('calls: $e');
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final calls = _calls;
+    if (calls == null || calls.isEmpty || !_more || _loadingMore) return;
+    _loadingMore = true;
+    try {
+      final page = await _repository!.calls(before: calls.last.notice.id);
+      if (!mounted) return;
+      setState(() {
+        _calls = _merged(_calls ?? calls, page);
+        _more = page.length >= callsPage;
+      });
+    } catch (e) {
+      // Not asked for again at each build of the last row (the voice's changes rebuild them): once the newest page
+      // loads again, as the list shows next.
+      debugPrint('calls: $e');
+      _more = false;
+    } finally {
+      _loadingMore = false;
+    }
+  }
+
+  /// The calls that ended since the newest loaded, as their notices come.
+  void _onLatest() {
+    final calls = _calls;
+    if (calls == null) return;
+    final newest = calls.firstOrNull?.notice.createdAt;
+    final fresh = <CallEntry>[
+      for (final MapEntry(key: id, value: m) in _repository!.latest.value.entries)
+        if (m.call != null && (newest == null || m.createdAt.isAfter(newest)) && !calls.any((c) => c.notice.id == m.id))
+          (conversationId: id, notice: m),
+    ];
+    if (fresh.isNotEmpty) setState(() => _calls = _merged(fresh, calls));
+  }
+
+  /// [a] and [b] as one list, each call once, the newest first.
+  static List<CallEntry> _merged(List<CallEntry> a, List<CallEntry> b) {
+    final ids = <String>{};
+    return [
+      for (final c in [...a, ...b])
+        if (ids.add(c.notice.id)) c,
+    ]..sort((x, y) => y.notice.createdAt.compareTo(x.notice.createdAt));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final calls = _calls;
+    if (calls == null && _failed) {
+      // As a chat whose messages couldn't load says it.
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: EmptyState(
+          mascot: MascotState.oops,
+          text: context.l10n.callHistoryLoadFailed,
+          action: DuvetButton(
+            label: context.l10n.commonTryAgain,
+            onPressed: () {
+              setState(() => _failed = false);
+              unawaited(_loadNewest());
+            },
+          ),
+        ),
+      );
+    }
+    if (calls == null) {
+      return SliverPadding(
+        padding: const EdgeInsets.only(top: 8),
+        sliver: SliverToBoxAdapter(
+          child: LoadingSkeleton(label: context.l10n.callHistoryLoading, children: placeholderRows(avatar: 48)),
+        ),
+      );
+    }
+    if (calls.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: EmptyState(mascot: MascotState.empty, text: context.l10n.callHistoryEmpty),
+      );
+    }
     final repository = context.repository;
     final voice = context.voice;
     return ListenableBuilder(
-      listenable: Listenable.merge([voice.history.calls, repository.conversations, voice]),
+      listenable: Listenable.merge([repository.conversations, repository.profile, voice]),
       builder: (context, _) {
-        final calls = voice.history.calls.value;
         final summaries = {for (final c in repository.conversations.value) c.id: c};
-        if (calls.isEmpty) {
-          return SliverFillRemaining(
-            hasScrollBody: false,
-            child: EmptyState(mascot: MascotState.empty, text: context.l10n.callHistoryEmpty),
-          );
-        }
+        final me = repository.profile.value?.id;
         return SliverPadding(
           padding: const EdgeInsets.only(top: 8),
           sliver: SliverList.builder(
             itemCount: calls.length,
             itemBuilder: (context, i) {
-              final c = calls[i];
-              final summary = summaries[c.conversationId];
-              final title = summary?.title ?? c.title;
+              if (i == calls.length - 1) unawaited(_loadMore());
+              final (:conversationId, :notice) = calls[i];
+              final (:line, :missed) = CallHistoryList.describe(notice, me);
+              final summary = summaries[conversationId];
+              final title = summary?.title ?? context.l10n.commonUnknown;
               return _CallRow(
-                key: ValueKey('${c.conversationId}-${c.at.microsecondsSinceEpoch}'),
-                call: c,
+                key: ValueKey(notice.id),
                 title: title,
+                snippet: line,
+                missed: missed,
+                at: notice.call!.startedAt,
                 avatarUrl: summary?.avatarUrl,
-                // A DM's row shows the other person; a group's, or one of a conversation no longer listed (a group
-                // left), the group's mark, as the desktop's calls have it.
+                // A DM's row shows the other person; a group's, or one of a conversation no longer listed, the
+                // group's mark, as the desktop's calls have it.
                 group: summary?.otherUserId == null,
-                onOpen: () => openChat(context, ConversationTarget(c.conversationId), title),
+                onOpen: () => openChat(context, ConversationTarget(conversationId), title),
                 // As the banner's Join, it waits for someone to answer the
                 // user's own call ringing from another device.
-                onCall: summary == null || callingElsewhere(voice, c.conversationId)
+                onCall: summary == null || callingElsewhere(voice, conversationId)
                     ? null
-                    : () => callConversation(context, c.conversationId),
+                    : () => callConversation(context, conversationId),
               );
             },
           ),
@@ -734,15 +883,23 @@ class CallHistoryList extends StatelessWidget {
 }
 
 class _CallRow extends StatelessWidget {
-  final CallRecord call;
   final String title;
+  final String snippet;
+
+  /// The user missed it: the row reads like an unread chat.
+  final bool missed;
+
+  /// When it started ringing.
+  final DateTime at;
   final String? avatarUrl;
   final bool group;
   final VoidCallback onOpen;
   final VoidCallback? onCall;
   const _CallRow({
-    required this.call,
     required this.title,
+    required this.snippet,
+    required this.missed,
+    required this.at,
     required this.avatarUrl,
     required this.group,
     required this.onOpen,
@@ -751,28 +908,25 @@ class _CallRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final missed = call.outcome == CallOutcome.missed;
-    return Row(
-      children: [
-        Expanded(
-          child: ListRow(
-            leading: group ? const GroupMark(size: 48) : UserAvatar(name: title, url: avatarUrl, size: 48),
-            title: title,
-            snippet: CallHistoryList.describe(call),
-            trailing: shortTime(call.at),
-            // A missed call reads like an unread chat: weight, never a dot.
-            unread: missed,
-            onTap: onOpen,
-          ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: ListRow(
+          leading: group ? const GroupMark(size: 48) : UserAvatar(name: title, url: avatarUrl, size: 48),
+          title: title,
+          snippet: snippet,
+          trailing: shortTime(at),
+          // A missed call reads like an unread chat: weight, never a dot.
+          unread: missed,
+          onTap: onOpen,
         ),
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: IconAction(icon: FLucideIcons.phone, label: context.l10n.callNamed(title), onPressed: onCall),
-        ),
-      ],
-    );
-  }
+      ),
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: IconAction(icon: FLucideIcons.phone, label: context.l10n.callNamed(title), onPressed: onCall),
+      ),
+    ],
+  );
 }
 
 /// A conversation's call, in its chat's top bar: "Call in progress", with

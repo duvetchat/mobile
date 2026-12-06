@@ -29,6 +29,28 @@ import 'fake_voice.dart';
 
 /// An in-memory [ChatRepository]: the shell's old sample data, and hooks for
 /// tests to push what the gateway would.
+/// A conversation's notice of a call [authorId] placed, which [others] joined, as the API keeps it: rang from
+/// [startedAt], over [lasted] later.
+CallEntry callIn(
+  String conversationId,
+  String id, {
+  required String authorId,
+  required String authorName,
+  required DateTime startedAt,
+  List<String> others = const [],
+  Duration lasted = const Duration(seconds: 30),
+}) => (
+  conversationId: conversationId,
+  notice: ChatMessage(
+    id: id,
+    authorId: authorId,
+    authorName: authorName,
+    content: '',
+    createdAt: startedAt.add(lasted),
+    call: CallNotice(participants: [authorId, ...others], startedAt: startedAt, endedAt: startedAt.add(lasted)),
+  ),
+);
+
 class FakeRepository implements ChatRepository {
   // UUID-shaped, as mentions are written.
   static const me = Profile(id: '0a0a0a0a-0000-4000-8000-000000000001', username: 'gaby', alias: 'Gaby');
@@ -306,6 +328,24 @@ class FakeRepository implements ChatRepository {
     final from = query.cursor == null ? 0 : all.indexWhere((h) => h.message.id == query.cursor) + 1;
     final hits = all.skip(from).take(searchPageSize).toList();
     return (hits: hits, total: all.length, next: hits.isEmpty ? null : query.from(cursor: hits.last.message.id));
+  }
+
+  /// The calls the API keeps, the newest first; [callsFail] makes the next [calls] fail.
+  List<CallEntry> callHistory = [];
+  bool callsFail = false;
+
+  /// Each [calls] asked, by its `before`.
+  final callsAsked = <String?>[];
+
+  @override
+  Future<List<CallEntry>> calls({String? before}) async {
+    callsAsked.add(before);
+    if (callsFail) {
+      callsFail = false;
+      throw Exception('offline');
+    }
+    final at = before == null ? 0 : callHistory.indexWhere((c) => c.notice.id == before) + 1;
+    return callHistory.skip(at).take(callsPage).toList();
   }
 
   @override

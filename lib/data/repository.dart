@@ -19,6 +19,12 @@ import 'models.dart';
 import 'recent_chats.dart';
 import 'voice_signaling.dart';
 
+/// A call in the user's history: its conversation's notice of it.
+typedef CallEntry = ({String conversationId, ChatMessage notice});
+
+/// How many calls a page of [ChatRepository.calls] holds: the desktop's page.
+const callsPage = 50;
+
 /// Everything the app asks of a Duvet server. The UI depends on this alone;
 /// [DuvetRepository] talks to the real API, and tests pass a fake.
 /// The marks the UI shows: a chat at nothing ([ChatRepository.quiet]) shows neither, though [ChatRepository.unread]
@@ -220,6 +226,10 @@ abstract interface class ChatRepository {
 
   /// The chat's latest messages, the oldest first, or those [before] a message.
   Future<List<ChatMessage>> messages(ChatTarget target, {String? before});
+
+  /// The user's calls, the newest first, as the API keeps them: the call notices of every conversation they're in,
+  /// whichever device was in the call, [callsPage] at a time: the newest, or those [before] a notice.
+  Future<List<CallEntry>> calls({String? before});
 
   /// The chat's latest page as it was last seen here, kept on the device, or
   /// null when it never was: what a chat opens on while [messages] fetches it

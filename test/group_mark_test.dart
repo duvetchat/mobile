@@ -109,18 +109,11 @@ void main() {
 
   testWidgets('a group\'s call in the Calls tab has its mark; a DM\'s, the other person', (tester) async {
     final app = await pumpApp(tester);
-    for (final (id, caller) in [('c-team', FakeRepository.leo), ('c-maya', FakeRepository.maya)]) {
-      app.gateway.push(
-        duvet.CallIncomingPayloadEvent(
-          duvet.CallIncomingEvent(conversationId: id, initiatorId: caller, initiatorName: 'x'),
-        ),
-      );
-      await settle(tester);
-      await tester.tap(find.bySemanticsLabel('Decline the call'));
-      await settle(tester);
-      app.gateway.push(duvet.CallEndedPayloadEvent(duvet.CallEndedEvent(conversationId: id)));
-      await settle(tester);
-    }
+    final at = DateTime(2026, 10, 23, 9);
+    app.repository.callHistory = [
+      callIn('c-team', 'n-team', authorId: FakeRepository.leo, authorName: 'Leo', startedAt: at),
+      callIn('c-maya', 'n-maya', authorId: FakeRepository.maya, authorName: 'Maya', startedAt: at),
+    ];
     await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Calls')));
     await settle(tester);
     marked(rowOf('Design crew'));
