@@ -377,6 +377,32 @@ void main() {
           jsonEncode({'error': 'internal server error'}),
           500,
         ),
+        // A page of the user's calls, the newest first: Maya's nobody answered, and one of the user's own she joined.
+        ('GET', '/api/users/@me/calls') => [
+          {
+            ..._dm('21', _maya, ''),
+            'content': null,
+            'seq': null,
+            'type': 3,
+            'call': {
+              'participants': [_maya],
+              'started_at': '2026-10-23T09:00:00Z',
+              'ended_at': '2026-10-23T09:00:30Z',
+            },
+          },
+          {
+            ..._dm('20', _me, ''),
+            'conversation_id': 'c-2',
+            'content': null,
+            'seq': null,
+            'type': 3,
+            'call': {
+              'participants': [_me, _maya],
+              'started_at': '2026-10-22T09:00:00Z',
+              'ended_at': '2026-10-22T09:05:30Z',
+            },
+          },
+        ],
         ('GET', '/api/users/@me/conversations') => [
           if (groupWithoutMls)
             {
@@ -1223,6 +1249,27 @@ void main() {
     await pumpEventQueue();
     final live = (events.single as MessageCreated).message;
     expect((live.loading, live.waiting), (true, false));
+  });
+
+  test('the user\'s calls are the API\'s, a page at a time, each its conversation\'s notice', () async {
+    await repository.logIn('gaby@duvet.chat', 'secret');
+    List<String> asked() => [
+      for (final r in requests)
+        if (r.url.path == '/api/users/@me/calls') r.url.query,
+    ];
+
+    final calls = await repository.calls();
+    expect(asked(), ['limit=50']);
+    expect(
+      [for (final c in calls) (c.conversationId, c.notice.id, c.notice.authorName)],
+      [('c-1', '21', 'maya'), ('c-2', '20', 'gaby')],
+    );
+    expect(calls.first.notice.call!.participants, [_maya]);
+    expect(calls.last.notice.call!.duration, const Duration(minutes: 5, seconds: 30));
+
+    // The next page: those before the last.
+    await repository.calls(before: '20');
+    expect(asked().last, 'limit=50&before=20');
   });
 
   test('a call notice leaves the conversation read for whoever saw the call, unread for the rest (#158)', () async {

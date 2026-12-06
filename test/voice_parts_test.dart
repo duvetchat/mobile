@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:duvet/calls.dart' show callClock, CallHistoryList;
 import 'package:duvet/data/call_history.dart';
+import 'package:duvet/data/models.dart' show CallNotice, ChatMessage;
 import 'package:duvet/data/recent_chats.dart' show SecureRecentChatsStore;
 import 'package:duvet/data/voice.dart' show mouthFor, speakingLevel;
 import 'package:duvet/data/voice_engine.dart';
@@ -106,12 +107,33 @@ void main() {
     expect(callClock(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
   });
 
-  test('how a call went, as the Calls tab says it', () {
-    expect(CallHistoryList.describe(_record(1)), 'Incoming · 1:05');
-    expect(CallHistoryList.describe(_record(2)), 'Outgoing · 1:05');
-    expect(CallHistoryList.describe(_record(3, outcome: CallOutcome.missed)), 'Missed call');
-    expect(CallHistoryList.describe(_record(4, outcome: CallOutcome.unanswered)), 'No answer');
-    expect(CallHistoryList.describe(_record(5, outcome: CallOutcome.failed)), 'Couldn’t connect');
+  test('how a call went, as the Calls tab says it from its notice', () {
+    const me = 'me';
+    final at = DateTime(2026, 10, 23, 9);
+    ({String line, bool missed}) said(
+      String caller,
+      List<String> others, {
+      Duration lasted = const Duration(seconds: 65),
+    }) => CallHistoryList.describe(
+      ChatMessage(
+        id: 'n',
+        authorId: caller,
+        authorName: caller,
+        content: '',
+        createdAt: at.add(lasted),
+        call: CallNotice(participants: [caller, ...others], startedAt: at, endedAt: at.add(lasted)),
+      ),
+      me,
+    );
+    expect(said('maya', [me]), (line: 'Incoming · 1:05', missed: false));
+    expect(said(me, ['maya']), (line: 'Outgoing · 1:05', missed: false));
+    expect(said(me, []), (line: 'No answer', missed: false));
+    expect(said('maya', []), (line: 'Missed call', missed: true));
+    // A group's call others took, but not the user.
+    expect(said('leo', ['maya'], lasted: const Duration(hours: 1, minutes: 2, seconds: 3)), (
+      line: 'Missed call',
+      missed: true,
+    ));
   });
 
   test('the call history: per account, the newest first, 100 at most, gone at sign-out', () async {
