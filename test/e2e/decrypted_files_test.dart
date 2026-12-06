@@ -455,6 +455,40 @@ void main() {
     expect(opener.failures, 2);
   });
 
+  // mobile#484: iOS plays an Opus file from a CAF copy beside it, the file in the clear too, which goes as it does.
+  test("a_copy's_playable_copy_beside_it_goes_with_it", () async {
+    final (:files, folder: _, opener: _, :fileOf) = _folder();
+    final (one, two) = (fileOf('1', 400), fileOf('2', 400));
+    final first = await files.open(one.file, one.url, 'm1') as FileReady;
+    final second = await files.open(two.file, two.url, 'm2') as FileReady;
+    final played = [
+      for (final ready in [first, second]) File(playableCopy(ready.path))..writeAsBytesSync([1, 2, 3]),
+    ];
+    // Its message deleted, the one beside its file goes with it, and only that one.
+    files.forgetMessage('m1');
+    expect(played.first.existsSync(), isFalse);
+    expect(played.last.existsSync(), isTrue);
+    // The engine stopped (a sign-out): every one goes.
+    files.useOpener(null);
+    await _until(() => !played.last.existsSync());
+  });
+
+  // mobile#484: iOS plays a downloaded Opus note from a CAF copy in the cache folder's playback, the note in the clear,
+  // which goes with the decrypted files; the folder stays, as the player keeps it for its run.
+  test("the_player's_copies_of_downloaded_notes_go_with_the_decrypted_files", () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final cache = Directory.systemTemp.createTempSync('duvet-cache-');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(paths, (_) async => cache.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+    final played = File('${cache.path}/$playbackFolder/1764000000000000.caf')..createSync(recursive: true);
+    await DecryptedFiles().emptyAtStart();
+    expect(played.existsSync(), isFalse);
+    expect(played.parent.existsSync(), isTrue);
+  });
+
   test('the_temporary_folder_is_emptied_at_start', () async {
     final (:files, :folder, opener: _, fileOf: _) = _folder();
     // What an app that closed left there: a copy, and a folder.

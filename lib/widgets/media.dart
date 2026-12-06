@@ -19,6 +19,7 @@ import '../data/images.dart';
 import '../data/models.dart';
 import '../data/ogg.dart';
 import '../data/appearance.dart' show ownBubble;
+import '../e2e/decrypted_files.dart' show playableCopy, playbackFolder;
 import '../e2e/notices.dart';
 import '../theme.dart';
 import 'attachment_link.dart';
@@ -307,8 +308,10 @@ class JustAudioPlayback implements AudioPlayback {
   Directory? _copies;
   String? _copy;
 
-  /// [source] as a CAF file in the app's temporary folder, or null when it isn't Opus in Ogg, WebM or CAF. Only the
-  /// last note's copy is kept, and the folder is emptied first in each run: an encrypted note's copy doesn't stay.
+  /// [source] as a CAF file, or null when it isn't Opus in Ogg, WebM or CAF. A file in the cache folder, a decrypted
+  /// one above all, has its copy beside it, which goes as the file does (decrypted_files.dart's playableCopy): with its
+  /// message, at a sign-out (mobile#484). Any other's goes in the cache folder's [playbackFolder], where only the last
+  /// note's is kept, emptied first in each run and with the decrypted files.
   Future<String?> _cafCopy(String source) async {
     final uri = Uri.parse(source);
     final Uint8List bytes;
@@ -321,8 +324,14 @@ class JustAudioPlayback implements AudioPlayback {
     }
     final caf = opusAsCaf(bytes);
     if (caf == null) return null;
+    if (uri.scheme == 'file') {
+      final path = uri.toFilePath();
+      if (path.startsWith('${(await getTemporaryDirectory()).path}/')) {
+        return (await File(playableCopy(path)).writeAsBytes(caf)).path;
+      }
+    }
     final dir = _copies ??= await () async {
-      final dir = Directory('${(await getTemporaryDirectory()).path}/playback');
+      final dir = Directory('${(await getTemporaryDirectory()).path}/$playbackFolder');
       if (await dir.exists()) await dir.delete(recursive: true);
       return dir.create();
     }();
