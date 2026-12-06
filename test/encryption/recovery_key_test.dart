@@ -59,6 +59,8 @@ class _SaveDialog extends FilePickerPlatform {
     required String fileName,
     required Uint8List bytes,
     required String mimeType,
+    // file_picker 13.5's: an older one's override takes it too.
+    List<String>? allowedExtensions,
     String? dialogTitle,
     String? initialDirectory,
     Function(FilePickerStatus)? onFileSaving,
