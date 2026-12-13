@@ -37,6 +37,14 @@ const openingMost = 4;
 /// (task 19's review, M7). A file past it comes down alone.
 const openingBytesMost = 64 << 20;
 
+/// Where iOS plays an Opus file of this device's from: a CAF copy beside it (media.dart's JustAudioPlayback), the file
+/// in the clear too, which goes as the file does ([DecryptedFiles._deleteCopy]) (mobile#484).
+String playableCopy(String path) => '$path.caf';
+
+/// The cache folder's folder where iOS plays a downloaded Opus note from, as a CAF copy (media.dart's
+/// JustAudioPlayback): emptied with the decrypted files, as the engine starts and at a sign-out (mobile#484).
+const playbackFolder = 'playback';
+
 /// Where a file is: on its way (how far, from 0 to 1), here (its copy, and its bytes' type), not shown (why), or let go
 /// of for room.
 @immutable
@@ -165,9 +173,15 @@ class DecryptedFiles extends ChangeNotifier {
   /// Empties the folder, and share_plus's copies of the files shared from it (mobile#354): as the app's engine starts
   /// (what's there a run before this one left), at a sign-out, and as this device's data goes. A share still pending
   /// loses its file then, as share_plus itself loses one at its next share. So go what a send left in the cache folder
-  /// (mobile#365): file_picker's copies, and a voice note a kill cut short (VoiceRecorder's `voice-<ms>`).
+  /// (mobile#365): file_picker's copies, and a voice note a kill cut short (VoiceRecorder's `voice-<ms>`); and the
+  /// player's copies of downloaded notes ([playbackFolder]), its folder kept for it.
   Future<void> emptyAtStart() async {
-    for (final folder in [await _folder(), if (_shared case final shared?) await shared()]) {
+    final cache = await _cache?.call();
+    for (final folder in [
+      await _folder(),
+      if (_shared case final shared?) await shared(),
+      if (cache != null) Directory('${cache.path}/$playbackFolder'),
+    ]) {
       if (!await folder.exists()) continue;
       await for (final left in folder.list()) {
         try {
@@ -177,7 +191,6 @@ class DecryptedFiles extends ChangeNotifier {
         }
       }
     }
-    final cache = await _cache?.call();
     if (cache == null || !await cache.exists()) return;
     _cachePaths = {cache.path, await cache.resolveSymbolicLinks()}.toList();
     try {
@@ -392,13 +405,16 @@ class DecryptedFiles extends ChangeNotifier {
     _used -= state.size;
   }
 
+  /// A copy, with the one iOS played it from beside it, if any ([playableCopy]).
   static void _deleteCopy(String path) {
-    try {
-      File(path).deleteSync();
-    } on FileSystemException catch (error) {
-      // Gone already (ENOENT): nothing to say.
-      if (error.osError?.errorCode != 2) {
-        debugPrint("e2e: a file's copy in the clear couldn't go: ${error.osError?.message}");
+    for (final copy in [path, playableCopy(path)]) {
+      try {
+        File(copy).deleteSync();
+      } on FileSystemException catch (error) {
+        // Gone already (ENOENT): nothing to say.
+        if (error.osError?.errorCode != 2) {
+          debugPrint("e2e: a file's copy in the clear couldn't go: ${error.osError?.message}");
+        }
       }
     }
   }

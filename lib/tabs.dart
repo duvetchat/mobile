@@ -853,26 +853,16 @@ String voiceSnippet(ChatRepository repository, VoiceController voice, String roo
       live;
 }
 
-/// The calls this phone saw: Duvet's servers keep no call history.
+/// The user's calls, as the API keeps them ([CallHistoryList]).
 class CallsTab extends StatelessWidget {
   const CallsTab({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return LargeTitlePage(
-      title: context.l10n.shellCalls,
-      titleLeading: const AppIcon(size: 32),
-      header: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: Text(
-          context.l10n.callHistoryPhoneOnly,
-          style: DuvetType.caption.copyWith(color: colors.mutedForeground),
-        ),
-      ),
-      slivers: const [CallHistoryList()],
-    );
-  }
+  Widget build(BuildContext context) => LargeTitlePage(
+    title: context.l10n.shellCalls,
+    titleLeading: const AppIcon(size: 32),
+    slivers: const [CallHistoryList()],
+  );
 }
 
 /// A spinner beside the title while the gateway connects. The client doesn't

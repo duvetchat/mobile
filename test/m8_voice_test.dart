@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:duvet/calls.dart' show CallScreen;
 import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/models.dart';
+import 'package:duvet/data/repository.dart' show CallEntry;
 import 'package:duvet/data/voice.dart';
 import 'package:duvet/data/voice_engine.dart' show PeerState;
 import 'package:duvet/main.dart';
@@ -216,10 +217,22 @@ void main() {
     expect(app.gateway.types.last, 'CALL_LEAVE');
     expect(find.bySemanticsLabel(RegExp('^Call with Maya')), findsNothing);
 
+    // The API keeps the call's notice: the Calls tab lists it, as the chat says it.
+    app.repository.callHistory = [
+      callIn(
+        'c-maya',
+        'n-call',
+        authorId: FakeRepository.maya,
+        authorName: 'Maya',
+        others: [FakeRepository.me.id],
+        startedAt: app.now.subtract(const Duration(minutes: 1, seconds: 10)),
+        lasted: const Duration(minutes: 1, seconds: 10),
+      ),
+    ];
     await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Calls')));
     await settle(tester);
-    expect(find.text('Incoming · 1:04'), findsOneWidget);
-    expect(find.textContaining('Duvet keeps no call history'), findsOneWidget);
+    expect(find.text('Incoming · 1:10'), findsOneWidget);
+    expect(find.textContaining('Duvet keeps no call history'), findsNothing);
     expect(find.bySemanticsLabel('Call Maya'), findsOneWidget);
     semantics.dispose();
     await finish(tester, app);
@@ -243,7 +256,7 @@ void main() {
     await finish(tester, app);
   });
 
-  testWidgets('a declined call goes, and shows as declined', (tester) async {
+  testWidgets('a declined call goes', (tester) async {
     final app = await pumpApp(tester);
     app.gateway.push(
       const duvet.CallIncomingPayloadEvent(
@@ -266,12 +279,196 @@ void main() {
     app.gateway.push(const duvet.CallEndedPayloadEvent(duvet.CallEndedEvent(conversationId: 'c-leo')));
     await settle(tester);
     expect(find.text('Incoming call'), findsNothing);
-
-    await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Calls')));
-    await settle(tester);
-    expect(find.text('Missed call'), findsOneWidget);
-    expect(find.text('Declined'), findsOneWidget);
     await finish(tester, app);
+  });
+
+  group('the Calls tab', () {
+    Future<void> openTab(WidgetTester tester, String tab) async {
+      await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text(tab)));
+      await settle(tester);
+    }
+
+    Future<void> openCalls(WidgetTester tester) => openTab(tester, 'Calls');
+
+    // [count] calls of Maya's the user took, the newest first, an hour apart: the nth lasted n minutes, over [from].
+    List<CallEntry> hourly(_App app, int count, {String id = 'n', Duration from = Duration.zero, DateTime? before}) => [
+      for (var i = 1; i <= count; i++)
+        callIn(
+          'c-maya',
+          '$id-$i',
+          authorId: FakeRepository.maya,
+          authorName: 'Maya',
+          others: [FakeRepository.me.id],
+          startedAt: (before ?? app.now).subtract(Duration(hours: i)),
+          lasted: from + Duration(minutes: i),
+        ),
+    ];
+
+    Future<void> scrollTo(WidgetTester tester, String line) =>
+        tester.scrollUntilVisible(find.text(line), 400, scrollable: find.byType(Scrollable).first);
+
+    testWidgets('lists the calls the API keeps, the newest first, each as it went for the user', (tester) async {
+      final app = await pumpApp(tester);
+      final now = app.now;
+      app.repository.callHistory = [
+        callIn('c-maya', 'n-3', authorId: FakeRepository.maya, authorName: 'Maya', startedAt: now),
+        callIn(
+          'c-leo',
+          'n-2',
+          authorId: FakeRepository.me.id,
+          authorName: 'Gaby',
+          startedAt: now.subtract(const Duration(hours: 1)),
+        ),
+        callIn(
+          'c-team',
+          'n-1',
+          authorId: FakeRepository.leo,
+          authorName: 'Leo',
+          others: [FakeRepository.me.id, FakeRepository.maya],
+          startedAt: now.subtract(const Duration(hours: 2)),
+          lasted: const Duration(minutes: 5),
+        ),
+      ];
+      await openCalls(tester);
+      expect(app.repository.callsAsked, [null]);
+      final lines = ['Missed call', 'No answer', 'Incoming · 5:00'];
+      for (final line in lines) {
+        expect(find.text(line), findsOneWidget);
+      }
+      final tops = [for (final line in lines) tester.getTopLeft(find.text(line)).dy];
+      expect(tops, [...tops]..sort());
+      expect(find.text('No calls yet'), findsNothing);
+      await finish(tester, app);
+    });
+
+    testWidgets('loads them again each time it shows', (tester) async {
+      final app = await pumpApp(tester);
+      await openCalls(tester);
+      expect(find.text('No calls yet'), findsOneWidget);
+      // A call ended while another tab was open.
+      await openTab(tester, 'Chats');
+      app.repository.callHistory = [
+        callIn('c-maya', 'n-1', authorId: FakeRepository.maya, authorName: 'Maya', startedAt: app.now),
+      ];
+      await openCalls(tester);
+      expect(find.text('Missed call'), findsOneWidget);
+      expect(app.repository.callsAsked, [null, null]);
+      await finish(tester, app);
+    });
+
+    testWidgets('a call that ends joins the top as its notice comes', (tester) async {
+      final app = await pumpApp(tester);
+      await openCalls(tester);
+      expect(find.text('No calls yet'), findsOneWidget);
+      final ended = callIn('c-maya', 'n-new', authorId: FakeRepository.maya, authorName: 'Maya', startedAt: app.now);
+      app.repository
+        ..callHistory = [ended]
+        ..push('c-maya', MessageCreated(ended.notice));
+      await settle(tester);
+      expect(find.text('Missed call'), findsOneWidget);
+      expect(find.text('No calls yet'), findsNothing);
+      await finish(tester, app);
+    });
+
+    testWidgets("a group's call from before the user joined it stays out", (tester) async {
+      final app = await pumpApp(tester);
+      app.repository.callHistory = hourly(app, 1);
+      await openCalls(tester);
+      // Its newest message, which the app fetches as any chat's. The API lists a group's calls from the joining on.
+      final before = callIn('c-team', 'n-0', authorId: FakeRepository.leo, authorName: 'Leo', startedAt: app.now);
+      app.repository.push('c-team', MessageCreated(before.notice));
+      await settle(tester);
+      expect(find.text('Design crew'), findsNothing);
+      expect(find.text('Incoming · 1:00'), findsOneWidget);
+      // Asked for again over it once, whatever comes after.
+      final after = FakeRepository.message('m9', author: FakeRepository.maya, name: 'Maya', text: 'Hey');
+      app.repository.push('c-maya', MessageCreated(after));
+      await settle(tester);
+      expect(app.repository.callsAsked, [null, null]);
+      await finish(tester, app);
+    });
+
+    testWidgets('says when they couldn\'t load, and Try again loads them', (tester) async {
+      final app = await pumpApp(tester);
+      app.repository
+        ..callsFail = true
+        ..callHistory = [
+          callIn('c-maya', 'n-1', authorId: FakeRepository.maya, authorName: 'Maya', startedAt: app.now),
+        ];
+      await openCalls(tester);
+      expect(find.text('Couldn’t load your calls'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(find.text('Couldn’t load your calls'), findsNothing);
+      expect(find.text('Missed call'), findsOneWidget);
+      await finish(tester, app);
+    });
+
+    testWidgets('loads the next page as the list reaches its end', (tester) async {
+      final app = await pumpApp(tester);
+      app.repository.callHistory = hourly(app, 60);
+      await openCalls(tester);
+      // On the second page.
+      await scrollTo(tester, 'Incoming · 55:00');
+      expect(app.repository.callsAsked, [null, 'n-50']);
+      await finish(tester, app);
+    });
+
+    testWidgets('a call whose notice was deleted goes as the tab shows again', (tester) async {
+      final app = await pumpApp(tester);
+      app.repository.callHistory = hourly(app, 3);
+      await openCalls(tester);
+      expect(find.text('Incoming · 2:00'), findsOneWidget);
+      await openTab(tester, 'Chats');
+      app.repository.callHistory.removeAt(1);
+      await openCalls(tester);
+      expect(find.text('Incoming · 2:00'), findsNothing);
+      expect(find.text('Incoming · 1:00'), findsOneWidget);
+      expect(find.text('Incoming · 3:00'), findsOneWidget);
+      await finish(tester, app);
+    });
+
+    testWidgets('a group left takes its calls with it', (tester) async {
+      final app = await pumpApp(tester);
+      app.repository.callHistory = [
+        callIn('c-team', 'n-2', authorId: FakeRepository.leo, authorName: 'Leo', startedAt: app.now),
+        ...hourly(app, 1),
+      ];
+      await openCalls(tester);
+      expect(find.text('Design crew'), findsOneWidget);
+      await app.repository.leaveConversation('c-team');
+      await settle(tester);
+      expect(find.text('Design crew'), findsNothing);
+      expect(find.text('Missed call'), findsNothing);
+      expect(find.text('Incoming · 1:00'), findsOneWidget);
+      // The last of them.
+      await app.repository.leaveConversation('c-maya');
+      await settle(tester);
+      expect(find.text('No calls yet'), findsOneWidget);
+      await finish(tester, app);
+    });
+
+    testWidgets('shown again, it keeps its place, unless more calls came than a page holds', (tester) async {
+      final app = await pumpApp(tester);
+      final old = app.repository.callHistory = hourly(app, 60);
+      await openCalls(tester);
+      await scrollTo(tester, 'Incoming · 55:00');
+      await openTab(tester, 'Chats');
+      await openCalls(tester);
+      expect(find.text('Incoming · 55:00'), findsOneWidget);
+      expect(app.repository.callsAsked.where((before) => before == 'n-50'), hasLength(1));
+
+      // 60 since: the newest page ends before those the list had, so the next one starts at its end, not at theirs.
+      await openTab(tester, 'Chats');
+      app.repository.callHistory = [
+        ...hourly(app, 60, id: 'm', from: const Duration(hours: 1), before: app.now.add(const Duration(hours: 61))),
+        ...old,
+      ];
+      await openCalls(tester);
+      await scrollTo(tester, 'Incoming · 1:55:00');
+      expect(app.repository.callsAsked, contains('m-50'));
+      await finish(tester, app);
+    });
   });
 
   testWidgets('Voice call picked twice quickly places one call and opens one call screen', (tester) async {
@@ -483,16 +680,10 @@ void main() {
 
   testWidgets('the Calls tab\'s Call waits too while the user\'s own call rings from another device', (tester) async {
     final app = await pumpApp(tester);
-    // Maya called, and the user declined: her row in the Calls tab.
-    app.gateway.push(
-      const duvet.CallIncomingPayloadEvent(
-        duvet.CallIncomingEvent(conversationId: 'c-maya', initiatorId: FakeRepository.maya, initiatorName: 'Maya'),
-      ),
-    );
-    await settle(tester);
-    await tester.tap(find.bySemanticsLabel('Decline the call'));
-    await settle(tester);
-    app.gateway.push(const duvet.CallEndedPayloadEvent(duvet.CallEndedEvent(conversationId: 'c-maya')));
+    // Maya called: her row in the Calls tab.
+    app.repository.callHistory = [
+      callIn('c-maya', 'n-maya', authorId: FakeRepository.maya, authorName: 'Maya', startedAt: app.now),
+    ];
     await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Calls')));
     await settle(tester);
     expect(button(tester, 'Call Maya').onPressed, isNotNull);

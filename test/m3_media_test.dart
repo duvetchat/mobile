@@ -48,6 +48,12 @@ const _linked = '5a5a5a5a-0000-4000-8000-000000000003';
 class _Playback implements AudioPlayback {
   final played = <(String, String)>[];
   final calls = <String>[];
+
+  /// Each play's content type.
+  final types = <String?>[];
+
+  /// A play stays on its way, as a slow one does, until a test lets it [start].
+  bool slow = false;
   final _state = ValueNotifier(PlaybackState.idle);
   @override
   ValueListenable<PlaybackState> get state => _state;
@@ -65,15 +71,24 @@ class _Playback implements AudioPlayback {
     String? artist,
     String? artUrl,
     LinkSource? link,
+    String? type,
   }) async {
     played.add((id, link == null ? url : await link()));
+    types.add(type);
     _state.value = PlaybackState(
       id: id,
       title: title,
       artist: artist,
-      playing: true,
+      playing: !slow,
+      loading: slow,
       duration: const Duration(seconds: 14),
     );
+  }
+
+  /// The slow play starts.
+  void start() {
+    final s = _state.value;
+    _state.value = PlaybackState(id: s.id, title: s.title, artist: s.artist, playing: true, duration: s.duration);
   }
 
   void _playing(bool playing) {
@@ -601,6 +616,36 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Voice note from Maya')), findsOneWidget);
     await tapLabel(tester, 'Play voice note');
     expect(playback.played.single, ('att-v', 'https://x/v.webm'));
+    // Its type goes with it: iOS plays Opus from a copy of its own.
+    expect(playback.types.single, 'audio/webm');
+    expect(find.bySemanticsLabel('Pause'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a voice note spins while it loads, and a tap then waits for it', (tester) async {
+    final repository = await openMaya(tester);
+    playback.slow = true;
+    repository.push(
+      'c-maya',
+      MessageCreated(
+        withFiles('v', const [
+          MessageAttachment(id: 'att-v', filename: 'voice-note.ogg', contentType: 'audio/ogg', url: 'https://x/v.ogg'),
+        ], voice: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    // Not settled: the spinner turns till it plays.
+    await tester.tap(find.bySemanticsLabel('Play voice note').last);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Loading').last);
+    await tester.pump();
+    expect(playback.played, hasLength(1));
+    playback.start();
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.bySemanticsLabel('Pause'), findsOneWidget);
     semantics.dispose();
   });
