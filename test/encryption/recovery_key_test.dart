@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import '../support/fake_repository.dart';
 
@@ -50,24 +51,20 @@ Widget _app(Widget child, {FakeRepository? repository}) {
 }
 
 /// Android's save dialog as file_picker opens it (ACTION_CREATE_DOCUMENT): what it was handed, saved where the person
-/// picked.
-class _SaveDialog extends FilePickerPlatform {
+/// picked. It reads the call instead of overriding saveFile, whose parameters file_picker adds to in its minor
+/// versions: an override without one of them doesn't compile.
+class _SaveDialog extends Fake with MockPlatformInterfaceMixin implements FilePickerPlatform {
   final saved = <({String fileName, Uint8List bytes, String mimeType})>[];
 
   @override
-  Future<Uri?> saveFile({
-    required String fileName,
-    required Uint8List bytes,
-    required String mimeType,
-    String? dialogTitle,
-    String? initialDirectory,
-    Function(FilePickerStatus)? onFileSaving,
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async {
-    saved.add((fileName: fileName, bytes: bytes, mimeType: mimeType));
-    return Uri.parse('content://com.android.externalstorage.documents/document/primary%3ADuvet%2F$fileName');
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName != #saveFile) return super.noSuchMethod(invocation);
+    final asked = invocation.namedArguments;
+    final fileName = asked[#fileName] as String;
+    saved.add((fileName: fileName, bytes: asked[#bytes] as Uint8List, mimeType: asked[#mimeType] as String));
+    return Future<Uri?>.value(
+      Uri.parse('content://com.android.externalstorage.documents/document/primary%3ADuvet%2F$fileName'),
+    );
   }
 }
 

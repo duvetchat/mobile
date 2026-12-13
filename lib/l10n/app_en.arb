@@ -481,7 +481,8 @@
   "callHangUp": "Hang up",
   "callHangUpLabel": "Hang up the call",
   "callHistoryEmpty": "No calls yet",
-  "callHistoryPhoneOnly": "Calls on this phone. Duvet keeps no call history, so your other devices’ calls aren’t here.",
+  "callHistoryLoadFailed": "Couldn’t load your calls",
+  "callHistoryLoading": "Loading your calls",
   "callInProgress": "Call in progress",
   "callInProgressWith": "Call in progress · {people}",
   "@callInProgressWith": {
