@@ -675,8 +675,8 @@ class _VoiceListenerState extends State<VoiceListener> {
 
 /// The Calls tab's list: the user's calls, the newest first, as the API keeps them ([ChatRepository.calls]), whichever
 /// of their devices was in each, as the desktop's Calls tab lists them. The newest page loads each time the list shows
-/// (its tab opened, the chat over it closed, the app back in front), the next as the list reaches its end; a call that
-/// ends while it's loaded joins it at the top as its notice comes ([ChatRepository.latest]).
+/// (its tab opened, the chat over it closed, the app back in front) and as a call ends while it does, the next as the
+/// list reaches its end.
 class CallHistoryList extends StatefulWidget {
   const CallHistoryList({super.key});
 
@@ -714,6 +714,12 @@ class _CallHistoryListState extends State<CallHistoryList> {
   /// Whether the list shows: its tab open, nothing over it.
   bool _shown = false;
 
+  /// How many times the newest page was asked for: only the last one's answer counts.
+  int _asks = 0;
+
+  /// The notices it was asked for again over, each once ([_onLatest]).
+  final _noticed = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -746,20 +752,26 @@ class _CallHistoryListState extends State<CallHistoryList> {
     super.dispose();
   }
 
-  // Into the calls loaded already, if any: the list keeps the pages it has, and where it was scrolled to.
+  // The newest page takes the place of the calls the list had up to its end, so one the API no longer gives (its notice
+  // deleted) goes. The pages past it stay, where the list may be scrolled to, unless more calls came since than it
+  // holds: it ends before them then, and they load again after it.
   Future<void> _loadNewest() async {
+    final ask = ++_asks;
     try {
       final page = await _repository!.calls();
-      if (!mounted) return;
+      if (!mounted || ask != _asks) return;
       setState(() {
-        final calls = _calls;
-        _more = page.length >= callsPage || (calls != null && _more);
-        _calls = calls == null ? page : _merged(page, calls);
+        final calls = _calls ?? const <CallEntry>[];
+        _more = page.length >= callsPage;
+        final end = _more ? calls.indexWhere((c) => c.notice.id == page.last.notice.id) : -1;
+        _calls = [...page, if (end >= 0) ...calls.skip(end + 1)];
         _failed = false;
       });
+      // Those that ended while the first page was on its way.
+      _onLatest();
     } catch (e) {
       debugPrint('calls: $e');
-      if (mounted) setState(() => _failed = true);
+      if (mounted && ask == _asks) setState(() => _failed = true);
     }
   }
 
@@ -784,17 +796,17 @@ class _CallHistoryListState extends State<CallHistoryList> {
     }
   }
 
-  /// The calls that ended since the newest loaded, as their notices come.
+  /// A call's notice came as its chat's newest message: the API says whether the call is the user's, as a group's from
+  /// before they joined it isn't.
   void _onLatest() {
     final calls = _calls;
-    if (calls == null) return;
+    if (calls == null || !_shown) return;
     final newest = calls.firstOrNull?.notice.createdAt;
-    final fresh = <CallEntry>[
-      for (final MapEntry(key: id, value: m) in _repository!.latest.value.entries)
-        if (m.call != null && (newest == null || m.createdAt.isAfter(newest)) && !calls.any((c) => c.notice.id == m.id))
-          (conversationId: id, notice: m),
+    final came = [
+      for (final m in _repository!.latest.value.values)
+        if (m.call != null && (newest == null || m.createdAt.isAfter(newest)) && _noticed.add(m.id)) m,
     ];
-    if (fresh.isNotEmpty) setState(() => _calls = _merged(fresh, calls));
+    if (came.isNotEmpty) unawaited(_loadNewest());
   }
 
   /// [a] and [b] as one list, each call once, the newest first.
@@ -834,12 +846,6 @@ class _CallHistoryListState extends State<CallHistoryList> {
         ),
       );
     }
-    if (calls.isEmpty) {
-      return SliverFillRemaining(
-        hasScrollBody: false,
-        child: EmptyState(mascot: MascotState.empty, text: context.l10n.callHistoryEmpty),
-      );
-    }
     final repository = context.repository;
     final voice = context.voice;
     return ListenableBuilder(
@@ -847,30 +853,39 @@ class _CallHistoryListState extends State<CallHistoryList> {
       builder: (context, _) {
         final summaries = {for (final c in repository.conversations.value) c.id: c};
         final me = repository.profile.value?.id;
+        // A group left takes its calls with it, as from the desktop's.
+        final listed = [
+          for (final c in calls)
+            if (summaries.containsKey(c.conversationId)) c,
+        ];
+        if (listed.isEmpty) {
+          return SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyState(mascot: MascotState.empty, text: context.l10n.callHistoryEmpty),
+          );
+        }
         return SliverPadding(
           padding: const EdgeInsets.only(top: 8),
           sliver: SliverList.builder(
-            itemCount: calls.length,
+            itemCount: listed.length,
             itemBuilder: (context, i) {
-              if (i == calls.length - 1) unawaited(_loadMore());
-              final (:conversationId, :notice) = calls[i];
+              if (i == listed.length - 1) unawaited(_loadMore());
+              final (:conversationId, :notice) = listed[i];
               final (:line, :missed) = CallHistoryList.describe(notice, me);
-              final summary = summaries[conversationId];
-              final title = summary?.title ?? context.l10n.commonUnknown;
+              final summary = summaries[conversationId]!;
               return _CallRow(
                 key: ValueKey(notice.id),
-                title: title,
+                title: summary.title,
                 snippet: line,
                 missed: missed,
                 at: notice.call!.startedAt,
-                avatarUrl: summary?.avatarUrl,
-                // A DM's row shows the other person; a group's, or one of a conversation no longer listed, the
-                // group's mark, as the desktop's calls have it.
-                group: summary?.otherUserId == null,
-                onOpen: () => openChat(context, ConversationTarget(conversationId), title),
+                avatarUrl: summary.avatarUrl,
+                // A DM's row shows the other person; a group's, the group's mark, as the desktop's calls have it.
+                group: summary.otherUserId == null,
+                onOpen: () => openChat(context, ConversationTarget(conversationId), summary.title),
                 // As the banner's Join, it waits for someone to answer the
                 // user's own call ringing from another device.
-                onCall: summary == null || callingElsewhere(voice, conversationId)
+                onCall: callingElsewhere(voice, conversationId)
                     ? null
                     : () => callConversation(context, conversationId),
               );
