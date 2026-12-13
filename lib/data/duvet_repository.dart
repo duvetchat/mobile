@@ -6197,6 +6197,20 @@ class DuvetRepository implements ChatRepository {
     );
   }
 
+  // duvet_client has no route for it: the desktop's (`GET /api/users/@me/calls`), each notice read as a conversation's.
+  @override
+  Future<List<CallEntry>> calls({String? before}) async {
+    final response = await _call(
+      (api) => api.request('GET', '/api/users/@me/calls', 'get calls', query: {'limit': callsPage, 'before': before}),
+    );
+    return [
+      for (final raw in jsonDecode(response.body) as List)
+        if (duvet.DirectMessage.fromJson(raw as Map<String, dynamic>) case final m when m.call != null)
+          if ((m.conversationId, _directMessage(m)) case (final id?, final notice?))
+            (conversationId: id, notice: notice),
+    ];
+  }
+
   // The same route as [user]'s, read whole: duvet_client's user leaves out the flags and badges the API sends.
   @override
   Future<({int flags, int badges})> userFlags(String userId) async {

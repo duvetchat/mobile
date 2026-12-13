@@ -132,6 +132,8 @@ dev_dependencies:
   fake_async: ^1.3.3
   # What each call asks the phone's Keychain or Keystore for, which the tests check (test/support/keychain.dart).
   flutter_secure_storage_platform_interface: ^2.1.1
+  # What lets a test stand in for file_picker's platform without overriding its methods (recovery_key_test.dart).
+  plugin_platform_interface: ^2.1.8
   # The tests load the core's Linux library themselves (test/support/core_lib.dart): the plugin's version of it.
   flutter_rust_bridge: 2.13.0
 
