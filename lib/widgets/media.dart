@@ -8,15 +8,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart' as ja;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart' as rec;
 import 'package:video_player/video_player.dart';
 
+import '../data/caf.dart';
 import '../data/images.dart';
 import '../data/models.dart';
 import '../data/ogg.dart';
 import '../data/appearance.dart' show ownBubble;
+import '../e2e/decrypted_files.dart' show playableCopy, playbackFolder;
 import '../e2e/notices.dart';
 import '../theme.dart';
 import 'attachment_link.dart';
@@ -39,6 +42,9 @@ class PlaybackState {
   final String title;
   final String? artist;
   final bool playing;
+
+  /// On its way: from the tap until it first plays.
+  final bool loading;
   final Duration position;
   final Duration? duration;
   const PlaybackState({
@@ -46,6 +52,7 @@ class PlaybackState {
     this.title = '',
     this.artist,
     this.playing = false,
+    this.loading = false,
     this.position = Duration.zero,
     this.duration,
   });
@@ -67,7 +74,16 @@ abstract class AudioPlayback {
   /// controls, which show [artUrl] (the sender's avatar) as its artwork.
   /// [link], when given, answers the link to load instead, a new one when
   /// [url] is about to expire, and is asked once more when it fails to load.
-  Future<void> play(String id, String url, {required String title, String? artist, String? artUrl, LinkSource? link});
+  /// [type] is the file's content type: iOS plays Opus from a copy of its own.
+  Future<void> play(
+    String id,
+    String url, {
+    required String title,
+    String? artist,
+    String? artUrl,
+    LinkSource? link,
+    String? type,
+  });
 
   /// Plays what was paused.
   Future<void> resume();
@@ -180,7 +196,10 @@ class JustAudioPlayback implements AudioPlayback {
     if (_state.value.id == id) await _handler?.player.setSpeed(speed);
   }
 
-  ({String id, String url, String title, String? artist, String? artUrl, LinkSource? link})? _last;
+  ({String id, String url, String title, String? artist, String? artUrl, LinkSource? link, String? type})? _last;
+
+  /// From a new note's tap until it plays: [PlaybackState.loading].
+  bool _starting = false;
 
   @override
   ValueListenable<PlaybackState> get state => _state;
@@ -188,10 +207,13 @@ class JustAudioPlayback implements AudioPlayback {
   VoiceNoteHandler _ensure() {
     if (_handler case final existing?) return existing;
     final handler = _handler = VoiceNoteHandler.instance;
-    handler.onStopped = () => _state.value = PlaybackState.idle;
+    handler.onStopped = () {
+      _starting = false;
+      _state.value = PlaybackState.idle;
+    };
     handler.onReplay = () async {
       if (_last case final l?) {
-        await play(l.id, l.url, title: l.title, artist: l.artist, artUrl: l.artUrl, link: l.link);
+        await play(l.id, l.url, title: l.title, artist: l.artist, artUrl: l.artUrl, link: l.link, type: l.type);
       }
     };
     final player = handler.player;
@@ -204,13 +226,14 @@ class JustAudioPlayback implements AudioPlayback {
       if (s.processingState == ja.ProcessingState.completed) {
         unawaited(handler.stop());
       } else {
-        _update(playing: s.playing);
+        if (s.playing && s.processingState == ja.ProcessingState.ready) _starting = false;
+        _update(playing: s.playing, loading: _starting);
       }
     });
     return handler;
   }
 
-  void _update({bool? playing, Duration? position, Duration? duration}) {
+  void _update({bool? playing, bool? loading, Duration? position, Duration? duration}) {
     final s = _state.value;
     if (s.id == null) return;
     _state.value = PlaybackState(
@@ -218,6 +241,7 @@ class JustAudioPlayback implements AudioPlayback {
       title: s.title,
       artist: s.artist,
       playing: playing ?? s.playing,
+      loading: loading ?? s.loading,
       position: position ?? s.position,
       duration: duration ?? s.duration,
     );
@@ -231,12 +255,14 @@ class JustAudioPlayback implements AudioPlayback {
     String? artist,
     String? artUrl,
     LinkSource? link,
+    String? type,
   }) async {
     final handler = _ensure();
-    _last = (id: id, url: url, title: title, artist: artist, artUrl: artUrl, link: link);
+    _last = (id: id, url: url, title: title, artist: artist, artUrl: artUrl, link: link, type: type);
     if (_state.value.id != id) {
       await handler.player.stop();
-      _state.value = PlaybackState(id: id, title: title, artist: artist);
+      _starting = true;
+      _state.value = PlaybackState(id: id, title: title, artist: artist, loading: true);
       handler.mediaItem.add(
         svc.MediaItem(id: id, title: title, artist: artist, artUri: artUrl == null ? null : Uri.tryParse(artUrl)),
       );
@@ -248,7 +274,9 @@ class JustAudioPlayback implements AudioPlayback {
         // Another note, or Stop, took over while its link came.
         if (_state.value.id != id) return;
         try {
-          await handler.player.setUrl(source);
+          final copy = _opusOnIos(type) ? await _cafCopy(source) : null;
+          if (_state.value.id != id) return;
+          await (copy == null ? handler.player.setUrl(source) : handler.player.setFilePath(copy));
           break;
         } on ja.PlayerInterruptedException {
           // Another note, or Stop, took over while this one loaded.
@@ -271,6 +299,46 @@ class JustAudioPlayback implements AudioPlayback {
     if (_state.value.id != id) return;
     // The player's own play: the handler's would replay a note that's idle.
     unawaited(handler.player.play());
+  }
+
+  /// Opus, which iOS's player doesn't open in Ogg (before iOS 26) or WebM: played there from a CAF copy.
+  static bool _opusOnIos(String? type) =>
+      Platform.isIOS && RegExp(r'^(audio/(ogg|opus|webm)|application/ogg)\b').hasMatch(type?.toLowerCase() ?? '');
+
+  Directory? _copies;
+  String? _copy;
+
+  /// [source] as a CAF file, or null when it isn't Opus in Ogg, WebM or CAF. A file in the cache folder, a decrypted
+  /// one above all, has its copy beside it, which goes as the file does (decrypted_files.dart's playableCopy): with its
+  /// message, at a sign-out (mobile#484). Any other's goes in the cache folder's [playbackFolder], where only the last
+  /// note's is kept, emptied first in each run and with the decrypted files.
+  Future<String?> _cafCopy(String source) async {
+    final uri = Uri.parse(source);
+    final Uint8List bytes;
+    if (uri.scheme == 'file') {
+      bytes = await File.fromUri(uri).readAsBytes();
+    } else {
+      final response = await http.get(uri);
+      if (response.statusCode != 200) throw HttpException('HTTP ${response.statusCode}', uri: uri);
+      bytes = response.bodyBytes;
+    }
+    final caf = opusAsCaf(bytes);
+    if (caf == null) return null;
+    if (uri.scheme == 'file') {
+      final path = uri.toFilePath();
+      if (path.startsWith('${(await getTemporaryDirectory()).path}/')) {
+        return (await File(playableCopy(path)).writeAsBytes(caf)).path;
+      }
+    }
+    final dir = _copies ??= await () async {
+      final dir = Directory('${(await getTemporaryDirectory()).path}/$playbackFolder');
+      if (await dir.exists()) await dir.delete(recursive: true);
+      return dir.create();
+    }();
+    if (_copy case final last?) unawaited(File(last).delete().then((_) {}, onError: (_) {}));
+    final file = File('${dir.path}/${time.clock.now().microsecondsSinceEpoch}.caf');
+    await file.writeAsBytes(caf);
+    return _copy = file.path;
   }
 
   @override
@@ -342,10 +410,19 @@ class Waveform extends StatelessWidget {
 /// The 36pt rounded-square play button of a voice note or audio file.
 class _PlaySquare extends StatelessWidget {
   final bool playing;
+
+  /// On its way: a spinner, and a tap does nothing until it plays.
+  final bool loading;
   final bool onAccent;
   final String label;
   final VoidCallback onPressed;
-  const _PlaySquare({required this.playing, required this.onAccent, required this.label, required this.onPressed});
+  const _PlaySquare({
+    required this.playing,
+    required this.onAccent,
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -353,14 +430,16 @@ class _PlaySquare extends StatelessWidget {
     final tokens = context.duvet;
     const radius = BorderRadius.all(Radius.circular(DuvetTokens.radiusField));
     final ink = ownBubble.ink;
+    final color = onAccent ? ink : colors.foreground;
+    final onTap = loading ? () {} : onPressed;
     return Semantics(
       container: true,
       button: true,
-      label: label,
+      label: loading ? context.l10n.commonLoadingShort : label,
       excludeSemantics: true,
-      onTap: onPressed,
+      onTap: onTap,
       child: Pressable(
-        onTap: onPressed,
+        onTap: onTap,
         builder: (context, pressed) => Container(
           width: 36,
           height: 36,
@@ -368,11 +447,14 @@ class _PlaySquare extends StatelessWidget {
           child: InsetShadow(
             shadows: onAccent ? const [] : (pressed ? tokens.shadowPressed : tokens.shadowWell),
             borderRadius: radius,
-            child: Icon(
-              playing ? FLucideIcons.pause : FLucideIcons.play,
-              size: 18,
-              color: onAccent ? ink : colors.foreground,
-            ),
+            child: loading
+                ? Center(
+                    child: SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: color),
+                    ),
+                  )
+                : Icon(playing ? FLucideIcons.pause : FLucideIcons.play, size: 18, color: color),
           ),
         ),
       ),
@@ -414,6 +496,7 @@ class VoiceNotePlayer extends StatelessWidget {
       builder: (context, state, _) {
         final active = state.id == attachment.id;
         final playing = active && state.playing;
+        final loading = active && state.loading;
         final duration = active ? state.duration : null;
         final position = active ? state.position : Duration.zero;
         final progress = duration == null || duration == Duration.zero
@@ -440,6 +523,7 @@ class VoiceNotePlayer extends StatelessWidget {
               children: [
                 _PlaySquare(
                   playing: playing,
+                  loading: loading,
                   onAccent: mine,
                   label: playing ? context.l10n.mediaPause : context.l10n.mediaPlayVoiceNote,
                   onPressed: () => playing
@@ -451,6 +535,7 @@ class VoiceNotePlayer extends StatelessWidget {
                           artist: authorName,
                           artUrl: authorAvatarUrl,
                           link: linkSource(context, attachment),
+                          type: attachment.contentType,
                         ),
                 ),
                 const SizedBox(width: 10),
@@ -565,6 +650,7 @@ class AudioFileTile extends StatelessWidget {
       builder: (context, state, _) {
         final active = state.id == attachment.id;
         final playing = active && state.playing;
+        final loading = active && state.loading;
         final duration = active ? state.duration : null;
         final position = active ? state.position : Duration.zero;
         final progress = duration == null || duration == Duration.zero
@@ -588,6 +674,7 @@ class AudioFileTile extends StatelessWidget {
               children: [
                 _PlaySquare(
                   playing: playing,
+                  loading: loading,
                   onAccent: false,
                   label: playing ? context.l10n.mediaPause : context.l10n.mediaPlayNamed(attachment.displayName),
                   onPressed: () => playing
@@ -599,6 +686,7 @@ class AudioFileTile extends StatelessWidget {
                           // conversation's file goes under the app's own word, never its name (mobile#356).
                           title: attachment.sealed == null ? attachment.displayName : context.l10n.mediaAudioFile,
                           link: linkSource(context, attachment),
+                          type: attachment.contentType,
                         ),
                 ),
                 const SizedBox(width: 12),
@@ -1276,7 +1364,7 @@ abstract class VoiceRecorder {
   static VoiceRecorder Function() create = RecordVoiceRecorder.new;
 }
 
-/// Ogg/Opus through the `record` package (Android 10 and later; AAC before).
+/// Ogg/Opus through the `record` package (Android 10 and later; AAC before, and on iOS).
 class RecordVoiceRecorder implements VoiceRecorder {
   final _recorder = rec.AudioRecorder();
   String? _path;
@@ -1299,8 +1387,9 @@ class RecordVoiceRecorder implements VoiceRecorder {
   @override
   Future<bool> start() async {
     if (!await _recorder.hasPermission()) return false;
-    // Opus needs Android 10; before it, AAC.
-    final opus = await _recorder.isEncoderSupported(rec.AudioEncoder.opus);
+    // Opus needs Android 10; before it, AAC. iOS writes Opus only in CAF, which neither Android nor the desktop plays
+    // (nor the .ogg it was sent as): AAC there too, which every app plays.
+    final opus = Platform.isAndroid && await _recorder.isEncoderSupported(rec.AudioEncoder.opus);
     _format = opus ? 'ogg' : 'm4a';
     final dir = await getTemporaryDirectory();
     final path = _path = '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.$_format';
