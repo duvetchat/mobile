@@ -32,6 +32,13 @@ flutter run --dart-define=DUVET_API=192.168.1.20:8080 --dart-define=DUVET_GATEWA
 
 Links to Duvet (`duvet.chat` invites and messages, and the `duvet://` ones) stay on the web domain whatever these say.
 
+## Dependencies
+
+`pubspec.lock` holds the version of every package, and CI and the releases build with those (`flutter pub get --enforce-lockfile`), so a package's new version changes nothing until a pull request brings it:
+
+- **A change to `pubspec.yaml`'s dependencies** goes with the `pubspec.lock` that `flutter pub get` then writes. CI fails without it.
+- **Newer versions** within `pubspec.yaml`'s ranges come with `flutter pub upgrade`, or `flutter pub upgrade <package>` for one.
+
 ## iOS
 
 The app builds for iOS on a Mac with Xcode. Its plugins come through Swift Package Manager, Flutter's default: the project has no Podfile, and CocoaPods isn't needed. A build for the simulator needs no signing:
