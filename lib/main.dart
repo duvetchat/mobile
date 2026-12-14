@@ -731,14 +731,22 @@ class _HomeTabsState extends State<HomeTabs> {
     });
   }
 
-  // From the rail: the Space's directory, in place of the one open.
+  // From the rail, or a room's menu in Chats: the Space's directory, in place of the one open.
   void _openSpace(Space space) {
     setState(() {
       index = 1;
       _built.add(1);
     });
     if (space.id == _spaceId) return;
-    _spaces.currentState?.pushAndRemoveUntil(spaceRoute(space, instant: true), (r) => r.isFirst);
+    void push() => _spaces.currentState?.pushAndRemoveUntil(spaceRoute(space, instant: true), (r) => r.isFirst);
+    // A tab not built yet on a phone: its navigator comes with the frame the setState asks for.
+    if (_spaces.currentState == null) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) push();
+      });
+    } else {
+      push();
+    }
   }
 
   @override
@@ -779,26 +787,29 @@ class _HomeTabsState extends State<HomeTabs> {
     Widget slot(int i, Widget tab) => _built.contains(i) ? tab : const SizedBox.shrink();
     return KeyedSubtree(
       key: _tabs,
-      child: IndexedStack(
-        index: index,
-        children: [
-          slot(0, const ChatsTab()),
-          slot(
-            1,
-            NavigatorPopHandler(
-              // Behind another tab on a wide window, its Space isn't what Back leaves.
-              enabled: !(_shell?.wide ?? false) || index == 1,
-              onPopWithResult: (_) => _backInSpaces(),
-              child: Navigator(
-                key: _spaces,
-                observers: [_spaceRoutes],
-                onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const SpacesTab()),
+      child: SpaceOpener(
+        open: _openSpace,
+        child: IndexedStack(
+          index: index,
+          children: [
+            slot(0, const ChatsTab()),
+            slot(
+              1,
+              NavigatorPopHandler(
+                // Behind another tab on a wide window, its Space isn't what Back leaves.
+                enabled: !(_shell?.wide ?? false) || index == 1,
+                onPopWithResult: (_) => _backInSpaces(),
+                child: Navigator(
+                  key: _spaces,
+                  observers: [_spaceRoutes],
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const SpacesTab()),
+                ),
               ),
             ),
-          ),
-          slot(2, const CallsTab()),
-          slot(3, const YouTab()),
-        ],
+            slot(2, const CallsTab()),
+            slot(3, const YouTab()),
+          ],
+        ),
       ),
     );
   }
