@@ -716,10 +716,11 @@ void main() {
     timeout: const Timeout(Duration(minutes: 12)),
   );
 
-  // Step 7: Bob's phone backs up their DM's days, each sealed by its core as its engine seals one (the API dates the
-  // messages by its own clock, so none of their days has ended for the engine's own pass), and confirmed. A device of
-  // his on the desktop recovers with his key and restores them, then a new phone of his does too: each holds the DM as
-  // his first device did, its edits in and its deletions out, a file of it opening.
+  // Step 7: Bob's phone backs up their DM's days, each sealed by its core as its engine seals one, and confirmed: the
+  // API dates the messages by its own clock, so the engine's own pass leaves them all but a day that ended as the suite
+  // ran, past a UTC midnight, whose copy there is taken in. A device of his on the desktop recovers with his key and
+  // restores them, then a new phone of his does too: each holds the DM as his first device did, its edits in and its
+  // deletions out, a file of it opening.
   test(
     'bob_backs_up_their_dm,_and_a_desktop_device_and_a_new_phone_of_his_restore_it_as_they_recover',
     () async {
@@ -731,20 +732,7 @@ void main() {
       final deleted = await _until(() => _b1.api.deletedMessages(_dm), every: _poll);
       expect(deleted, containsAll(_gone));
       for (final day in days) {
-        final built = await _b1.host.gate.handle<Map<String, Object?>>({
-          'cmd': 'backup_segment',
-          'conversation_id': _dm,
-          'day': day,
-          'deleted': deleted,
-        });
-        await _b1.api.putSegment(_dm, day, base64Decode(built['data']! as String));
-        await _b1.host.gate.handle<Object?>({
-          'cmd': 'backup_uploaded',
-          'conversation_id': _dm,
-          'day': day,
-          'complete': built['complete'],
-          'version': built['version'],
-        });
+        await backUpByHand(_b1.host.gate, _b1.api, _dm, day, deleted);
       }
       final segments = await _until(() => _b1.api.segments(conversationId: _dm), every: _poll);
       expect({for (final segment in segments) segment.day}, containsAll(days));

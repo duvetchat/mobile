@@ -373,6 +373,66 @@ void main() {
       timeout: _slow,
     );
 
+    // A step that backs up a DM's days by hand has the engine's own copy of one there when a UTC midnight passes in the
+    // middle of it, as its pass runs as the day ends (#437). The core tells a day that ended by the real clock, so the
+    // one that ends at this midnight is yesterday's.
+    test(
+      "a_day_that_ended_in_the_middle_of_its_backup_by_hand_keeps_what_its_engine's_copy_held",
+      () async {
+        final (:fake, :a, :b, :conversation, :timeline, asked: _, client: _) = await _dm();
+        // Ten seconds before a midnight of its clock: what's next is the pass of the day's end.
+        a.clock.advance(Duration(milliseconds: 2 * _dayMs - a.clock.now().millisecondsSinceEpoch % _dayMs - 10000));
+        await turnEnded(a);
+        final before = await _sent(fake, a, conversation, 'before midnight', _day, [a, b]);
+        final after = await _sent(fake, a, conversation, 'after midnight', Duration.zero, [a, b]);
+        final [ended, today] = [
+          for (final sent in [before, after]) _dayOf(DateTime.fromMillisecondsSinceEpoch(sent.sentAt!)),
+        ];
+        timeline.clear();
+        a.clock.advance(const Duration(seconds: 12));
+        await turnEnded(a);
+        // The midnight passed: the engine backed up the day that ended, and left the one that goes on.
+        expect(_putsIn(timeline), ['PUT $_segments/$conversation/$ended?replaces=none']);
+        final engines = (await a.api.segments()).single;
+
+        // Both days by hand, the newest first: the one that ended has the engine's copy there, which is taken in before
+        // the day is built again in its place.
+        timeline.clear();
+        for (final day in [today, ended]) {
+          await backUpByHand(a.host, a.api, conversation, day, const []);
+        }
+        expect(_putsIn(timeline), [
+          'PUT $_segments/$conversation/$today?replaces=none',
+          'PUT $_segments/$conversation/$ended?replaces=none',
+          'PUT $_segments/$conversation/$ended?replaces=${engines.id}',
+        ]);
+        expect(_downloadsIn(timeline), [engines.id]);
+        expect(_days(await a.api.segments()), [ended, today]);
+        final mine = await _shownCopyOf(a, ended);
+        // Each with its own day's message alone.
+        final ids = [before.id, after.id];
+        expect(await _heldIn(fake, a, mine, conversation, ids), ['before midnight', null]);
+        expect(await _heldIn(fake, a, await _shownCopyOf(a, today), conversation, ids), [null, 'after midnight']);
+
+        // What the day gains later goes up by the engine, which knows its own copy alone: it takes in the one there.
+        final late = await _sent(fake, b, conversation, 'later of that day', _day, [a, b]);
+        timeline.clear();
+        a.clock.advance(_minute);
+        await turnEnded(a);
+        expect(_putsIn(timeline), [
+          'PUT $_segments/$conversation/$ended?replaces=${engines.id}',
+          'PUT $_segments/$conversation/$ended?replaces=$mine',
+        ]);
+        expect(await _heldIn(fake, a, await _shownCopyOf(a, ended), conversation, [...ids, late.id]), [
+          'before midnight',
+          null,
+          'later of that day',
+        ]);
+      },
+      skip: noCore,
+      timeout: _slow,
+    );
+
     test(
       'a_deletion_sends_its_day_up_again_without_the_message',
       () async {

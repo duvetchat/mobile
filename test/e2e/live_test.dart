@@ -581,9 +581,9 @@ void main() {
   );
 
   // The encrypted backup (PLAN-E2E-CLIENTES.md, Task 33): what Carol sent before it, a device Dave recovers can't read
-  // from its queue, so it comes from the backup. The API dates messages by its own clock, so no day of theirs has ended
-  // for an engine to back up: Dave's first device seals today's by hand, as its engine seals a day, and the new
-  // device's engine restores it, through the real API and storage.
+  // from its queue, so it comes from the backup. The API dates messages by its own clock, so their day goes on yet and an
+  // engine leaves it, but when a UTC midnight passes meanwhile, whose copy there is taken in: Dave's first device seals
+  // it by hand, as its engine seals a day, and the new device's engine restores it, through the real API and storage.
   test(
     'a_recovered_device_restores_what_the_first_one_backed_up',
     () async {
@@ -602,20 +602,7 @@ void main() {
       );
       final day = DateTime.fromMillisecondsSinceEpoch(before.sentAt!, isUtc: true).toIso8601String().substring(0, 10);
       final deleted = await d.api.deletedMessages(dm);
-      final built = await d.host.gate.handle<Map<String, Object?>>({
-        'cmd': 'backup_segment',
-        'conversation_id': dm,
-        'day': day,
-        'deleted': deleted,
-      });
-      await d.api.putSegment(dm, day, base64Decode(built['data']! as String));
-      await d.host.gate.handle<Object?>({
-        'cmd': 'backup_uploaded',
-        'conversation_id': dm,
-        'day': day,
-        'complete': built['complete'],
-        'version': built['version'],
-      });
+      await backUpByHand(d.host.gate, d.api, dm, day, deleted);
       expect([for (final segment in await d.api.segments(conversationId: dm)) segment.day], contains(day));
 
       final fresh = await _Live.start(_router(), dave);
