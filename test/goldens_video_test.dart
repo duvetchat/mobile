@@ -1,5 +1,4 @@
 import 'package:duvet/data/appearance.dart';
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/emoji_catalog.dart';
 import 'package:duvet/data/sounds.dart';
 import 'package:duvet/data/voice.dart';
@@ -24,12 +23,7 @@ const _leo = FakeRepository.leo;
 class _App {
   final repository = FakeRepository();
   final engine = FakeVoiceEngine();
-  late final voice = VoiceController(
-    repository: repository,
-    engine: engine,
-    historyStore: MemoryCallHistoryStore(),
-    clock: () => DateTime(2026, 10, 23, 10),
-  );
+  late final voice = VoiceController(repository: repository, engine: engine, clock: () => DateTime(2026, 10, 23, 10));
 
   FakeVoiceSignaling get gateway => repository.voiceSignaling;
 }

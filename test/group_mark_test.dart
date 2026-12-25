@@ -2,7 +2,6 @@
 // without one gets, would read as someone's. Wherever a group shows in a
 // person's place it has the desktop's group mark (desktop#376: lucide's
 // users-round), never a face; a DM still shows the other person.
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/voice.dart';
 import 'package:duvet/main.dart';
 import 'package:duvet/widgets/avatar.dart';
@@ -21,12 +20,7 @@ import 'support/fake_voice.dart';
 class _App {
   final repository = FakeRepository();
   final engine = FakeVoiceEngine();
-  late final voice = VoiceController(
-    repository: repository,
-    engine: engine,
-    historyStore: MemoryCallHistoryStore(),
-    clock: () => DateTime(2026, 10, 23, 10),
-  );
+  late final voice = VoiceController(repository: repository, engine: engine, clock: () => DateTime(2026, 10, 23, 10));
 
   FakeVoiceSignaling get gateway => repository.voiceSignaling;
 }

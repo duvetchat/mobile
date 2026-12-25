@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:duvet/data/admin.dart' show Perm;
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/models.dart' show ConversationSummary;
 import 'package:duvet/data/voice.dart';
 import 'package:duvet/data/voice_engine.dart';
@@ -36,12 +35,7 @@ class _Engine extends FakeVoiceEngine {
 class _App {
   final repository = FakeRepository();
   final engine = _Engine();
-  late final voice = VoiceController(
-    repository: repository,
-    engine: engine,
-    historyStore: MemoryCallHistoryStore(),
-    clock: () => DateTime(2026, 10, 23, 10),
-  );
+  late final voice = VoiceController(repository: repository, engine: engine, clock: () => DateTime(2026, 10, 23, 10));
 
   FakeVoiceSignaling get gateway => repository.voiceSignaling;
 }

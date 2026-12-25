@@ -1,4 +1,3 @@
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/emoji_catalog.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/voice.dart';
@@ -188,7 +187,6 @@ void main() {
     final voice = VoiceController(
       repository: repository,
       engine: FakeVoiceEngine(),
-      historyStore: MemoryCallHistoryStore(),
       clock: () => DateTime(2026, 10, 26, 10),
     );
     await tester.pumpWidget(DuvetApp(repository: repository, voice: voice));

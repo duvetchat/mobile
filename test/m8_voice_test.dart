@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:duvet/calls.dart' show CallScreen;
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/repository.dart' show CallEntry;
 import 'package:duvet/data/voice.dart';
@@ -27,12 +26,7 @@ class _App {
   final repository = FakeRepository();
   final engine = FakeVoiceEngine();
   DateTime now = DateTime(2026, 10, 23, 10);
-  late final voice = VoiceController(
-    repository: repository,
-    engine: engine,
-    historyStore: MemoryCallHistoryStore(),
-    clock: () => now,
-  );
+  late final voice = VoiceController(repository: repository, engine: engine, clock: () => now);
 
   FakeVoiceSignaling get gateway => repository.voiceSignaling;
 }
@@ -232,7 +226,6 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(DuvetTabBar), matching: find.text('Calls')));
     await settle(tester);
     expect(find.text('Incoming · 1:10'), findsOneWidget);
-    expect(find.textContaining('Duvet keeps no call history'), findsNothing);
     expect(find.bySemanticsLabel('Call Maya'), findsOneWidget);
     semantics.dispose();
     await finish(tester, app);

@@ -605,7 +605,7 @@ class DuvetRepository implements ChatRepository {
   // server it goes offline and tries again now and then, the session as it
   // is: the profile, the lists, drafts and recent chats are in use by now, and
   // a profile gone for a moment would look like a sign-out to those that
-  // follow it (voice forgets its call history on one).
+  // follow it (voice ends on one).
   Future<void> _startBehind() async {
     final closed = _sessionsClosed;
     _comingBack = true;
