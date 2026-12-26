@@ -93,6 +93,9 @@ class MessageText extends StatefulWidget {
   /// A room mention tapped: the room, when the user may see it.
   final ValueChanged<Room>? onRoom;
 
+  /// A custom emoji held: its ID. Without it, holding one is holding the message.
+  final ValueChanged<String>? onHoldEmoji;
+
   /// The message's own actions (Reply, its options), offered with the
   /// text's: a screen reader's stop has one set, and two don't merge.
   final Map<CustomSemanticsAction, VoidCallback> messageActions;
@@ -105,6 +108,7 @@ class MessageText extends StatefulWidget {
     this.singleLine = false,
     this.onMention,
     this.onRoom,
+    this.onHoldEmoji,
     this.messageActions = const {},
     super.key,
   });
@@ -287,16 +291,23 @@ class _MessageTextState extends State<MessageText> {
               null => TextSpan(text: ':emoji:', style: style),
               final url => WidgetSpan(
                 alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 1),
-                  child: Image(
-                    image: cachedImage(url, cacheWidth: (emojiSize * MediaQuery.devicePixelRatioOf(context)).round()),
-                    width: emojiSize,
-                    height: emojiSize,
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                    // Another Space's, gone or never there, reads as `:emoji:`: the text has no name for it.
-                    errorBuilder: (_, _, _) => Text(':${widget.directory.emojiOf(emojiId)?.name ?? 'emoji'}:'),
+                child: GestureDetector(
+                  excludeFromSemantics: true,
+                  onLongPress: switch (widget.onHoldEmoji) {
+                    final hold? => () => hold(emojiId),
+                    null => null,
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    child: Image(
+                      image: cachedImage(url, cacheWidth: (emojiSize * MediaQuery.devicePixelRatioOf(context)).round()),
+                      width: emojiSize,
+                      height: emojiSize,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                      // Another Space's, gone or never there, reads as `:emoji:`: the text has no name for it.
+                      errorBuilder: (_, _, _) => Text(':${widget.directory.emojiOf(emojiId)?.name ?? 'emoji'}:'),
+                    ),
                   ),
                 ),
               ),

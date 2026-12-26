@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:duvet/data/cache.dart';
 import 'package:duvet/data/duvet_repository.dart';
+import 'package:duvet/data/favourites.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
 import 'package:duvet/data/session_store.dart';
@@ -224,6 +225,12 @@ void main() {
 
   /// While set, holds the levels' answer, as it was when asked.
   Completer<void>? holdLevels;
+
+  /// The favourites the API has for the user, as it lists them; null for an API from before them.
+  late List<Map<String, dynamic>>? savedFavourites;
+
+  /// What a favourite's change is refused with, while set.
+  http.Response? favouriteRefusal;
   // An API since api#63 gives the friends list their banners.
   late bool friendBanners;
   // Leo's entry in the friends list carries his public profile, with its bio.
@@ -288,6 +295,8 @@ void main() {
     mayaPlatformsInConversation = null;
     friendPlatforms = {};
     savedLevels = [];
+    savedFavourites = null;
+    favouriteRefusal = null;
     holdLevels = null;
     friendBanners = false;
     friendBios = false;
@@ -334,6 +343,18 @@ void main() {
         final answer = jsonEncode(savedLevels);
         if (holdLevels case final hold?) await hold.future;
         return http.Response(answer, 200, headers: {'content-type': 'application/json'});
+      }
+      if (request.url.path.startsWith('/api/users/@me/favourites') && savedFavourites != null) {
+        return switch ((request.method, request.url.pathSegments.skip(4).toList())) {
+          ('GET', []) => http.Response(jsonEncode(savedFavourites), 200, headers: {'content-type': 'application/json'}),
+          _ when favouriteRefusal != null => favouriteRefusal!,
+          ('PUT', [final kind, final target]) => http.Response(
+            jsonEncode({'kind': int.parse(kind), 'target': target, 'created_at': _at, 'emoji': null, 'sticker': null}),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+          _ => http.Response('', 204),
+        };
       }
       final json = switch ((request.method, request.url.path)) {
         ('POST', '/api/auth/login') => {'token': 'access-1', 'session_token': 'refresh-1'},
@@ -3670,6 +3691,118 @@ void main() {
         repository.setNotificationLevel('s-gone', NotificationTarget.space, null),
         throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'No connection. Check it and try again.')),
       );
+    });
+  });
+
+  // The emojis and stickers the user keeps at hand (mobile#503), which the account has.
+  group('favourites', () {
+    Map<String, dynamic> saved(int kind, String target, {Map<String, dynamic>? emoji, Map<String, dynamic>? sticker}) =>
+        {'kind': kind, 'target': target, 'created_at': _at, 'emoji': emoji, 'sticker': sticker};
+    Future<void> ready() async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+      await pumpEventQueue();
+    }
+
+    List<String>? keys() => repository.favourites.value?.map((f) => f.key).toList();
+    Iterable<String> sent() =>
+        requests.where((r) => r.url.path.contains('/favourites/')).map((r) => '${r.method} ${r.url.path}');
+
+    test('READY loads each kind, a Space\'s emoji and sticker as they are now', () async {
+      savedFavourites = [
+        saved(0, '❤️'),
+        saved(1, 'e-9', emoji: _asset('e-9', 's-9', 'cake', 'f-9')),
+        saved(2, 'k-1', sticker: _asset('k-1', 's-2', 'shelf', 'f-3')),
+        saved(3, 'ghost/wave'),
+        // Deleted; and a kind a later API adds, which the app has nothing to show for.
+        saved(1, 'e-gone'),
+        saved(9, 'x'),
+      ];
+      await ready();
+      final [heart, cake, shelf, wave, gone] = repository.favourites.value!;
+      expect((heart.kind, heart.target, heart.addedAt), (FavouriteKind.emoji, '❤️', DateTime.parse(_at)));
+      expect((cake.kind, cake.emoji?.name, cake.emoji?.spaceId), (FavouriteKind.customEmoji, 'cake', 's-9'));
+      expect(cake.emoji?.url, endsWith('/attachments/f-9'));
+      expect((shelf.kind, shelf.target, shelf.sticker?.attachmentId), (FavouriteKind.sticker, 'k-1', 'f-3'));
+      expect((wave.kind, wave.target), (FavouriteKind.defaultSticker, 'ghost/wave'));
+      expect((gone.target, gone.emoji), ('e-gone', null));
+    });
+
+    test('an API from before them leaves them unknown', () async {
+      await ready();
+      expect(requests.where((r) => r.url.path == '/api/users/@me/favourites'), hasLength(1));
+      expect(repository.favourites.value, isNull);
+    });
+
+    test('FAVOURITE_ADD and FAVOURITE_REMOVE keep them current', () async {
+      savedFavourites = [saved(0, '👍')];
+      await ready();
+      repository.handleEvent(_event('FAVOURITE_ADD', saved(3, 'ghost/wave')));
+      expect(keys(), ['0:👍', '3:ghost/wave']);
+      repository.handleEvent(_event('FAVOURITE_REMOVE', {'kind': 0, 'target': '👍'}));
+      expect(keys(), ['3:ghost/wave']);
+    });
+
+    test('a Space\'s emoji or sticker deleted leaves its favourite, with nothing to show', () async {
+      savedFavourites = [
+        saved(1, 'e-1', emoji: _asset('e-1', 's-1', 'party', 'f-1')),
+        saved(2, 'k-1', sticker: _asset('k-1', 's-2', 'shelf', 'f-3')),
+      ];
+      await ready();
+      repository.handleEvent(_event('SPACE_EMOJI_DELETE', {'id': 'e-1', 'space_id': 's-1'}));
+      repository.handleEvent(_event('SPACE_STICKER_DELETE', {'id': 'k-1', 'space_id': 's-2'}));
+      expect(keys(), ['1:e-1', '2:k-1']);
+      expect([for (final f in repository.favourites.value!) f.emoji ?? f.sticker], [null, null]);
+    });
+
+    test('a change goes to the API by its kind, a Space\'s sticker by its own ID', () async {
+      savedFavourites = [];
+      await ready();
+      final shelf = (await repository.stickers()).firstWhere((s) => s.name == 'shelf');
+      expect((shelf.id, shelf.attachmentId), ('k-1', 'f-3'));
+      await repository.setFavourite(const Favourite.ofEmoji('👍'), add: true);
+      await repository.setFavourite(Favourite.ofSticker(shelf), add: true);
+      await repository.setFavourite(const Favourite(FavouriteKind.defaultSticker, 'ghost/wave'), add: true);
+      await repository.setFavourite(const Favourite.ofEmoji('👍'), add: false);
+      expect(sent(), [
+        'PUT /api/users/@me/favourites/0/%F0%9F%91%8D',
+        'PUT /api/users/@me/favourites/2/k-1',
+        'PUT /api/users/@me/favourites/3/ghost%2Fwave',
+        'DELETE /api/users/@me/favourites/0/%F0%9F%91%8D',
+      ]);
+      expect(keys(), ['2:k-1', '3:ghost/wave']);
+    });
+
+    test('one too many says so in the app\'s words, any other refusal in the API\'s, and it goes back', () async {
+      savedFavourites = [];
+      await ready();
+      http.Response refusal(int status, String error) =>
+          http.Response(jsonEncode({'error': error}), status, headers: {'content-type': 'application/json'});
+      Matcher says(String message) => throwsA(isA<ActionFailed>().having((e) => e.message, 'message', message));
+      favouriteRefusal = refusal(400, 'you have 200 favourite emojis already, remove one first');
+      await expectLater(
+        repository.setFavourite(const Favourite.ofEmoji('👍'), add: true),
+        says('You have 200 favorite emojis already, remove one first'),
+      );
+      favouriteRefusal = refusal(400, 'you have 100 favourite stickers already, remove one first');
+      await expectLater(
+        repository.setFavourite(const Favourite(FavouriteKind.defaultSticker, 'ghost/wave'), add: true),
+        says('You have 100 favorite stickers already, remove one first'),
+      );
+      favouriteRefusal = refusal(404, 'emoji not found');
+      await expectLater(
+        repository.setFavourite(const Favourite(FavouriteKind.customEmoji, 'e-gone'), add: true),
+        says('Emoji not found'),
+      );
+      expect(keys(), isEmpty);
+    });
+
+    test('signing out forgets them', () async {
+      savedFavourites = [saved(0, '👍')];
+      await ready();
+      expect(keys(), ['0:👍']);
+      await repository.logOut();
+      expect(repository.favourites.value, isNull);
     });
   });
 }

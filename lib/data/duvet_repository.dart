@@ -25,6 +25,7 @@ import 'links.dart' show duvetDomain;
 import 'cache.dart';
 import 'call_notices.dart';
 import 'default_stickers.dart';
+import 'favourites.dart';
 import 'images.dart' show clearImageCache, prefetchImages;
 import 'message_tokens.dart';
 import 'models.dart';
@@ -377,6 +378,8 @@ class DuvetRepository implements ChatRepository {
   final ValueNotifier<Map<String, int>> mentions = ValueNotifier(const {});
   @override
   final ValueNotifier<Map<String, NotificationLevel>> notificationLevels = ValueNotifier(const {});
+  @override
+  final Favourites favourites = Favourites();
   @override
   final drafts = <String, ChatDraft>{};
 
@@ -827,6 +830,7 @@ class DuvetRepository implements ChatRepository {
     mentions.value = const {};
     _levelsChangedMeanwhile = null;
     notificationLevels.value = const {};
+    favourites.clear();
     _forgetMentionNotices();
     _voiceSignaling.detach();
     // Destroying the gateway closes the REST client's HTTP client too.
@@ -2091,6 +2095,7 @@ class DuvetRepository implements ChatRepository {
             }, onError: (Object e) => debugPrint('mentions: $e')),
           );
           unawaited(_loadNotificationLevels());
+          unawaited(_loadFavourites());
           // The friends and the requests, as the desktop fetches them on each
           // READY; FRIEND_* events keep them current.
           unawaited(_reloadFriends());
@@ -2401,14 +2406,20 @@ class DuvetRepository implements ChatRepository {
             if (e.key != data.userId) e.key: e.value,
           if (data.activities.isNotEmpty) data.userId: data.activities,
         };
-      case duvet.SpaceEmojiCreatedEvent() || duvet.SpaceEmojiUpdatedEvent() || duvet.SpaceEmojiDeletedEvent():
+      case duvet.SpaceEmojiCreatedEvent() || duvet.SpaceEmojiUpdatedEvent():
         _emojis = null;
+      case duvet.SpaceEmojiDeletedEvent(:final data):
+        _emojis = null;
+        favourites.gone(data.id);
       case duvet.SpaceBanAddedEvent(:final data):
         _bansChanged.add(data.spaceId);
       case duvet.SpaceBanRemovedEvent(:final data):
         _bansChanged.add(data.spaceId);
-      case duvet.SpaceStickerCreatedEvent() || duvet.SpaceStickerUpdatedEvent() || duvet.SpaceStickerDeletedEvent():
+      case duvet.SpaceStickerCreatedEvent() || duvet.SpaceStickerUpdatedEvent():
         _stickers = null;
+      case duvet.SpaceStickerDeletedEvent(:final data):
+        _stickers = null;
+        favourites.gone(data.id);
       case duvet.SpaceMemberAddedEvent(:final data):
         _spaceMembers.clear();
         if (data.userId case final userId?) {
@@ -2487,6 +2498,11 @@ class DuvetRepository implements ChatRepository {
           final level? => {...notificationLevels.value, data.targetId: level},
           null => {...notificationLevels.value}..remove(data.targetId),
         };
+
+      case duvet.FavouriteAddedEvent(:final data):
+        if (_favourite(data) case final favourite?) favourites.heard(favourite, add: true);
+      case duvet.FavouriteRemovedEvent(:final data):
+        if (_favouriteKind(data.kind) case final kind?) favourites.heard(Favourite(kind, data.target), add: false);
 
       default:
     }
@@ -6378,8 +6394,7 @@ class DuvetRepository implements ChatRepository {
     final pending = _emojis ??= _call((api) => api.listMyEmojis()).then(
       (list) => [
         for (final e in list)
-          if (e.deletedAt == null)
-            CustomEmoji(id: e.id, name: e.name, url: attachmentUrl(e.attachmentId), spaceId: e.spaceId),
+          if (e.deletedAt == null) _customEmoji(e),
       ],
     );
     try {
@@ -6394,6 +6409,17 @@ class DuvetRepository implements ChatRepository {
     }
   }
 
+  CustomEmoji _customEmoji(duvet.SpaceEmoji e) =>
+      CustomEmoji(id: e.id, name: e.name, url: attachmentUrl(e.attachmentId), spaceId: e.spaceId);
+
+  Sticker _spaceSticker(duvet.SpaceSticker s) => Sticker(
+    id: s.id,
+    name: s.name,
+    attachmentId: s.attachmentId,
+    url: attachmentUrl(s.attachmentId),
+    spaceId: s.spaceId,
+  );
+
   @override
   Future<List<Sticker>> stickers() async {
     // The default ones are a list of their own: one that failed is asked for again alone, the Spaces' kept meanwhile.
@@ -6401,14 +6427,7 @@ class DuvetRepository implements ChatRepository {
     final pending = _stickers ??= _call((api) => api.listMyStickers()).then(
       (list) => [
         for (final s in list)
-          if (s.deletedAt == null)
-            Sticker(
-              id: s.id,
-              name: s.name,
-              attachmentId: s.attachmentId,
-              url: attachmentUrl(s.attachmentId),
-              spaceId: s.spaceId,
-            ),
+          if (s.deletedAt == null) _spaceSticker(s),
       ],
     );
     try {
@@ -6645,6 +6664,75 @@ class DuvetRepository implements ChatRepository {
       if (identical(_levelsChangedMeanwhile, meanwhile)) _levelsChangedMeanwhile = null;
     }
   }
+
+  // READY's load of the user's favourites. One that fails keeps those the app had: none at first, as with an API from
+  // before them, whose answer is a 404.
+  Future<void> _loadFavourites() async {
+    final ask = favourites.asked();
+    try {
+      final list = await _call((api) => api.getFavourites());
+      favourites.loaded(ask, [for (final f in list) ?_favourite(f)]);
+    } catch (e) {
+      debugPrint('favourites: $e');
+    }
+  }
+
+  @override
+  Future<void> setFavourite(Favourite favourite, {required bool add}) {
+    final kind = switch (favourite.kind) {
+      FavouriteKind.emoji => duvet.FavouriteKind.unicodeEmoji,
+      FavouriteKind.customEmoji => duvet.FavouriteKind.customEmoji,
+      FavouriteKind.sticker => duvet.FavouriteKind.sticker,
+      FavouriteKind.defaultSticker => duvet.FavouriteKind.defaultSticker,
+    };
+    return favourites.change(
+      favourite,
+      add: add,
+      send: () async {
+        try {
+          return await _explained((api) async {
+            if (add) return _favourite(await api.addFavourite(kind, favourite.target));
+            await api.removeFavourite(kind, favourite.target);
+            return null;
+          });
+        } on ActionFailed catch (e) {
+          throw switch (_favouritesFull.firstMatch(e.message)) {
+            final full? => ActionFailed(deviceL10n.mediaFavouritesFull(full[2]!, int.parse(full[1]!))),
+            null => e,
+          };
+        }
+      },
+    );
+  }
+
+  // The API's refusal of one favourite too many, which the app says in its own words: its language and its spelling.
+  static final _favouritesFull = RegExp(r'^You have (\d+) favourite (emojis|stickers) already');
+
+  // A kind a later server adds is none the app can show.
+  static FavouriteKind? _favouriteKind(duvet.FavouriteKind kind) => switch (kind) {
+    duvet.FavouriteKind.unicodeEmoji => FavouriteKind.emoji,
+    duvet.FavouriteKind.customEmoji => FavouriteKind.customEmoji,
+    duvet.FavouriteKind.sticker => FavouriteKind.sticker,
+    duvet.FavouriteKind.defaultSticker => FavouriteKind.defaultSticker,
+    _ => null,
+  };
+
+  Favourite? _favourite(duvet.Favourite f) => switch (_favouriteKind(f.kind)) {
+    final kind? => Favourite(
+      kind,
+      f.target,
+      addedAt: f.createdAt,
+      emoji: switch (f.emoji) {
+        final e? => _customEmoji(e),
+        null => null,
+      },
+      sticker: switch (f.sticker) {
+        final s? => _spaceSticker(s),
+        null => null,
+      },
+    ),
+    null => null,
+  };
 
   // A server's level; one a later server adds notifies of every message, as a level it can't name.
   static NotificationLevel _level(duvet.NotificationLevel level) => switch (level) {

@@ -2363,6 +2363,47 @@
   "mediaEmojiRemoveRecent": "Remove from recently used",
   "mediaEmojiResults": "Results",
   "mediaEmojiSearch": "Search emoji",
+  "mediaFavouriteAdd": "Add to favorites",
+  "mediaFavouriteAddNamed": "Add :{name}: to favorites",
+  "@mediaFavouriteAddNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaFavouriteAdded": "Added to favorites",
+  "mediaFavouriteChangeFailed": "Couldn’t change your favorites",
+  "mediaFavouriteRemove": "Remove from favorites",
+  "mediaFavouriteRemoveNamed": "Remove :{name}: from favorites",
+  "@mediaFavouriteRemoveNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaFavouriteRemoved": "Removed from favorites",
+  "mediaFavouriteUnusable": "You can’t use {name} any more",
+  "@mediaFavouriteUnusable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaFavourites": "Favorites",
+  "mediaFavouritesFull": "You have {count} favorite {kind, select, emojis{emojis} other{stickers}} already, remove one first",
+  "@mediaFavouritesFull": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mediaFileOpenFailed": "Couldn’t open the file",
   "mediaFileOptions": "File options",
   "mediaGifAttribution": "GIFs from KLIPY",
@@ -2499,6 +2540,7 @@
       }
     }
   },
+  "mediaStickerDeleted": "Sticker deleted",
   "mediaStickerNamed": "Sticker, {name}",
   "@mediaStickerNamed": {
     "placeholders": {

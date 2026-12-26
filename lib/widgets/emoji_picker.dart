@@ -7,13 +7,16 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 
 import '../data/emoji_catalog.dart';
+import '../data/favourites.dart';
 import '../data/gifs.dart';
 import '../data/images.dart';
 import '../data/models.dart';
 import '../data/recent_emoji.dart';
+import '../data/scope.dart';
 import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'depth.dart' show FocusTarget;
+import 'favourite_menu.dart';
 import 'glass.dart';
 import 'rows.dart';
 import 'skeleton.dart';
@@ -44,9 +47,9 @@ final class PickedGif extends PickerChoice {
 
 enum PickerTab { emoji, stickers, gifs }
 
-/// The emoji and sticker picker, as a glass sheet: search, the recently used,
-/// each of the user's Spaces' own emoji, then every category; stickers on their own tab, by Space too. The Spaces go
-/// in [spaces]' order, [currentSpaceId]'s first.
+/// The emoji and sticker picker, as a glass sheet: search, the user's favourites, the recently used, each of the user's
+/// Spaces' own emoji, then every category; stickers on their own tab, the favourites first and by Space too. The Spaces
+/// go in [spaces]' order, [currentSpaceId]'s first. A long press on one adds it to the favourites, or removes it.
 Future<PickerChoice?> showEmojiPicker(
   BuildContext context, {
   required Future<List<CustomEmoji>> customEmojis,
@@ -78,7 +81,7 @@ class _Picker extends StatefulWidget {
   final String? currentSpaceId;
   final PickerTab initialTab;
 
-  /// With the GIFs tab: the composer's picker, not a reaction's.
+  /// With the GIFs tab: the composer's picker, not a reaction's, whose stickers there are none of.
   final bool gifs;
   const _Picker({
     required this.scroll,
@@ -142,8 +145,34 @@ class _PickerState extends State<_Picker> {
     Navigator.of(context).pop(choice);
   }
 
+  // The favourites, once the app knows them.
+  List<Favourite> get _favourites => context.repository.favourites.value ?? const [];
+
+  // Whether the user is in the Space of a favourite: they can use it then, though the list that has it may still come.
+  bool _isIn(String? spaceId) => widget.spaces.any((s) => s.id == spaceId);
+
+  // What a long press on a cell offers: the favourites' item, and in Recently used ([recent], its emoji or code), to
+  // take it out of there.
+  List<_CellAction> _actions(Favourite favourite, {bool usable = true, String? recent}) => [
+    if (favouriteOffer(context.repository.favourites.value, favourite, usable: usable) case final add?)
+      (
+        item: favouriteItem(context, add: add),
+        destructive: false,
+        run: () => changeFavourite(context, favourite, add: add),
+      ),
+    if (recent != null)
+      (
+        item: (icon: FLucideIcons.trash2, label: context.l10n.mediaEmojiRemoveRecent),
+        destructive: true,
+        run: () => _forget(recent),
+      ),
+  ];
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: context.repository.favourites, builder: (context, _) => _tabs(context));
+
+  Widget _tabs(BuildContext context) {
     return Column(
       children: [
         Padding(
@@ -187,7 +216,9 @@ class _PickerState extends State<_Picker> {
         ..._section(g.space.name, g.items, key: _spaceKey(g.space)),
     ];
 
+    var favourites = const <Object>[];
     final List<Widget> slivers;
+    // A search looks where every favourite that can be picked is: it has no section of theirs.
     if (query.isNotEmpty) {
       final q = query.toLowerCase();
       final custom = bySpaces(_custom.where((e) => e.name.toLowerCase().contains(q)));
@@ -219,7 +250,15 @@ class _PickerState extends State<_Picker> {
           else if (!r.startsWith('<:'))
             EmojiEntry(r, catalog.nameOf(r) ?? r),
       ].take(RecentEmoji.shown).toList();
+      favourites = [
+        for (final f in _favourites)
+          if (f.kind == FavouriteKind.emoji)
+            EmojiEntry(f.target, catalog.nameOf(f.target) ?? f.target)
+          else if (f.kind == FavouriteKind.customEmoji)
+            customById['<:${f.target}:>'] ?? (_isIn(f.emoji?.spaceId) ? f.emoji! : f),
+      ];
       slivers = [
+        if (favourites.isNotEmpty) ..._section(context.l10n.mediaFavourites, favourites, key: _favouritesKey),
         if (recent.isNotEmpty) ..._section(context.l10n.mediaEmojiRecent, recent, recent: true),
         ...bySpaces(_custom),
         for (final c in catalog.categories) ..._section(c.label, c.emojis),
@@ -232,7 +271,7 @@ class _PickerState extends State<_Picker> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: _SearchField(controller: _search, hint: context.l10n.mediaEmojiSearch),
         ),
-        if (query.isEmpty) _categoryBar(catalog),
+        if (query.isEmpty) _categoryBar(catalog, favourites: favourites.isNotEmpty),
         Expanded(
           child: CustomScrollView(
             controller: widget.scroll,
@@ -248,9 +287,10 @@ class _PickerState extends State<_Picker> {
     );
   }
 
-  // Jumps between sections, each Space's with its icon; each tab is named for screen readers.
-  Widget _categoryBar(EmojiCatalog catalog) {
+  // Jumps between sections, the favourites' first, each Space's with its icon; each tab is named for screen readers.
+  Widget _categoryBar(EmojiCatalog catalog, {required bool favourites}) {
     final entries = <(String, String, Widget)>[
+      if (favourites) (_favouritesKey, context.l10n.mediaFavourites, const Icon(FLucideIcons.star, size: 22)),
       for (final g in bySpace(_custom, (e) => e.spaceId, widget.spaces, first: widget.currentSpaceId))
         (_spaceKey(g.space), g.space.name, SpaceIcon(space: g.space, size: 24)),
       for (final c in catalog.categories)
@@ -282,6 +322,9 @@ class _PickerState extends State<_Picker> {
   // A Space's section: by its ID, as two Spaces can share a name, or take a category's.
   static String _spaceKey(Space space) => 'space:${space.id}';
 
+  // The favourites' section, which a Space or a category can share the name of too.
+  static const _favouritesKey = 'favourites';
+
   void _jumpTo(String key) {
     final target = _sectionKeys[key]?.currentContext;
     if (target == null) return;
@@ -302,7 +345,7 @@ class _PickerState extends State<_Picker> {
   );
 
   // Each section's cells are built as they scroll into view, from the entries
-  // (an EmojiEntry or a CustomEmoji), not made up front: there are ~1,900.
+  // (an EmojiEntry, a CustomEmoji, or a Favourite that can't be picked), not made up front: there are ~1,900.
   List<Widget> _section(String label, List<Object> entries, {bool recent = false, String? key}) => [
     _header(label, key: key),
     SliverPadding(
@@ -317,6 +360,7 @@ class _PickerState extends State<_Picker> {
             (context, i) => switch (entries[i]) {
               final CustomEmoji e => _customCell(e, recent: recent),
               final EmojiEntry e => _unicodeCell(e, recent: recent),
+              final Favourite f => _goneCell(f),
               _ => const SizedBox.shrink(),
             },
             childCount: entries.length,
@@ -335,7 +379,7 @@ class _PickerState extends State<_Picker> {
   Widget _unicodeCell(EmojiEntry e, {bool recent = false}) => _Cell(
     label: e.name,
     onTap: () => _pick(PickedEmoji(e.emoji)),
-    onRemove: recent ? () => _forget(e.emoji) : null,
+    actions: _actions(Favourite.ofEmoji(e.emoji), recent: recent ? e.emoji : null),
     // A picture to pick, as an icon is: the cell's size, whatever the text size.
     child: Text(e.emoji, textScaler: TextScaler.noScaling, style: DuvetType.emojiStyle(28, height: 1.15)),
   );
@@ -343,16 +387,31 @@ class _PickerState extends State<_Picker> {
   Widget _customCell(CustomEmoji e, {bool recent = false}) => _Cell(
     label: e.name,
     onTap: () => _pick(PickedCustomEmoji(e)),
-    onRemove: recent ? () => _forget(e.code) : null,
-    child: Image(
-      image: cachedImage(e.url, cacheWidth: (30 * MediaQuery.devicePixelRatioOf(context)).round()),
-      width: 30,
-      height: 30,
-      fit: BoxFit.contain,
-      excludeFromSemantics: true,
-      errorBuilder: (_, _, _) => Text(':${e.name}:', maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
-    ),
+    actions: _actions(Favourite.ofCustomEmoji(e), recent: recent ? e.code : null),
+    child: _customImage(e),
   );
+
+  // A favourite of a Space the user left, or deleted: where it was, dimmed, to remove.
+  Widget _goneCell(Favourite f) => _Cell(
+    label: context.l10n.mediaFavouriteUnusable(':${f.emoji?.name ?? 'emoji'}:'),
+    onTap: null,
+    actions: _actions(f, usable: false),
+    child: switch (f.emoji) {
+      final e? => _customImage(e),
+      null => _emojiName('emoji'),
+    },
+  );
+
+  Widget _customImage(CustomEmoji e) => Image(
+    image: cachedImage(e.url, cacheWidth: (30 * MediaQuery.devicePixelRatioOf(context)).round()),
+    width: 30,
+    height: 30,
+    fit: BoxFit.contain,
+    excludeFromSemantics: true,
+    errorBuilder: (_, _, _) => _emojiName(e.name),
+  );
+
+  static Widget _emojiName(String name) => Text(':$name:', maxLines: 1, overflow: TextOverflow.fade, softWrap: false);
 
   Widget _stickerTab(BuildContext context) {
     final colors = context.theme.colors;
@@ -391,16 +450,26 @@ class _PickerState extends State<_Picker> {
     for (final s in shown) {
       if (s.art case final art?) (packs[art.packName] ??= []).add(s);
     }
+    final byId = {for (final s in stickers) s.id: s};
+    // The favourites, first of all: as the list has each, else as its favourite does. A search has none, and a reaction
+    // takes no sticker.
+    final favourites = [
+      if (query.isEmpty && widget.gifs)
+        for (final f in _favourites)
+          if (f.kind == FavouriteKind.sticker || f.kind == FavouriteKind.defaultSticker)
+            _favouriteSticker(f, byId[f.target]),
+    ];
     final groups = [
+      if (favourites.isNotEmpty) (key: 'stickers:favourites', name: context.l10n.mediaFavourites, cells: favourites),
       for (final MapEntry(key: name, value: items) in packs.entries)
-        (key: 'stickers:pack:$name', name: name, items: items),
+        (key: 'stickers:pack:$name', name: name, cells: items),
       for (final g in bySpace(
         shown.where((s) => s.art == null),
         (s) => s.spaceId,
         widget.spaces,
         first: widget.currentSpaceId,
       ))
-        (key: 'stickers:${g.space.id}', name: g.space.name, items: g.items),
+        (key: 'stickers:${g.space.id}', name: g.space.name, cells: g.items),
     ];
     return Column(
       children: [
@@ -429,31 +498,14 @@ class _PickerState extends State<_Picker> {
                             mainAxisSpacing: 8,
                             crossAxisSpacing: 8,
                           ),
-                          delegate: SliverChildBuilderDelegate((context, i) {
-                            final s = g.items[i];
-                            return _Cell(
-                              label: context.l10n.mediaStickerNamed(s.name),
-                              tapHint: context.l10n.tapHintSend,
-                              onTap: () => _pick(PickedSticker(s)),
-                              child: Padding(
-                                padding: const EdgeInsets.all(6),
-                                child: Image(
-                                  image: cachedImage(switch (s.art) {
-                                    // A default sticker's picture for the theme, still when the system asks for
-                                    // less motion.
-                                    final art? => art.url(
-                                      dark: Theme.of(context).brightness == Brightness.dark,
-                                      still: MediaQuery.disableAnimationsOf(context),
-                                    ),
-                                    null => s.url,
-                                  }, cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round()),
-                                  fit: BoxFit.contain,
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (_, _, _) => Center(child: Text(s.name, textAlign: TextAlign.center)),
-                                ),
-                              ),
-                            );
-                          }, childCount: g.items.length),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, i) => switch (g.cells[i]) {
+                              final Sticker s => _stickerCell(s),
+                              final Favourite f => _goneSticker(f),
+                              _ => const SizedBox.shrink(),
+                            },
+                            childCount: g.cells.length,
+                          ),
                         ),
                       ),
                     ],
@@ -464,6 +516,55 @@ class _PickerState extends State<_Picker> {
       ],
     );
   }
+
+  // A favourite sticker to send, [listed] being the user's own of its ID; else the favourite, which can't be: it was
+  // deleted, or the user left its Space. A default one the list lacks shows by its files' names.
+  Object _favouriteSticker(Favourite f, Sticker? listed) {
+    if (listed != null) return listed;
+    if (f.kind == FavouriteKind.defaultSticker) {
+      final art = context.repository.defaultStickerArt(f.target);
+      return art == null ? f : Sticker.defaultOne(art);
+    }
+    return _isIn(f.sticker?.spaceId) ? f.sticker! : f;
+  }
+
+  Widget _stickerCell(Sticker s) => _Cell(
+    label: s.name.isEmpty ? context.l10n.chatPreviewSticker : context.l10n.mediaStickerNamed(s.name),
+    tapHint: context.l10n.tapHintSend,
+    onTap: () => _pick(PickedSticker(s)),
+    actions: _actions(Favourite.ofSticker(s)),
+    child: _stickerImage(s),
+  );
+
+  Widget _goneSticker(Favourite f) => _Cell(
+    label: switch (f.sticker) {
+      final s? => context.l10n.mediaFavouriteUnusable(s.name),
+      null => context.l10n.mediaStickerDeleted,
+    },
+    onTap: null,
+    actions: _actions(f, usable: false),
+    child: switch (f.sticker) {
+      final s? => _stickerImage(s),
+      null => Text(context.l10n.mediaStickerDeleted, textAlign: TextAlign.center),
+    },
+  );
+
+  Widget _stickerImage(Sticker s) => Padding(
+    padding: const EdgeInsets.all(6),
+    child: Image(
+      image: cachedImage(switch (s.art) {
+        // A default sticker's picture for the theme, still when the system asks for less motion.
+        final art? => art.url(
+          dark: Theme.of(context).brightness == Brightness.dark,
+          still: MediaQuery.disableAnimationsOf(context),
+        ),
+        null => s.url,
+      }, cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round()),
+      fit: BoxFit.contain,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => Center(child: Text(s.name, textAlign: TextAlign.center)),
+    ),
+  );
 }
 
 /// Where a spinner was: [cell] in each place of a grid of cells at most
@@ -531,6 +632,9 @@ class _LoadingGifs extends StatelessWidget {
   );
 }
 
+/// What a long press on a cell offers: a menu's item, and what it does.
+typedef _CellAction = ({({IconData icon, String label}) item, bool destructive, VoidCallback run});
+
 /// A picker cell: sinks while pressed. No implicit animations: a grid holds
 /// hundreds, and an animation each would cost a controller and a ticker.
 class _Cell extends StatefulWidget {
@@ -538,12 +642,14 @@ class _Cell extends StatefulWidget {
 
   /// What a tap does, as a verb, in screen readers' own words ("double tap to send").
   final String? tapHint;
-  final VoidCallback onTap;
 
-  /// In Recently used: a long press offers to take it out of there.
-  final VoidCallback? onRemove;
+  /// Null for one that can't be picked, which is dimmed.
+  final VoidCallback? onTap;
+
+  /// A long press's.
+  final List<_CellAction> actions;
   final Widget child;
-  const _Cell({required this.label, required this.onTap, required this.child, this.tapHint, this.onRemove});
+  const _Cell({required this.label, required this.onTap, required this.child, this.tapHint, this.actions = const []});
 
   @override
   State<_Cell> createState() => _CellState();
@@ -552,33 +658,35 @@ class _Cell extends StatefulWidget {
 class _CellState extends State<_Cell> {
   bool _pressed = false;
 
-  static String get _remove => deviceL10n.mediaEmojiRemoveRecent;
-
-  Future<void> _offerRemove() async {
-    // Kept: the cell may be gone by the time the menu answers.
-    final remove = widget.onRemove!;
-    final sure = await showGlassMenu<bool>(
+  // The one picked is the cell's as it was: it may be gone by the time the menu answers.
+  Future<void> _openMenu() async {
+    final picked = await showGlassMenu<_CellAction>(
       context,
       label: widget.label,
-      items: [GlassMenuItem(icon: FLucideIcons.trash2, label: _remove, value: true, destructive: true)],
+      items: [
+        for (final a in widget.actions)
+          GlassMenuItem(icon: a.item.icon, label: a.item.label, value: a, destructive: a.destructive),
+      ],
     );
-    if (sure == true) remove();
+    picked?.run();
   }
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
+    enabled: widget.onTap != null,
     label: widget.label,
     onTapHint: widget.tapHint,
     excludeSemantics: true,
     onTap: widget.onTap,
     // The long press, for a screen reader; it needs no menu to confirm.
-    customSemanticsActions: {CustomSemanticsAction(label: _remove): ?widget.onRemove},
+    customSemanticsActions: {for (final a in widget.actions) CustomSemanticsAction(label: a.item.label): a.run},
     child: FocusTarget(
       onPressed: widget.onTap,
       child: GestureDetector(
-        onLongPress: widget.onRemove == null ? null : _offerRemove,
-        onTapDown: (_) => setState(() => _pressed = true),
+        behavior: HitTestBehavior.opaque,
+        onLongPress: widget.actions.isEmpty ? null : _openMenu,
+        onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
         onTapUp: (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
@@ -589,7 +697,7 @@ class _CellState extends State<_Cell> {
               color: _pressed ? context.theme.colors.foreground.withValues(alpha: 0.08) : null,
               borderRadius: BorderRadius.circular(DuvetTokens.radiusField),
             ),
-            child: Center(child: widget.child),
+            child: Center(child: widget.onTap == null ? Opacity(opacity: 0.4, child: widget.child) : widget.child),
           ),
         ),
       ),

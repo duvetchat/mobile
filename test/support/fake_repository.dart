@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:duvet/data/favourites.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
 import 'package:duvet/data/recent_chats.dart' as recent show previewOf;
@@ -143,6 +144,30 @@ class FakeRepository implements ChatRepository {
 
   @override
   final ValueNotifier<Map<String, NotificationLevel>> notificationLevels = ValueNotifier(const {});
+
+  /// The user's favourites: not known, as with an API from before them, until a test loads a list ([haveFavourites]).
+  @override
+  final Favourites favourites = Favourites();
+
+  void haveFavourites(List<Favourite> list) => favourites.loaded(favourites.asked(), list);
+
+  /// The favourites' changes made in the app, as `add <kind> <target>`; and what refuses the next one, while set.
+  final favouriteChanges = <String>[];
+  Object? favouriteRefusal;
+
+  @override
+  Future<void> setFavourite(Favourite favourite, {required bool add}) => favourites.change(
+    favourite,
+    add: add,
+    send: () async {
+      favouriteChanges.add('${add ? 'add' : 'remove'} ${favourite.kind.name} ${favourite.target}');
+      if (favouriteRefusal case final refusal?) {
+        favouriteRefusal = null;
+        throw refusal;
+      }
+      return null;
+    },
+  );
 
   /// Each Space's default, as its owner set it: only mentions when it isn't here.
   final spaceDefaults = <String, NotificationLevel>{};

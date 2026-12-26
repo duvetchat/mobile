@@ -8,6 +8,7 @@ enum _Action {
   forward,
   thread,
   copy,
+  favourite,
   copyLink,
   pin,
   unpin,

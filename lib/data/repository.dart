@@ -15,6 +15,7 @@ import '../e2e/engine.dart'
         SharedHistory,
         ShownChange;
 import '../e2e/sync.dart' show ConversationState;
+import 'favourites.dart';
 import 'models.dart';
 import 'recent_chats.dart';
 import 'voice_signaling.dart';
@@ -885,6 +886,15 @@ abstract interface class ChatRepository {
   /// its files by their names alone (`/stickers/<pack>/<sticker>/<file>`, which the API serves too) and no name.
   /// None while that list may still come: by their names, the files would be fetched again at its versioned URLs.
   DefaultStickerArt? defaultStickerArt(String id);
+
+  /// The user's favourite emojis and stickers, on their account, in the order they added them: READY loads them, and
+  /// FAVOURITE_ADD and FAVOURITE_REMOVE keep them current. Null while the app doesn't know them, as with an API from
+  /// before them: nothing shows favourites then.
+  ValueListenable<List<Favourite>?> get favourites;
+
+  /// Adds [favourite] after the others, or removes it ([add] false). [favourites] changes at once, and goes back to how
+  /// it was if the change fails; a refusal the API explains throws an [ActionFailed] with its reason.
+  Future<void> setFavourite(Favourite favourite, {required bool add});
 
   /// The DM with [userId], opened if there was none.
   Future<ConversationSummary> directMessage(String userId);

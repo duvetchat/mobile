@@ -63,8 +63,11 @@ class _Bubble extends StatelessWidget {
   /// A reaction chip held: who reacted with it.
   final ValueChanged<Reaction> onOpenReactors;
 
-  /// Held: its options. Null where it has none, as in the pins.
-  final ValueChanged<BuildContext>? onLongPress;
+  /// Held: its options, with a custom emoji's when it was one that was held. Null where it has none, as in the pins.
+  final void Function(BuildContext anchor, {String? emojiId})? onLongPress;
+
+  /// What holding each of its custom emojis offers beside those, for a screen reader, which can't hold one.
+  final Map<CustomSemanticsAction, VoidCallback> emojiActions;
 
   /// How far its files have uploaded, 0 to 1, while sending.
   final double? progress;
@@ -108,6 +111,7 @@ class _Bubble extends StatelessWidget {
     required this.onMoreReactions,
     required this.onOpenReactors,
     required this.onLongPress,
+    this.emojiActions = const {},
     this.lifted = false,
     this.stickerName,
     this.stickerArt,
@@ -184,6 +188,7 @@ class _Bubble extends StatelessWidget {
       if (repliable) CustomSemanticsAction(label: context.l10n.chatReply): onReply,
       if (onLongPress case final hold?)
         CustomSemanticsAction(label: context.l10n.chatMessageOptions): () => hold(anchor),
+      ...emojiActions,
       if (!mine) CustomSemanticsAction(label: context.l10n.chatAuthorProfile(m.authorName, authorKind)): onOpenAuthor,
       if (jumpTo case final id?) CustomSemanticsAction(label: context.l10n.chatJumpToMessage): () => onJump(id),
       CustomSemanticsAction(label: context.l10n.chatJumpToMessage): ?onOpenOriginal,
@@ -199,6 +204,15 @@ class _Bubble extends StatelessWidget {
             onOpenReactors(r),
       },
       if (m.reactions.isNotEmpty) CustomSemanticsAction(label: context.l10n.chatReactionAdd): onMoreReactions,
+    };
+
+    // A custom emoji held is the message held, there.
+    ValueChanged<String>? holdEmojiAt(BuildContext? anchor) => switch (onLongPress) {
+      final hold? when anchor != null => (id) {
+        HapticFeedback.mediumImpact();
+        hold(anchor, emojiId: id);
+      },
+      _ => null,
     };
 
     Widget bodyAt(BuildContext? anchor) {
@@ -228,6 +242,7 @@ class _Bubble extends StatelessWidget {
                 content: text,
                 directory: directory,
                 style: DuvetType.body.copyWith(color: colors.foreground),
+                onHoldEmoji: holdEmojiAt(anchor),
               ),
             )
           else if (flat)
@@ -242,6 +257,7 @@ class _Bubble extends StatelessWidget {
                 style: DuvetType.body.copyWith(color: colors.foreground),
                 onMention: onOpenMention,
                 onRoom: onOpenRoom,
+                onHoldEmoji: holdEmojiAt(anchor),
                 messageActions: anchor == null ? const {} : actionsAt(anchor),
               ),
             )
@@ -257,6 +273,7 @@ class _Bubble extends StatelessWidget {
                   style: DuvetType.body.copyWith(color: mine ? ownBubble.ink : colors.foreground),
                   onMention: onOpenMention,
                   onRoom: onOpenRoom,
+                  onHoldEmoji: holdEmojiAt(anchor),
                   messageActions: anchor == null ? const {} : actionsAt(anchor),
                 );
                 if (prism == null) {
