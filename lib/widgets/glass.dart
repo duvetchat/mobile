@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
@@ -449,13 +450,15 @@ class _GlassRowState extends State<GlassRow> {
 
 /// Opens a Liquid Glass bottom sheet: 24px top corners, a grabber, the heavier
 /// overlay blur. It springs in and decelerates out; drag it down, tap outside
-/// or use back to close.
+/// or use back to close. While [held] is true nothing the person does to the
+/// sheet closes it: what it's doing has a way out of its own.
 Future<T?> showGlassSheet<T>(
   BuildContext context, {
   required String label,
   required Widget Function(BuildContext context, ScrollController scroll) builder,
   double initialSize = 0.6,
   double maxSize = 0.92,
+  ValueListenable<bool>? held,
 }) {
   final reduce = MediaQuery.disableAnimationsOf(context);
   return showModalBottomSheet<T>(
@@ -479,29 +482,58 @@ Future<T?> showGlassSheet<T>(
     // Above the keyboard when a search field in it takes focus.
     builder: (context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: initialSize,
-        minChildSize: math.min(0.3, initialSize),
-        maxChildSize: maxSize,
-        builder: (context, scroll) => Semantics(
-          label: label,
-          explicitChildNodes: true,
-          scopesRoute: true,
-          namesRoute: true,
-          child: GlassSurface(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(DuvetTokens.radiusSheet)),
-            child: Column(
-              children: [
-                const _Grabber(),
-                Expanded(child: builder(context, scroll)),
-              ],
+      child: _Held(
+        held: held,
+        builder: (context, held) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: initialSize,
+          minChildSize: math.min(0.3, initialSize),
+          maxChildSize: maxSize,
+          shouldCloseOnMinExtent: !held,
+          builder: (context, scroll) => Semantics(
+            label: label,
+            explicitChildNodes: true,
+            scopesRoute: true,
+            namesRoute: true,
+            child: GlassSurface(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(DuvetTokens.radiusSheet)),
+              child: Column(
+                children: [
+                  const _Grabber(),
+                  Expanded(child: builder(context, scroll)),
+                ],
+              ),
             ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// A sheet that may be held open ([showGlassSheet]): Back, a tap outside and the grabber's ask first, and a drag that
+/// would move the sheet itself goes no further than this.
+class _Held extends StatelessWidget {
+  final ValueListenable<bool>? held;
+  final Widget Function(BuildContext context, bool held) builder;
+  const _Held({required this.held, required this.builder});
+
+  @override
+  Widget build(BuildContext context) {
+    final held = this.held;
+    if (held == null) return builder(context, false);
+    return ValueListenableBuilder(
+      valueListenable: held,
+      builder: (context, held, _) => PopScope(
+        canPop: !held,
+        child: GestureDetector(
+          onVerticalDragUpdate: held ? (_) {} : null,
+          excludeFromSemantics: true,
+          child: builder(context, held),
+        ),
+      ),
+    );
+  }
 }
 
 /// A short Liquid Glass sheet that fits its content: a confirmation, a form.

@@ -34,11 +34,13 @@ import 'e2e/files.dart' show gifFile, sealedSize, tooLargeToSend;
 import 'e2e/host.dart' show CoreError;
 import 'e2e/notices.dart';
 import 'e2e/uuid.dart';
-import 'e2e/engine.dart' show KeyChange, changedIn, waitingForYes;
+import 'e2e/engine.dart' show KeyChange, changedIn;
 import 'encryption/conversation_start.dart';
 import 'encryption/conversation_state.dart';
 import 'encryption/safety_number.dart';
 import 'encryption/share_history.dart';
+import 'forward.dart' show canForward;
+import 'forward_sheet.dart';
 import 'members_sheet.dart';
 import 'people.dart';
 import 'search.dart';
@@ -1433,7 +1435,12 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     setState(() => _entries.remove(entry));
     if (dismissed != null) _letGo(dismissed.files);
     if (entry.message.nonce case final nonce? when widget.target is ConversationTarget) {
-      unawaited(_repository.discard(widget.target, nonce).catchError((Object e) => debugPrint('discard: $e')));
+      unawaited(
+        _repository
+            .discard(widget.target, nonce)
+            .then<void>((_) {})
+            .catchError((Object e) => debugPrint('discard: $e')),
+      );
     }
     _announce(deviceL10n.chatPreviewDeleted);
   }
@@ -2093,27 +2100,16 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     }
   }
 
-  /// A verified contact's changed key (decision 25): before what goes here next, the person is asked, naming them,
-  /// the engine asked afresh; their yes, to the changes they were shown, lets it go, and what waited with it. True when
-  /// nothing waits. The engine's own hold stands behind this question, for a change it didn't know of yet.
-  Future<bool> _mayGo() async {
-    if (widget.target case ConversationTarget(:final conversationId)) {
-      final Map<String, KeyChange> changes;
-      try {
-        changes = await _repository.keyChangesIn(conversationId);
-      } catch (e) {
-        debugPrint("e2e: a conversation's changed keys: ${e.runtimeType}");
-        return true;
-      }
-      final waiting = waitingForYes(changes, changes.keys);
-      if (waiting.isEmpty) return true;
-      if (!mounted || !await confirmSendAnyway(context, [for (final user in waiting) _memberName(user)])) {
-        return false;
-      }
-      await _repository.confirmKeyChanges([for (final user in waiting) (user: user, change: changes[user]!.change)]);
-    }
-    return true;
-  }
+  /// Whether what goes here next may: a verified contact's changed key asks first ([askBeforeSending]).
+  Future<bool> _mayGo() async => switch (widget.target) {
+    ConversationTarget(:final conversationId) => await askBeforeSending(
+      context,
+      _repository,
+      conversationId,
+      nameOf: _memberName,
+    ),
+    RoomTarget() => true,
+  };
 
   /// A DM's other person's presence, under its name: none in a group, a room
   /// or a thread, nor before the gateway or the friends list has told it.
@@ -2452,6 +2448,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final canDelete = mine || _canDeleteOthers;
     final items = [
       if (sent) GlassMenuItem(icon: FLucideIcons.reply, label: context.l10n.chatReply, value: _Action.reply),
+      if (sent && canForward(m))
+        GlassMenuItem(icon: FLucideIcons.forward, label: context.l10n.chatForward, value: _Action.forward),
       if (sent && widget.threadOf == null)
         GlassMenuItem(icon: FLucideIcons.messagesSquare, label: context.l10n.chatThreadView, value: _Action.thread),
       if (sent && m.reactions.isNotEmpty)
@@ -2459,7 +2457,8 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       if (readable.isNotEmpty)
         GlassMenuItem(icon: FLucideIcons.copy, label: context.l10n.chatCopyText, value: _Action.copy),
       if (sent) GlassMenuItem(icon: FLucideIcons.link, label: context.l10n.commonCopyLink, value: _Action.copyLink),
-      if (mine && sent && m.content.isNotEmpty && !m.isSticker)
+      // A forward says what another person wrote: the API lets nobody edit it.
+      if (mine && sent && m.content.isNotEmpty && !m.isSticker && m.forwardedFrom == null)
         GlassMenuItem(icon: FLucideIcons.pencil, label: context.l10n.commonEdit, value: _Action.edit),
       if (sent && !m.isNotice && canPin)
         m.pinned
@@ -2526,6 +2525,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         await _setPinned(m, false);
       case (_Action.reply, _):
         _startReply(m);
+      case (_Action.forward, _):
+        final said = await showForwardSheet(context, _repository, message: m, from: widget.target);
+        if (said != null) _toast(said);
       case (_Action.copy, _):
         await Clipboard.setData(ClipboardData(text: readable));
         _toast(deviceL10n.commonCopied);
@@ -3259,6 +3261,13 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       onDiscard: entry.delivery == _Delivery.failed ? () => _discard(entry) : null,
       onReply: () => closingPins(() => _startReply(m)),
       onJump: (id) => closingPins(() => _jumpTo(id)),
+      forwardedAuthor: m.forwardedFrom == null ? null : _originalAuthor(m.forwardedFrom!),
+      onOpenOriginal: switch (m.forwardedFrom) {
+        final from? when !lifted && _directory.roomOf(from.roomId) != null => () => closingPins(
+          () => _openLink(MessageLink.room(spaceId: from.spaceId, roomId: from.roomId, messageId: from.messageId)),
+        ),
+        _ => null,
+      },
       onReact: (emoji, emojiId) => _toggleReaction(m, emoji, emojiId: emojiId),
       onMoreReactions: () => _pickReaction(m),
       onOpenReactors: (r) => _openReactors(m, r),
@@ -3288,6 +3297,15 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           : null,
     );
   }
+
+  /// The name of who wrote the message a forward was copied from, or null when the app doesn't know them, as the API
+  /// gives their ID alone: as the original shows it where it's loaded here, a webhook's too, else theirs in its Space.
+  String? _originalAuthor(ForwardOrigin from) =>
+      _entries.where((e) => e.message.id == from.messageId).firstOrNull?.message.authorName ??
+      switch (from.authorId) {
+        final id? => _repository.nameInSpace(id, from.spaceId),
+        null => null,
+      };
 
   /// A quick first line goes into the composer to edit or send, not straight out.
   void _startWith(String line) {
@@ -3482,8 +3500,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
   /// Whether [b] goes on [a]'s run. In [flat] rows, as the desktop groups
-  /// them (`message-groups.ts`), a reply or a bot's answer to an interaction
-  /// starts a group of its own: its quote goes over its own head line.
+  /// them (`message-groups.ts`), a reply, a forward or a bot's answer to an
+  /// interaction starts a group of its own: its quote goes over its own head
+  /// line.
   static bool _sameRun(ChatMessage? a, ChatMessage? b, {bool flat = false}) =>
       a != null &&
       b != null &&
@@ -3495,7 +3514,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       a.isEphemeral == b.isEphemeral &&
       _sameDay(a.createdAt, b.createdAt) &&
       b.createdAt.difference(a.createdAt).abs() <= const Duration(minutes: 5) &&
-      (!flat || (b.reply == null && b.interaction == null));
+      (!flat || (b.reply == null && b.interaction == null && b.forwardedFrom == null));
 }
 
 /// A message on its way out: hidden while it goes to dust, its place held,

@@ -2293,8 +2293,14 @@ class FakeRepository implements ChatRepository {
     );
   }
 
+  /// The nonces of those that had gone after all, their answers lost.
+  final wentAfterAll = <String>{};
+
   @override
-  Future<void> discard(ChatTarget target, String nonce) async => discarded.add(nonce);
+  Future<bool> discard(ChatTarget target, String nonce) async {
+    discarded.add(nonce);
+    return wentAfterAll.contains(nonce);
+  }
 
   /// What [changesRefused] tells, as a test hands it.
   final changeRefusals = StreamController<ChangeRefused>.broadcast();
@@ -2400,9 +2406,11 @@ class FakeRepository implements ChatRepository {
     Sticker? sticker,
     String? replyTo,
     bool? mentionRepliedUser,
+    bool mentionsNobody = false,
     void Function(double progress)? onProgress,
     Future<void>? cancel,
   }) async {
+    if (mentionsNobody) mentioningNobody.add(nonce);
     sent.add((
       target: target,
       content: content,
@@ -2454,6 +2462,40 @@ class FakeRepository implements ChatRepository {
     );
   }
 
+  /// The nonces of the messages sent with their mentions left out.
+  final mentioningNobody = <String>[];
+
+  /// The forwards asked for, in rooms, and the rooms that refuse them, with the API's reason.
+  final forwards = <({RoomTarget target, RoomTarget from, String messageId, String nonce})>[];
+  final refusesForwards = <String, String>{};
+
+  @override
+  Future<ChatMessage> forward(
+    RoomTarget target, {
+    required RoomTarget from,
+    required String messageId,
+    required String nonce,
+  }) async {
+    forwards.add((target: target, from: from, messageId: messageId, nonce: nonce));
+    await holdSends?.future;
+    if (refusesForwards[target.roomId] case final reason?) throw ActionFailed(reason);
+    final original = history[from.roomId]!.firstWhere((m) => m.id == messageId);
+    return ChatMessage(
+      id: 'forward-${forwards.length}',
+      authorId: me.id,
+      authorName: me.displayName,
+      content: original.content,
+      createdAt: DateTime(2026, 10, 23, 9, 30),
+      nonce: nonce,
+      forwardedFrom: ForwardOrigin(
+        messageId: messageId,
+        roomId: from.roomId,
+        spaceId: from.spaceId,
+        authorId: original.authorId,
+      ),
+    );
+  }
+
   /// More members of the rooms, after [everyone].
   final extraRoomMembers = <Member>[];
 
@@ -2489,6 +2531,12 @@ class FakeRepository implements ChatRepository {
 
   @override
   String? nameOf(String userId) => everyone.where((m) => m.userId == userId).firstOrNull?.displayName;
+
+  /// The nicknames people have in a Space, by its ID.
+  final nicknames = <String, Map<String, String>>{};
+
+  @override
+  String? nameInSpace(String userId, String spaceId) => nicknames[spaceId]?[userId] ?? nameOf(userId);
 
   @override
   String? avatarUrl(String? avatar) => avatar == null ? null : 'https://example.invalid/attachments/$avatar';

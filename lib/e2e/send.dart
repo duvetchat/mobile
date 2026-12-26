@@ -40,6 +40,7 @@ class Outgoing {
     this.mentionReplied,
     this.stickerAttachmentId,
     this.files = const [],
+    this.mentionsNobody = false,
   });
 
   final String conversationId;
@@ -54,6 +55,9 @@ class Outgoing {
 
   /// Its files, sealed as it's first made (files.dart): their sealed bytes stay in this run's memory alone.
   final List<FileToSeal> files;
+
+  /// Its text's mentions notify nobody: a forwarded message's copy, whose words were for the chat it comes from.
+  final bool mentionsNobody;
 }
 
 /// What goes with a message in the clear, kept by its nonce until it's sent.
@@ -63,6 +67,7 @@ class _Clear {
     this.replyTo,
     this.mentionReplied,
     this.stickerAttachmentId,
+    this.mentionsNobody = false,
     this.first,
     this.place,
   });
@@ -73,12 +78,14 @@ class _Clear {
         replyTo: out.replyTo,
         mentionReplied: out.mentionReplied,
         stickerAttachmentId: out.stickerAttachmentId,
+        mentionsNobody: out.mentionsNobody,
       );
 
   final String conversationId;
   final String? replyTo;
   final bool? mentionReplied;
   final String? stickerAttachmentId;
+  final bool mentionsNobody;
 
   /// The nonce the person sent it under, once it was made again under another (its first bytes stale): the person's
   /// Retry, Dismiss and the chat know it by that one.
@@ -94,6 +101,7 @@ class _Clear {
     replyTo: replyTo,
     mentionReplied: mentionReplied,
     stickerAttachmentId: stickerAttachmentId,
+    mentionsNobody: mentionsNobody,
     first: first ?? nonce,
     place: place,
   );
@@ -104,6 +112,7 @@ class _Clear {
     replyTo: replyTo,
     mentionReplied: mentionReplied,
     stickerAttachmentId: stickerAttachmentId,
+    mentionsNobody: mentionsNobody,
     first: first,
     place: at,
   );
@@ -115,6 +124,7 @@ class _Clear {
       replyTo: kept['reply_to'] as String?,
       mentionReplied: kept['mention_replied'] as bool?,
       stickerAttachmentId: kept['sticker_attachment_id'] as String?,
+      mentionsNobody: kept['mentions_nobody'] as bool? ?? false,
       first: kept['first'] as String?,
       place: kept['place'] as int?,
     ),
@@ -126,6 +136,7 @@ class _Clear {
     'reply_to': ?replyTo,
     'mention_replied': ?mentionReplied,
     'sticker_attachment_id': ?stickerAttachmentId,
+    if (mentionsNobody) 'mentions_nobody': true,
     'first': ?first,
     'place': ?place,
   };
@@ -819,7 +830,7 @@ class Sends {
         duvet.EncryptedMessage(
           ciphertext: ciphertext,
           nonce: nonce,
-          mentions: text == null ? const [] : mentionsIn(text),
+          mentions: text == null || clear.mentionsNobody ? const [] : mentionsIn(text),
           messageReference: switch (clear.replyTo) {
             final reply? => duvet.MessageReference(type: duvet.MessageReferenceType.reply, messageId: reply),
             null => null,
