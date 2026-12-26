@@ -1,7 +1,9 @@
-// Now and pinned chats: the helpers ported from the desktop's now.ts, and a
-// pin on Chats.
+// Now and pinned chats: the helpers ported from the desktop's now.ts, a pin on
+// Chats, and a room's Space viewed from its menu there.
 import 'package:duvet/main.dart';
 import 'package:duvet/data/models.dart';
+import 'package:duvet/tabs.dart';
+import 'package:duvet/widgets/chrome.dart';
 import 'package:duvet/widgets/now.dart';
 import 'package:duvet_client/duvet.dart' as duvet;
 import 'package:flutter_test/flutter_test.dart';
@@ -72,5 +74,58 @@ void main() {
     await tester.tap(find.text('Unpin'));
     await tester.pumpAndSettle();
     expect(repository.pinnedChats.value, isEmpty);
+  });
+
+  group('long-press on a room in Chats views its Space, on the Spaces tab', () {
+    Future<void> pumpApp(WidgetTester tester, Size size) async {
+      tester.view.physicalSize = size * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final repository = FakeRepository();
+      await tester.pumpWidget(DuvetApp(repository: repository));
+      await tester.pumpAndSettle();
+      repository.recentChats.opened(const RoomTarget(spaceId: 's-guild', roomId: 'r-general'), '# general');
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> viewSpace(WidgetTester tester) async {
+      // A conversation has no Space to view.
+      await tester.longPress(find.text('Design crew'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pin to top'), findsOneWidget);
+      expect(find.text('View space'), findsNothing);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.textContaining('# general'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View space'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SpaceDirectory), findsOneWidget);
+      expect((tester.widget(find.byType(SpaceDirectory)) as SpaceDirectory).spaceId, 's-guild');
+      // In place of Chats, on its tab: not a page over the app.
+      expect(find.byType(ChatsTab), findsNothing);
+    }
+
+    testWidgets('on a phone', (tester) async {
+      await pumpApp(tester, const Size(390, 844));
+      await viewSpace(tester);
+      expect(tester.widget<DuvetTabBar>(find.byType(DuvetTabBar)).index, 1, reason: 'Spaces is the tab');
+      // Back leaves the directory for the Launchpad, Spaces still the tab.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SpaceDirectory), findsNothing);
+      expect(find.byType(SpacesTab), findsOneWidget);
+      expect(tester.widget<DuvetTabBar>(find.byType(DuvetTabBar)).index, 1);
+    });
+
+    testWidgets('on a wide window, the rail marks the Space', (tester) async {
+      await pumpApp(tester, const Size(1194, 834));
+      await viewSpace(tester);
+      final rail = tester.widget<RailButton>(
+        find.byWidgetPredicate((w) => w is RailButton && w.label == 'Design Guild'),
+      );
+      expect(rail.selected, isTrue);
+    });
   });
 }
