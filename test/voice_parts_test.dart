@@ -1,12 +1,7 @@
-// Voice's small parts: where the sound plays, the call history kept on the
-// phone, and a voice's level as a mouth.
-import 'dart:async';
-import 'dart:convert';
+// Voice's small parts: where the sound plays, and a voice's level as a mouth.
 
 import 'package:duvet/calls.dart' show callClock, CallHistoryList;
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/models.dart' show CallNotice, ChatMessage;
-import 'package:duvet/data/recent_chats.dart' show SecureRecentChatsStore;
 import 'package:duvet/data/voice.dart' show mouthFor, speakingLevel;
 import 'package:duvet/data/voice_engine.dart';
 import 'package:duvet/data/webrtc_engine.dart';
@@ -19,15 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 const _speaker = AudioRoute(id: 'speaker', kind: AudioRouteKind.speaker, label: 'Speakerphone');
 const _earpiece = AudioRoute(id: 'earpiece', kind: AudioRouteKind.earpiece, label: 'Earpiece');
 const _headset = AudioRoute(id: 'bluetooth', kind: AudioRouteKind.bluetooth, label: 'Pixel Buds');
-
-CallRecord _record(int minute, {CallOutcome outcome = CallOutcome.answered}) => CallRecord(
-  conversationId: 'c-$minute',
-  title: 'Maya',
-  outgoing: minute.isEven,
-  outcome: outcome,
-  at: DateTime(2026, 10, 23, 10, minute),
-  duration: outcome == CallOutcome.answered ? const Duration(seconds: 65) : null,
-);
 
 void main() {
   test('outputs by what Android and iOS call them', () {
@@ -136,65 +122,11 @@ void main() {
     ));
   });
 
-  test('the call history: per account, the newest first, 100 at most, gone at sign-out', () async {
-    final store = MemoryCallHistoryStore();
-    final history = CallHistory(store);
-    await history.load('me');
-    for (var i = 0; i < 105; i++) {
-      history.add(_record(i % 60, outcome: i == 104 ? CallOutcome.missed : CallOutcome.answered));
-    }
-    await pumpEventQueue();
-    expect(history.calls.value, hasLength(100));
-    expect(history.calls.value.first.outcome, CallOutcome.missed);
-
-    // Another launch reads it back.
-    final again = CallHistory(store);
-    await again.load('me');
-    expect(again.calls.value, hasLength(100));
-    final first = again.calls.value.first;
-    expect((first.title, first.outcome, first.duration), ('Maya', CallOutcome.missed, null));
-    expect(again.calls.value[1].duration, const Duration(seconds: 65));
-    // Someone else's account has its own.
-    await again.load('someone-else');
-    expect(again.calls.value, isEmpty);
-
-    await history.close(forget: true);
-    expect(store.data, isEmpty);
-    expect(history.calls.value, isEmpty);
-  });
-
-  test('a call recorded while the history loads is kept, with what was saved', () async {
-    final store = _SlowStore()..data['me'] = jsonEncode([_record(1).toJson()]);
-    final history = CallHistory(store);
-    final loading = history.load('me');
-    history.add(_record(2, outcome: CallOutcome.missed));
-    store.release.complete();
-    await loading;
-    expect(history.calls.value.map((c) => c.conversationId), ['c-2', 'c-1']);
-    await pumpEventQueue();
-    expect(jsonDecode(store.data['me']!), hasLength(2));
-  });
-
-  test('a damaged history starts empty', () async {
-    final store = MemoryCallHistoryStore()
-      ..data['me'] = jsonEncode([
-        {'title': 'no id'},
-        42,
-      ]);
-    final history = CallHistory(store);
-    await history.load('me');
-    expect(history.calls.value, isEmpty);
-    store.data['me'] = '{not json';
-    await CallHistory(store).load('me');
-  });
-
-  group('the WebRTC engine and the keystore, over their plugins\' channels', () {
+  group('the WebRTC engine, over its plugins\' channels', () {
     final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
-    const keystore = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
     tearDown(() {
       messenger.setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/permissions/methods'), null);
       messenger.setMockMethodCallHandler(const MethodChannel('FlutterWebRTC.Method'), null);
-      messenger.setMockMethodCallHandler(keystore, null);
       messenger.setMockMethodCallHandler(_screenService, null);
     });
 
@@ -427,23 +359,6 @@ void main() {
       expect(camera?.facing, CameraFacing.back);
     });
 
-    test('forgetting deletes every account\'s call history and recent chats, and nothing else', () async {
-      final kept = {
-        'duvet_session_token': 'access',
-        'duvet_refresh_token': 'refresh',
-        'duvet_appearance': 'dark',
-        for (final account in ['a', 'b']) ...{'duvet_call_history_$account': '[]', 'duvet_recent_chats_$account': '[]'},
-      };
-      messenger.setMockMethodCallHandler(keystore, (call) async {
-        if (call.method == 'readAll') return {...kept};
-        if (call.method == 'delete') kept.remove((call.arguments as Map)['key']);
-        return null;
-      });
-      await const SecureCallHistoryStore().clearAll();
-      await const SecureRecentChatsStore().clearAll();
-      expect(kept.keys, unorderedEquals(['duvet_session_token', 'duvet_refresh_token', 'duvet_appearance']));
-    });
-
     test('asks for Nearby devices once: a refusal stands at the next launch', () async {
       final asked = <String>[];
       // Denied: as Android says of a permission never asked for, too.
@@ -553,16 +468,3 @@ void main() {
 }
 
 const _screenService = MethodChannel('chat.duvet/screen');
-
-/// A keystore whose reads answer what was kept when they were asked, once
-/// [release] completes.
-class _SlowStore extends MemoryCallHistoryStore {
-  final release = Completer<void>();
-
-  @override
-  Future<String?> read(String userId) async {
-    final kept = data[userId];
-    await release.future;
-    return kept;
-  }
-}
