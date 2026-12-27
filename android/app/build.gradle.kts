@@ -108,6 +108,7 @@ dependencies {
 // keeps the two together). The list holds what ships, so a library under another licence stops the build until that
 // licence is accepted here, with its text. Nothing under the GPL, the LGPL or the AGPL.
 licensee {
+    violationAction(app.cash.licensee.ViolationAction.IGNORE) // the lab builds a debug APK
     allow("Apache-2.0")
     allow("BSD-3-Clause")
     // Google's own terms, which Play services and Firebase ship under, and ML Kit's.

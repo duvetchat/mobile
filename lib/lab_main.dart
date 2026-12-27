@@ -84,6 +84,8 @@ Future<void> main() async {
           await _keep.delete(key: 'lab_setting');
           return 'ok';
         });
+      case 'clear':
+        await say('  clear', () => const MethodChannel('chat.duvet/data').invokeMethod<bool>('clear'));
       case 'reset':
         await say('  a read with the option on', () => _reset.read(key: 'lab_setting'));
     }

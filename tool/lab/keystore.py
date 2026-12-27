@@ -29,7 +29,7 @@ def write(path, data):
     adb('shell', 'run-as', APP, 'cp', '/data/local/tmp/lab.xml', path)
 
 
-def run(steps):
+def start(steps):
     adb('shell', 'am', 'force-stop', APP)
     adb('shell', 'run-as', APP, 'mkdir', '-p', 'files')
     with open('/tmp/lab_step', 'w') as f:
@@ -40,6 +40,10 @@ def run(steps):
     # The answer of the start before, emptied.
     adb('shell', 'run-as', APP, 'cp', '/dev/null', 'files/lab_out')
     adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity')
+
+
+def run(steps):
+    start(steps)
     for _ in range(120):
         time.sleep(1)
         out = adb('exec-out', 'run-as', APP, 'cat', 'files/lab_out', check=False)
@@ -123,4 +127,13 @@ fresh('8. resetOnError off everywhere: the wrapped key broken for good, then the
 corrupt(KEYS, WRAPPED)
 run('start-keep')
 run('start-keep reset start-keep seed start-keep')
+
+fresh("9. resetOnError off everywhere: the wrapped key broken for good, then Android clears the app's data by choice")
+corrupt(KEYS, WRAPPED)
+run('start-keep')
+start('clear')
+time.sleep(8)
+print('  running after the clear:', adb('shell', 'pidof', APP, check=False).decode().strip() or 'no', flush=True)
+print('  its files:', adb('shell', 'run-as', APP, 'ls', '-A', '.', check=False).decode().split(), flush=True)
+run('start-keep seed start-keep')
 print('\nended')

@@ -89,6 +89,14 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chat.duvet/data").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "clear" -> result.success(
+                    (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData(),
+                )
+                else -> result.notImplemented()
+            }
+        }
         // The launcher icon picked in Appearance (LauncherIcon).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chat.duvet/icon").setMethodCallHandler { call, result ->
             when (call.method) {
