@@ -13,7 +13,6 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart'
     show PlayerState, YoutubePlayerController, YoutubeValueBuilder;
 
 import '../data/appearance.dart';
-import '../data/code_theme.dart';
 import '../data/emoji_catalog.dart';
 import '../data/images.dart';
 import '../data/links.dart';
@@ -132,9 +131,6 @@ class _MessageTextState extends State<MessageText> {
   bool _revealed = false;
   late List<MdBlock> _blocks = _parse();
 
-  // Its code blocks' colors, worked out once a block and a theme, not each build.
-  final _colored = <(String, String, bool, CodeTheme?), TextSpan?>{};
-
   List<MdBlock> _parse() {
     if (!widget.singleLine) return parseMarkdown(widget.content);
     return [MdParagraph(parseLine(widget.content))];
@@ -145,7 +141,6 @@ class _MessageTextState extends State<MessageText> {
     super.didUpdateWidget(old);
     if (old.content != widget.content || old.singleLine != widget.singleLine) {
       _blocks = _parse();
-      _colored.clear();
     }
   }
 
@@ -440,22 +435,15 @@ class _MessageTextState extends State<MessageText> {
             decoration: BoxDecoration(color: codeFill, borderRadius: BorderRadius.circular(DuvetTokens.radiusField)),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: () {
-                final style = DuvetType.code.copyWith(fontSize: 13, height: 1.5, color: base.color);
-                // Its language's colors, as the desktop's; on your bubble,
-                // those for its ink.
-                final onDark = widget.onAccent ? ownBubble.onDark : dark;
-                final custom = appearance?.codeTheme;
-                final colored = language == null
-                    ? null
-                    : _colored.putIfAbsent((
-                        code,
-                        language,
-                        onDark,
-                        custom,
-                      ), () => highlightCode(code, language, base: style, dark: onDark, custom: custom));
-                return colored == null ? Text(code, style: style) : Text.rich(colored);
-              }(),
+              // Its language's colors, as the desktop's; on your bubble,
+              // those for its ink.
+              child: CodeText(
+                code,
+                language: language,
+                style: DuvetType.code.copyWith(fontSize: 13, height: 1.5, color: base.color),
+                dark: widget.onAccent ? ownBubble.onDark : dark,
+                custom: appearance?.codeTheme,
+              ),
             ),
           ),
         },
