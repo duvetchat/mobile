@@ -14,6 +14,12 @@ import 'message_content.dart';
 import 'rows.dart';
 import 'skeleton.dart';
 
+// The punctuation a link in code or a line ends before.
+final _trailingPunctuation = RegExp(r'(?<![.,;:!?])[.,;:!?]+$');
+
+// A line's last word, with the spaces around it.
+final _lastWord = RegExp(r'(?:^|(?<!\s)\s+)(\S+)\s*$');
+
 /// Duvet's own links in a message's text, each once: message links and
 /// invites, which show as cards under it. Each is the link the text shows
 /// ([parseMarkdown]), so `**https://duvet.chat/invite/abc**` ends before the
@@ -28,7 +34,7 @@ List<String> duvetLinksIn(String content) {
 
   void inCode(String code) {
     for (final m in RegExp(r'''(?:https?|duvet)://[^\s<>()\[\]"']+''').allMatches(code)) {
-      add(m[0]!.replaceFirst(RegExp(r'[.,;:!?]+$'), ''));
+      add(m[0]!.replaceFirst(_trailingPunctuation, ''));
     }
   }
 
@@ -86,7 +92,7 @@ String withoutPreviewedLinks(String content, List<MessageEmbed> embeds, {bool ca
   if (bare.isEmpty && invites.isEmpty) return content;
   final links = RegExp(r'''(?:https?|duvet)://\S+''').allMatches(content).length;
   bool previewed(String word) =>
-      invites.contains(word.replaceFirst(RegExp(r'[.,;:!?]+$'), '')) ||
+      invites.contains(word.replaceFirst(_trailingPunctuation, '')) ||
       (word.startsWith(RegExp('https?://')) &&
           (bare.any((e) => e.url == word) ||
               // Tenor's embed names no link: the only link and the only embed go together.
@@ -106,7 +112,7 @@ String withoutPreviewedLinks(String content, List<MessageEmbed> embeds, {bool ca
     if (RegExp(r'^\s*(\S+)\s*').firstMatch(kept) case final first? when previewed(first[1]!)) {
       kept = kept.substring(first.end);
     }
-    if (RegExp(r'\s*(\S+)\s*$').firstMatch(kept) case final last? when previewed(last[1]!)) {
+    if (_lastWord.firstMatch(kept) case final last? when previewed(last[1]!)) {
       kept = kept.substring(0, last.start);
     }
     if (kept == line) {

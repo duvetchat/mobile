@@ -94,6 +94,23 @@ void main() {
       expect(shape(parseInline('snake_case_name <@$_maya>')), 'snake_case_name <@$_maya>');
     });
 
+    test('markup that overlaps reads from the start on', () {
+      for (final (typed, read) in [
+        ('*[*a](https://a.b)', 'italic([)a](link(https://a.b, https://a.b))'),
+        ('*https://a.b/*c*', 'italic(link(https://a.b/, https://a.b/))c*'),
+        ('**a [b** c](https://d)', 'bold(a [b) c](link(https://d, https://d))'),
+        // A link opens at the first [ of its text, which ends at the first ] or line break.
+        ('[a [b](https://a.b)', 'link(https://a.b, a [b)'),
+        ('[](https://a.b) [[](https://c.d)', '[](link(https://a.b, https://a.b)) link(https://c.d, [)'),
+        ('[a\n](https://a.b)', '[a\n](link(https://a.b, https://a.b))'),
+        // Its URL goes on to a ) or a space, which leaves it no link.
+        ('[a](https://b[c](https://d)', 'link(https://b[c](https://d, a)'),
+        ('[a](https://a b) [c](https://d)', '[a](link(https://a, https://a) b) link(https://d, c)'),
+      ]) {
+        expect(shape(parseInline(typed)), read);
+      }
+    });
+
     test('blocks: code, quotes, lists, headings', () {
       final blocks = parseMarkdown(
         '# Plan\n> keep it\n> short\n- one\n- two\n1. first\n```dart\nfinal x = 1;\n```\nbye',
@@ -127,6 +144,13 @@ void main() {
       ]);
       // A | without the line under it is text.
       expect(parseMarkdown('a | b\nc').map((b) => b.runtimeType), [MdParagraph]);
+    });
+
+    test("a message's tables have a number of cells in all, and one past it reads as written", () {
+      String table(int columns, int rows) => ['h|' * columns, '|-', for (var i = 0; i < rows; i++) 'c|'].join('\n');
+      final blocks = parseMarkdown('${table(40, 24)}\nand\n${table(40, 24)}\none\n${table(2, 1)}\nmore');
+      expect(blocks.map((b) => b.runtimeType), [MdTable, MdParagraph, MdTable, MdParagraph]);
+      expect(plainInline((blocks.last as MdParagraph).inlines), 'one\nh|h|\n|-\nc|\nmore');
     });
 
     // Backslash escapes, as the desktop reads them (its #297). In r'…', each \ is one backslash.

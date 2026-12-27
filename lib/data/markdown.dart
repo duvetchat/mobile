@@ -7,6 +7,8 @@
 /// renderer tokenizes those.
 library;
 
+import 'dart:math';
+
 sealed class MdInline {
   const MdInline();
 }
@@ -91,10 +93,13 @@ final class MdCodeBlock extends MdBlock {
 }
 
 // A ``` after an odd number of backslashes is escaped, and opens no block.
-final _fence = RegExp(r'(?<!(?:^|[^\\])\\(?:\\\\)*)```([\w+#-]*)\n?([\s\S]*?)```');
-final _ul = RegExp(r'^\s*[-*]\s+(.*)$');
-final _ol = RegExp(r'^\s*\d+[.)]\s+(.*)$');
+final _fence = RegExp(r'(?<!(?:^|[^\\])\\(?:\\\\)*)```([\w+#-]*)(?![\w+#-])\n?([\s\S]*?)```');
+final _ul = RegExp(r'^\s*[-*]\s+(?!\s)(.*)$');
+final _ol = RegExp(r'^\s*\d+[.)]\s+(?!\s)(.*)$');
 final _tableRule = RegExp(r'^(?=.*\|)(?=.*-)[\s|:-]+$');
+
+/// The cells a message's tables may have in all, more than its text has room to fill: past them, one shows as written.
+const _cellsMost = 2000;
 
 /// A table line's cells, its outer `|`s dropped.
 List<String> _cells(String line) => [
@@ -151,6 +156,20 @@ void _parseLines(String text, List<MdBlock> blocks) {
     // A table, as the desktop reads one: a line with a `|`, then one of only
     // `|`, `:`, `-` and spaces; its rows are the lines with a `|` after.
     if (line.contains('|') && i + 1 < lines.length && _tableRule.hasMatch(lines[i + 1])) {
+      final header = _cells(line);
+      var end = i + 2;
+      while (end < lines.length && lines[end].contains('|')) {
+        end++;
+      }
+      final cells = blocks.whereType<MdTable>().fold(
+        0,
+        (n, table) => n + table.header.length * (table.rows.length + 1),
+      );
+      if (cells + header.length * (end - i - 1) > _cellsMost) {
+        paragraph.addAll(lines.getRange(i, end));
+        i = end;
+        continue;
+      }
       flush();
       final aligns = [
         for (final c in _cells(lines[i + 1]))
@@ -161,12 +180,16 @@ void _parseLines(String text, List<MdBlock> blocks) {
             (false, false) => null,
           },
       ];
-      final header = [for (final c in _cells(line)) _inline(c)];
-      final rows = <List<List<MdInline>>>[];
-      for (i += 2; i < lines.length && lines[i].contains('|'); i++) {
-        rows.add([for (final c in _cells(lines[i])) _inline(c)]);
-      }
-      blocks.add(MdTable(header: header, aligns: aligns, rows: rows));
+      blocks.add(
+        MdTable(
+          header: [for (final c in header) _inline(c)],
+          aligns: aligns,
+          rows: [
+            for (final row in lines.getRange(i + 2, end)) [for (final c in _cells(row)) _inline(c)],
+          ],
+        ),
+      );
+      i = end;
       continue;
     }
     final list = _ul.hasMatch(line) ? _ul : (_ol.hasMatch(line) ? _ol : null);
@@ -207,7 +230,17 @@ void _parseLines(String text, List<MdBlock> blocks) {
   flush();
 }
 
-typedef _Rule = (RegExp, MdInline Function(Match m));
+/// A rule's next match: where it begins, and what reads it, with where it ends.
+typedef _Found = (int start, (int end, MdInline inline) Function() read);
+
+/// Its next match in a text, from a place on that only moves forward.
+typedef _Finder = _Found? Function(int from);
+
+_Finder Function(String s) _rule(RegExp rule, MdInline Function(Match m) make) =>
+    (s) => (from) {
+      final m = rule.allMatches(s, from).firstOrNull;
+      return m == null ? null : (m.start, () => (m.end, make(m)));
+    };
 
 // A backslash before ASCII punctuation, CommonMark's escape, makes it text,
 // which opens and closes nothing, and the backslash goes; in code it's the
@@ -242,29 +275,81 @@ void _text(List<MdInline> out, String s) {
   if (at < s.length) out.add(MdText(s.substring(at)));
 }
 
+final _linkTextEnd = RegExp(r'[\]\n]');
+final _linkUrlStart = RegExp(r'\]\(https?://(?=[^)\s\uFDD0-\uFDEF])');
+final _linkUrlEnd = RegExp(r'[)\s\uFDD0-\uFDEF]');
+
+// `[text](https://…)`, its text without a `]` or a line break: it opens at the first `[` since the last of them.
+_Finder _links(String s) {
+  final links = <({int opens, int closes, int ends})>[];
+  var opens = 0;
+  var ends = 0;
+  for (final m in _linkTextEnd.allMatches(s)) {
+    if (s.startsWith(_linkUrlStart, m.start)) {
+      if (ends < m.start + 2) ends = s.indexOf(_linkUrlEnd, m.start + 2);
+      // No URL ends from here on.
+      if (ends < 0) break;
+      if (s.startsWith(')', ends)) links.add((opens: opens, closes: m.start, ends: ends));
+    }
+    opens = m.end;
+  }
+  var next = 0;
+  return (from) {
+    for (; next < links.length; next++) {
+      final (:opens, :closes, :ends) = links[next];
+      for (var at = max(from, opens); at < closes - 1; at++) {
+        if (s[at] != '[') continue;
+        return (at, () => (ends + 1, MdLink(s.substring(closes + 2, ends), _inline(s.substring(at + 1, closes)))));
+      }
+    }
+    return null;
+  };
+}
+
+// A bare link ends before trailing punctuation; a balanced `(…)` stays in
+// it (Wikipedia's `Foo_(bar)`), while the `)` closing a sentence doesn't.
+const _urlLast = r'''(?:[^\s<>.,;:!?()\]}"'\uFDD0-\uFDEF]|\([^\s<>()\uFDD0-\uFDEF]*\))''';
+final _url = RegExp(
+  '(?:https?|duvet)://'
+  r'(?:[^\s<>()\uFDD0-\uFDEF]|\([^\s<>()\uFDD0-\uFDEF]*\))*'
+  '$_urlLast',
+);
+final _urlStart = RegExp(
+  '(?:https?|duvet)://'
+  r'''(?=[.,;:!?\]}"']*'''
+  '$_urlLast)',
+);
+
+_Finder _bareLinks(String s) => (from) {
+  final at = s.indexOf(_urlStart, from);
+  if (at < 0) return null;
+  return (
+    at,
+    () {
+      final m = _url.matchAsPrefix(s, at)!;
+      return (m.end, MdLink(m[0]!, [MdText(m[0]!)]));
+    },
+  );
+};
+
 // No code, link or URL holds an escape, as on the desktop: one ends a bare link.
-final List<_Rule> _rules = [
-  (RegExp(r'`([^`\n\uFDD0-\uFDEF]+)`'), (m) => MdCode(m.group(1)!)),
-  (RegExp(r'\[([^\]\n]+)\]\((https?://[^)\s\uFDD0-\uFDEF]+)\)'), (m) => MdLink(m.group(2)!, _inline(m.group(1)!))),
-  // A bare link ends before trailing punctuation; a balanced `(…)` stays in
-  // it (Wikipedia's `Foo_(bar)`), while the `)` closing a sentence doesn't.
-  (
-    RegExp(
-      r'''(?:https?|duvet)://(?:[^\s<>()\uFDD0-\uFDEF]|\([^\s<>()\uFDD0-\uFDEF]*\))*'''
-      r'''(?:[^\s<>.,;:!?()\]}"'\uFDD0-\uFDEF]|\([^\s<>()\uFDD0-\uFDEF]*\))''',
-    ),
-    (m) => MdLink(m.group(0)!, [MdText(m.group(0)!)]),
+final List<_Finder Function(String s)> _rules = [
+  _rule(RegExp(r'`([^`\n\uFDD0-\uFDEF]+)`'), (m) => MdCode(m.group(1)!)),
+  _links,
+  _bareLinks,
+  _rule(
+    RegExp(r'\*\*\*(.+?)\*\*\*', dotAll: true),
+    (m) => MdStyled({MdStyle.bold, MdStyle.italic}, _inline(m.group(1)!)),
   ),
-  (RegExp(r'\*\*\*(.+?)\*\*\*', dotAll: true), (m) => MdStyled({MdStyle.bold, MdStyle.italic}, _inline(m.group(1)!))),
-  (RegExp(r'\*\*(.+?)\*\*', dotAll: true), (m) => MdStyled({MdStyle.bold}, _inline(m.group(1)!))),
-  (RegExp(r'__(.+?)__', dotAll: true), (m) => MdStyled({MdStyle.underline}, _inline(m.group(1)!))),
-  (RegExp(r'\*([^\s*](?:[^*]*[^\s*])?)\*', dotAll: true), (m) => MdStyled({MdStyle.italic}, _inline(m.group(1)!))),
-  (
+  _rule(RegExp(r'\*\*(.+?)\*\*', dotAll: true), (m) => MdStyled({MdStyle.bold}, _inline(m.group(1)!))),
+  _rule(RegExp(r'__(.+?)__', dotAll: true), (m) => MdStyled({MdStyle.underline}, _inline(m.group(1)!))),
+  _rule(RegExp(r'\*([^\s*](?:[^*]*[^\s*])?)\*', dotAll: true), (m) => MdStyled({MdStyle.italic}, _inline(m.group(1)!))),
+  _rule(
     RegExp(r'(?<![\w])_([^\s_](?:[^_]*[^\s_])?)_(?![\w])', dotAll: true),
     (m) => MdStyled({MdStyle.italic}, _inline(m.group(1)!)),
   ),
-  (RegExp(r'~~(.+?)~~', dotAll: true), (m) => MdStyled({MdStyle.strike}, _inline(m.group(1)!))),
-  (RegExp(r'\|\|(.+?)\|\|', dotAll: true), (m) => MdSpoiler(_inline(m.group(1)!))),
+  _rule(RegExp(r'~~(.+?)~~', dotAll: true), (m) => MdStyled({MdStyle.strike}, _inline(m.group(1)!))),
+  _rule(RegExp(r'\|\|(.+?)\|\|', dotAll: true), (m) => MdSpoiler(_inline(m.group(1)!))),
 ];
 
 /// A line's inline markup.
@@ -273,24 +358,25 @@ List<MdInline> parseInline(String s) => _inline(_mask(s));
 List<MdInline> _inline(String s) {
   final out = <MdInline>[];
   var pos = 0;
+  final finders = [for (final rule in _rules) rule(s)];
+  // Each rule's next match stays its next one until the text is read past its start.
+  final next = [for (final find in finders) find(0)];
   while (pos < s.length) {
     // The earliest match wins; at a tie, the rule listed first.
-    Match? best;
-    _Rule? rule;
-    for (final r in _rules) {
-      final m = r.$1.allMatches(s, pos).firstOrNull;
-      if (m != null && (best == null || m.start < best.start)) {
-        best = m;
-        rule = r;
-      }
+    _Found? best;
+    for (final (i, find) in finders.indexed) {
+      if (next[i] case (final start, _) when start < pos) next[i] = find(pos);
+      if (next[i] case final found? when best == null || found.$1 < best.$1) best = found;
     }
-    if (best == null || rule == null) {
+    if (best == null) {
       _text(out, s.substring(pos));
       break;
     }
-    if (best.start > pos) _text(out, s.substring(pos, best.start));
-    out.add(rule.$2(best));
-    pos = best.end;
+    final (start, read) = best;
+    if (start > pos) _text(out, s.substring(pos, start));
+    final (end, inline) = read();
+    out.add(inline);
+    pos = end;
   }
   return out;
 }
