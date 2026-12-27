@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:duvet/data/images.dart';
 import 'package:duvet/data/recent_emoji.dart';
+import 'package:duvet/widgets/code_highlight.dart';
 import 'package:duvet/widgets/skeleton.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // No disk cache: its plugins aren't here. Pictures load as NetworkImage.
   imageStore = null;
   setUp(() => RecentEmoji.instance = RecentEmoji(MemoryRecentEmojiStore()));
+  // Code takes its colors as it's drawn: a widget test's clock stands still while an isolate works.
+  setUp(() => CodeColors.instance = CodeColors(isolates: false));
   // The test window is 800 wide, which the app lays out as a tablet (lib/shell.dart). The tests are of the phone's
   // layout unless they size the window themselves: just under the wide layout's width, as tall as it was.
   setUp(() {
