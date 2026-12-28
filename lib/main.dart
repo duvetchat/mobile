@@ -19,10 +19,10 @@ import 'data/sounds.dart';
 import 'data/voice_prefs.dart';
 import 'data/launchpad.dart';
 import 'data/recent_emoji.dart';
-import 'data/call_history.dart';
 import 'data/duvet_repository.dart';
 import 'data/images.dart';
 import 'data/models.dart';
+import 'data/old_call_records.dart';
 import 'data/repository.dart';
 import 'data/scope.dart';
 import 'data/voice.dart';
@@ -227,8 +227,7 @@ class DuvetApp extends StatefulWidget {
   /// The Spaces tab's view and order; tests pass one kept in memory.
   final LaunchpadPrefs? launchpad;
 
-  /// Voice rooms and calls; tests pass one over fakes. By default, WebRTC
-  /// and the call history in the keystore.
+  /// Voice rooms and calls; tests pass one over fakes. By default, WebRTC.
   final VoiceController? voice;
 
   /// The sounds and their volumes, and the voice settings (faces, noise
@@ -285,7 +284,6 @@ class _DuvetAppState extends State<DuvetApp> {
       VoiceController(
         repository: widget.repository,
         engine: WebRtcVoiceEngine(),
-        historyStore: const SecureCallHistoryStore(),
         sounds: _sounds,
         // A call ringing here rings through its notification off screen, which the app puts up when no push did, and
         // takes away on screen, where it rings itself.
@@ -371,6 +369,20 @@ class _DuvetAppState extends State<DuvetApp> {
     _mentionsHeard = {for (final n in widget.repository.mentionNotices.value) n.messageId};
     widget.repository.mentionNotices.addListener(_soundMentions);
     _pushRegistration;
+    // After the first frame, which waits for its own reads of the keystore.
+    binding.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.repository.profile.addListener(_forgetOldCallRecord);
+      _forgetOldCallRecord();
+    });
+  }
+
+  // The accounts seen since the app started, whose old records of their calls are gone (old_call_records.dart).
+  final _oldCallRecordsGone = <String>{};
+
+  void _forgetOldCallRecord() {
+    final userId = widget.repository.profile.value?.id;
+    if (userId != null && _oldCallRecordsGone.add(userId)) unawaited(forgetOldCallRecord(userId));
   }
 
   void _followVoicePrefs() => _voice.setNoiseSuppression(_voicePrefs.noiseSuppression);
@@ -404,6 +416,7 @@ class _DuvetAppState extends State<DuvetApp> {
     _voice.routes.removeListener(_followEarpiece);
     _voicePrefs.removeListener(_followVoicePrefs);
     widget.repository.mentionNotices.removeListener(_soundMentions);
+    widget.repository.profile.removeListener(_forgetOldCallRecord);
     if (_atEar) _proximity.invokeMethod<void>('hold', false).catchError((Object e) => debugPrint('proximity: $e'));
     _lifecycle.dispose();
     unawaited(_signedOut.cancel());

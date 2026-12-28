@@ -8,6 +8,7 @@ import '../e2e/notices.dart';
 import '../l10n/l10n.dart';
 import 'call_notices.dart' show callDuration;
 import 'models.dart';
+import 'old_call_records.dart';
 
 /// A chat in the Chats tab: one you opened, or a DM with something new. The
 /// API has no such list; the client keeps it, per account, on the device.
@@ -138,10 +139,11 @@ class SecureRecentChatsStore implements RecentChatsStore {
   @override
   Future<void> write(String userId, String json) => _storage.write(key: '$_prefix$userId', value: json);
 
+  // With the records of their calls that versions before kept, which nothing else would find.
   @override
   Future<void> clearAll() async {
     for (final key in (await _storage.readAll()).keys) {
-      if (key.startsWith(_prefix)) await _storage.delete(key: key);
+      if (key.startsWith(_prefix) || isOldCallRecord(key)) await _storage.delete(key: key);
     }
   }
 }

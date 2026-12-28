@@ -4,7 +4,6 @@ import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:duvet/data/cache.dart';
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/duvet_repository.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
@@ -2088,11 +2087,9 @@ void main() {
         requests.clear();
 
         final restored = newRepository();
-        final history = MemoryCallHistoryStore()..data[_me] = '[]';
         final voice = VoiceController(
           repository: restored,
           engine: FakeVoiceEngine(),
-          historyStore: history,
           inFront: () => true,
           lifecycle: const Stream.empty(),
         );
@@ -2111,9 +2108,8 @@ void main() {
         async.elapse(duvet.defaultRequestTimeout);
         expect(restored.status.value, LiveStatus.offline);
         expect([for (final r in requests) r.url.path], ['/api/auth/refresh']);
-        // The profile never went: a sign-out is what voice forgets the call history on.
+        // The profile never went: that's what voice takes for a sign-out.
         expect(profiles, everyElement(_me));
-        expect(history.data.keys, [_me]);
         expect(ended, 0);
         expect(restored.conversations.value.single.id, 'c-1');
         expect(restored.recents.value.single.target, const ConversationTarget('c-1'));
@@ -2130,7 +2126,6 @@ void main() {
         expect((saved(async)!.token, saved(async)!.userId), ('access-2', _me));
         expect(profiles, everyElement(_me));
         expect(restored.drafts['c-1']?.text, 'on my way');
-        expect(history.data.keys, [_me]);
         // Once only: no try 20 seconds later.
         final asked = requests.length;
         async.elapse(const Duration(seconds: 40));

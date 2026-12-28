@@ -4,7 +4,6 @@
 // screen, and the sounds of others in voice.
 import 'dart:async';
 
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/sounds.dart';
 import 'package:duvet/data/voice.dart';
@@ -114,7 +113,6 @@ class _Ringer implements RingerMode {
 class _Harness {
   final repository = FakeRepository();
   final engine = FakeVoiceEngine();
-  final history = MemoryCallHistoryStore();
   late final VoiceController voice;
   final notices = <String>[];
   DateTime now = DateTime(2026, 10, 23, 10);
@@ -140,7 +138,6 @@ class _Harness {
     voice = VoiceController(
       repository: repository,
       engine: engine,
-      historyStore: history,
       clock: () => now,
       inFront: () => inFront,
       lifecycle: lifecycle.stream,
@@ -1000,20 +997,15 @@ void main() {
       // The talk counts from when its voice connects.
       h.now = h.now.add(const Duration(seconds: 3));
       h.engine.peer.stateHandler!(PeerState.connected);
-      h.now = h.now.add(const Duration(minutes: 2, seconds: 5));
+      expect(h.voice.call?.connectedAt, h.now);
       h.voice.hangUp();
       async.flushMicrotasks();
       expect(h.gateway.types.last, 'CALL_LEAVE');
       expect(h.voice.call, isNull);
       expect(h.voice.target, isNull);
-      final record = h.voice.history.calls.value.single;
-      expect(
-        (record.title, record.outgoing, record.outcome, record.duration),
-        ('Maya', false, CallOutcome.answered, const Duration(minutes: 2, seconds: 5)),
-      );
     });
 
-    _voice('a call answered whose voice never connected is kept as such, without a length', (async, h) {
+    _voice('a call answered whose voice never connects ends, and the user is told', (async, h) {
       h.gateway.push(incoming());
       h.voice.acceptCall();
       async.flushMicrotasks();
@@ -1021,8 +1013,6 @@ void main() {
       async.elapse(const Duration(seconds: 15));
       expect(h.notices, ['Couldn’t connect to voice']);
       expect(h.voice.call, isNull);
-      final record = h.voice.history.calls.value.single;
-      expect((record.outcome, record.duration), (CallOutcome.failed, null));
     });
 
     _voice('a call that comes during another one is missed, and the user told', (async, h) {
@@ -1038,11 +1028,9 @@ void main() {
       expect(h.voice.call?.conversationId, 'c-maya');
       expect(h.voice.callsInProgress, {'c-maya', 'c-leo'});
       expect(h.notices, ['Missed a call from Leo']);
-      final missed = h.voice.history.calls.value.single;
-      expect((missed.conversationId, missed.outcome, missed.outgoing), ('c-leo', CallOutcome.missed, false));
     });
 
-    _voice('declined, or missed', (async, h) {
+    _voice('declined, or ended before an answer: it rings no more', (async, h) {
       h.gateway.push(incoming());
       h.voice.declineCall();
       expect(h.gateway.last('CALL_DECLINE'), {'conversation_id': 'c-maya'});
@@ -1052,7 +1040,6 @@ void main() {
       h.gateway.push(const duvet.CallEndedPayloadEvent(duvet.CallEndedEvent(conversationId: 'c-maya')));
       expect(h.voice.call, isNull);
       expect(h.voice.callsInProgress, isEmpty);
-      expect(h.voice.history.calls.value.map((c) => c.outcome), [CallOutcome.missed, CallOutcome.declined]);
     });
 
     _voice('a call placed: the members, then voice once someone answers', (async, h) {
@@ -1085,11 +1072,9 @@ void main() {
       // The call ends when everyone left: no leave comes for its voice.
       h.gateway.push(const duvet.CallEndedPayloadEvent(duvet.CallEndedEvent(conversationId: 'c-maya')));
       expect(h.voice.target, isNull);
-      expect(h.voice.history.calls.value.single.outcome, CallOutcome.answered);
-      expect(h.voice.history.calls.value.single.outgoing, isTrue);
     });
 
-    _voice('a call placed and hung up before an answer is cancelled; one nobody takes is unanswered', (async, h) {
+    _voice('a call placed and hung up before an answer is cancelled; one nobody takes ends', (async, h) {
       h.voice.startCall('c-maya');
       async.flushMicrotasks();
       h.voice.hangUp();
@@ -1107,7 +1092,6 @@ void main() {
       h.gateway.push(const duvet.CallEndedPayloadEvent(duvet.CallEndedEvent(conversationId: 'c-maya')));
       async.flushMicrotasks();
       expect(h.notices, ['Maya declined']);
-      expect(h.voice.history.calls.value.map((c) => c.outcome), [CallOutcome.unanswered, CallOutcome.cancelled]);
       expect(h.engine.mics.map((m) => m.stopped), [true, true]);
       expect(h.engine.sleeps, 2);
     });
@@ -1178,13 +1162,11 @@ void main() {
       async.flushMicrotasks();
       expect(h.voice.call?.phase, CallPhase.calling);
       expect(h.voice.callsInProgress, {'c-maya'});
-      expect(h.voice.history.calls.value, isEmpty);
 
       // The next session's READY tells.
       h.gateway.ready(number: 6);
       async.flushMicrotasks();
       expect(h.voice.call, isNull);
-      expect(h.voice.history.calls.value.single.outcome, CallOutcome.unanswered);
     });
 
     _voice('a call the new session doesn\'t list is over', (async, h) {
@@ -1201,7 +1183,6 @@ void main() {
       expect(h.voice.call, isNull);
       expect(h.voice.target, isNull);
       expect(h.engine.peers, hasLength(1));
-      expect(h.voice.history.calls.value.single.outcome, CallOutcome.answered);
     });
 
     _voice('a call the new session lists goes on: its voice joins again', (async, h) {
@@ -1378,8 +1359,6 @@ void main() {
       // The gateway has the decline: nothing goes from here, nor is told.
       expect(h.gateway.sent, isEmpty);
       expect(h.notices, isEmpty);
-      // Neither call was this phone's to keep: the other device answered it.
-      expect(h.voice.history.calls.value, isEmpty);
 
       h.voice.joinCall('c-team');
       async.flushMicrotasks();
@@ -1409,7 +1388,6 @@ void main() {
       h.gateway.ready(number: 2, calls: [listed('c-maya', maya, name: 'Maya', ringing: false, answered: true)]);
       expect(h.voice.call, isNull);
       expect(h.voice.callsInProgress, {'c-maya'});
-      expect(h.voice.history.calls.value, isEmpty);
 
       h.gateway.ready(number: 3, calls: [listed('c-team', leo, name: 'Leo', ringing: false, answered: true)]);
       expect(h.voice.call, isNull);
@@ -1431,24 +1409,19 @@ void main() {
       expect(h.gateway.types, ['CALL_DECLINE', 'CALL_INITIATE', 'CALL_ACCEPT', 'VOICE_JOIN', 'VOICE_SYNC']);
     });
 
-    _voice('a call that stopped ringing while the phone was away is kept nowhere; one that stops here is missed', (
-      async,
-      h,
-    ) {
+    _voice('a call that stopped ringing while the phone was away rings no more, nor one that stops here', (async, h) {
       // Leo's call rang here, then the phone was cut off. Maya answered it,
       // and its ring window ended meanwhile: READY can't tell that from a
       // call the user answered or declined on another device.
       h.gateway.push(incoming('c-team', leo, 'Leo'));
       h.gateway.ready(number: 2, calls: [listed('c-team', leo, name: 'Leo', ringing: false, answered: true)]);
       expect(h.voice.call, isNull);
-      expect(h.voice.history.calls.value, isEmpty);
       h.gateway.push(ended('c-team'));
 
-      // Its ring window ending while the phone is here (CALL_ONGOING): missed.
+      // Its ring window ending while the phone is here (CALL_ONGOING).
       h.gateway.push(incoming('c-team', leo, 'Leo'));
       h.gateway.push(ongoing('c-team', leo, [leo, maya]));
       expect(h.voice.call, isNull);
-      expect(h.voice.history.calls.value.single.outcome, CallOutcome.missed);
     });
 
     _voice('READY says whether the user\'s own call was answered: until it is, it can\'t be joined from here', (
@@ -1525,9 +1498,7 @@ void main() {
         expect(h.engine.sleeps, 1);
         expect(h.voice.callsInProgress, {'c-maya'});
         expect(h.voice.ownCallRinging('c-maya'), isFalse);
-        // It goes on, to join: the history keeps nothing of it.
-        expect(h.voice.history.calls.value, isEmpty);
-
+        // It goes on, to join.
         h.voice.joinCall('c-maya');
         async.flushMicrotasks();
         expect(h.gateway.types.skip(1), ['CALL_INITIATE', 'CALL_ACCEPT', 'VOICE_JOIN', 'VOICE_SYNC']);
@@ -1583,7 +1554,10 @@ void main() {
       expect(h.voice.call?.initiatorName, 'Maya');
     });
 
-    _voice('a call whose ring window ended goes on: missed here, who is in it shows, and it can be joined', (async, h) {
+    _voice('a call whose ring window ended goes on: it rings here no more, who is in it shows, and it can be joined', (
+      async,
+      h,
+    ) {
       h.gateway.push(incoming('c-team', leo, 'Leo', avatar: 'av-leo'));
       expect(h.voice.call?.initiatorAvatar, 'av-leo');
       // Someone else's answer leaves it ringing here, until its ring window ends.
@@ -1594,8 +1568,6 @@ void main() {
       expect(h.voice.call, isNull);
       expect(h.voice.callsInProgress, {'c-team'});
       expect(h.voice.participants('c-team').map((p) => p.userId), [leo, maya]);
-      final missed = h.voice.history.calls.value.single;
-      expect((missed.title, missed.outcome, missed.outgoing), ('Design crew', CallOutcome.missed, false));
 
       h.voice.joinCall('c-team');
       async.flushMicrotasks();
@@ -1608,7 +1580,6 @@ void main() {
       expect(h.voice.call, isNull);
       expect(h.voice.callsInProgress, {'c-team'});
       expect(h.voice.participants('c-team').single.userId, leo);
-      expect(h.voice.history.calls.value, isEmpty);
 
       // Nobody in it: none shows.
       h.gateway.push(ongoing('c-team', leo, const []));
@@ -1672,7 +1643,6 @@ void main() {
       expect(h.engine.peer.closed, isTrue);
       expect(h.gateway.types, isNot(contains('CALL_LEAVE')));
       expect(h.gateway.types, isNot(contains('VOICE_LEAVE')));
-      expect(h.voice.history.calls.value.single.outcome, CallOutcome.answered);
 
       h.gateway.push(incoming('c-team', leo, 'Leo'));
       h.gateway.push(ended('c-team'));
@@ -1699,7 +1669,6 @@ void main() {
       expect(h.voice.callsInProgress, {'c-maya'});
       expect(h.voice.call, isNull);
       expect(h.gateway.types, ['CALL_INITIATE', 'CALL_CANCEL']);
-      expect(h.voice.history.calls.value.single.outcome, CallOutcome.cancelled);
 
       h.voice.joinCall('c-maya');
       async.flushMicrotasks();
@@ -1807,17 +1776,7 @@ void main() {
     expect(h.gateway.last('VOICE_SYNC'), _sync());
   });
 
-  _voice('signing out leaves voice while the gateway is there to hear it, and forgets the call history', (async, h) {
-    h.gateway.push(
-      const duvet.CallIncomingPayloadEvent(
-        duvet.CallIncomingEvent(conversationId: 'c-leo', initiatorId: FakeRepository.leo, initiatorName: 'Leo'),
-      ),
-    );
-    h.voice.declineCall();
-    async.flushMicrotasks();
-    expect(h.history.data, isNotEmpty);
-    // Another account's, left by a session that ended without signing out.
-    h.history.data['0a0a0a0a-0000-4000-8000-0000000000ff'] = '[]';
+  _voice('signing out leaves voice while the gateway is there to hear it', (async, h) {
     h.voice.joinRoom(_lounge);
     async.flushMicrotasks();
 
@@ -1825,8 +1784,6 @@ void main() {
     async.flushMicrotasks();
     expect(h.gateway.types.last, 'VOICE_LEAVE');
     expect(h.voice.target, isNull);
-    expect(h.voice.history.calls.value, isEmpty);
-    expect(h.history.data, isEmpty);
   });
 
   _voice('signing out says so to the calls: one ringing declined, one placed cancelled, one going on left', (async, h) {
@@ -1858,7 +1815,6 @@ void main() {
     async.flushMicrotasks();
     expect(h.gateway.types.last, 'CALL_LEAVE');
     expect(h.voice.call, isNull);
-    expect(h.history.data, isEmpty);
   });
 
   group('video', () {
@@ -2693,7 +2649,6 @@ void main() {
       final voice = VoiceController(
         repository: repository,
         engine: FakeVoiceEngine(),
-        historyStore: MemoryCallHistoryStore(),
         sounds: Sounds(player: player, ringer: _Ringer()),
         // A ring asks whether Duvet is on screen, which the app's binding says.
         inFront: () => true,
@@ -2710,22 +2665,6 @@ void main() {
       voice.dispose();
       async.flushMicrotasks();
       expect(player.stopped, [Sound.incomingCall]);
-      repository.dispose();
-      async.flushMicrotasks();
-    });
-  });
-
-  test('a session refused at launch forgets the call histories kept on the phone', () {
-    fakeAsync((async) {
-      final repository = FakeRepository(signedIn: false);
-      final store = MemoryCallHistoryStore()..data['0a0a0a0a-0000-4000-8000-0000000000ff'] = '[]';
-      final voice = VoiceController(repository: repository, engine: FakeVoiceEngine(), historyStore: store);
-      repository.restore();
-      // No profile ever came: the server refused the saved session.
-      repository.endSession();
-      async.flushMicrotasks();
-      expect(store.data, isEmpty);
-      voice.dispose();
       repository.dispose();
       async.flushMicrotasks();
     });

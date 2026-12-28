@@ -13,14 +13,12 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:permission_handler/permission_handler.dart' show Permission, PermissionActions, PermissionStatusGetters;
 
 import '../l10n/l10n.dart';
-import 'call_history.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'sounds.dart';
 import 'voice_engine.dart';
 import 'voice_signaling.dart';
 
-export 'call_history.dart' show CallHistory, CallOutcome, CallRecord;
 export 'voice_engine.dart'
     show
         AudioRoute,
@@ -184,7 +182,6 @@ class VoiceController extends ChangeNotifier {
   VoiceController({
     required ChatRepository repository,
     required VoiceEngine engine,
-    required CallHistoryStore historyStore,
     this.joinTimeout = const Duration(seconds: 15),
     this.rejoinWindow = const Duration(minutes: 3),
     this.levelInterval = const Duration(milliseconds: 200),
@@ -203,11 +200,11 @@ class VoiceController extends ChangeNotifier {
        _lifecycle = lifecycle ?? _appLifecycle(),
        _cameraRefused = cameraRefused ?? _cameraPermissionRefused,
        _sounds = sounds,
-       _callNotices = callNotices,
-       history = CallHistory(historyStore) {
+       _callNotices = callNotices {
     _events = _signaling.events.listen(_onEvent);
     _resumes = _signaling.resumes.listen((_) => _onResume());
-    _signedOut = _repository.signedOut.listen((_) => _onSignedOut());
+    // The session ended for good, its gateway still there: voice and calls tell it they leave.
+    _signedOut = _repository.signedOut.listen((_) => _leaveAll());
     _repository.profile.addListener(_onProfile);
     _repository.spaces.addListener(_checkPerms);
     addListener(_followRing);
@@ -295,9 +292,6 @@ class VoiceController extends ChangeNotifier {
 
   /// How often the connection's round trip is measured, as desktop's status bar does.
   final Duration pingInterval;
-
-  /// The calls this device saw.
-  final CallHistory history;
 
   /// Now, by the controller's clock: a call's clock counts from its
   /// [ActiveCall.connectedAt] by it.
@@ -1036,8 +1030,6 @@ class VoiceController extends ChangeNotifier {
     );
   }
 
-  String? _conversationTitle(String id) => _repository.conversations.value.where((c) => c.id == id).firstOrNull?.title;
-
   // ---------------------------------------------------------------------------
   // Joining, as desktop's VoiceChat does
   // ---------------------------------------------------------------------------
@@ -1666,11 +1658,7 @@ class VoiceController extends ChangeNotifier {
     final target = _target;
     if (target == null || data.roomId != target.id) return;
     _teardown(sendLeave: false);
-    final call = _call;
-    if (target is CallVoice && call?.conversationId == target.id) {
-      _record(call!);
-      _call = null;
-    }
+    if (target is CallVoice && _call?.conversationId == target.id) _call = null;
     _notice(switch (data.reason) {
       'permissions' => deviceL10n.callVoiceRoomLost,
       'disconnected' => deviceL10n.callModeratorDisconnected,
@@ -1727,7 +1715,6 @@ class VoiceController extends ChangeNotifier {
       _answerHeard = false;
     } else if (current.conversationId != data.conversationId) {
       // One call at a time: another one doesn't ring here, but it's missed.
-      _record(call);
       _notice(deviceL10n.callMissedFrom(data.initiatorName));
     }
     notifyListeners();
@@ -1809,11 +1796,7 @@ class VoiceController extends ChangeNotifier {
     _calls = {..._calls, data.conversationId};
     _states.ongoing(data);
     _keepWatching();
-    if (_call case final c? when c.phase == CallPhase.ringing && c.conversationId == data.conversationId) {
-      // Answered on none of the user's devices: missed.
-      _record(c);
-      _call = null;
-    }
+    if (_call case final c? when c.phase == CallPhase.ringing && c.conversationId == data.conversationId) _call = null;
     notifyListeners();
   }
 
@@ -1828,35 +1811,11 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // The call ended without the user: kept in the history, its voice left.
+  // The call ended without the user: its voice is left.
   void _callOver(ActiveCall call) {
-    _record(call);
     // Its voice, or, for one placed that nobody answered, its microphone.
     if (_target == CallVoice(call.conversationId) || _target == null) _teardown(sendLeave: false);
     _call = null;
-  }
-
-  void _record(ActiveCall call, [CallOutcome? outcome]) {
-    final connectedAt = call.connectedAt;
-    final o =
-        outcome ??
-        switch (call.phase) {
-          CallPhase.ringing => CallOutcome.missed,
-          CallPhase.calling => CallOutcome.unanswered,
-          CallPhase.connected => connectedAt == null ? CallOutcome.failed : CallOutcome.answered,
-        };
-    history.add(
-      CallRecord(
-        conversationId: call.conversationId,
-        title:
-            _conversationTitle(call.conversationId) ??
-            (call.outgoing ? deviceL10n.callFallbackTitle : call.initiatorName),
-        outgoing: call.outgoing,
-        outcome: o,
-        at: call.startedAt,
-        duration: o == CallOutcome.answered && connectedAt != null ? _now().difference(connectedAt) : null,
-      ),
-    );
   }
 
   /// Rings [conversationId]'s members. The caller's voice joins once one of
@@ -2007,7 +1966,6 @@ class VoiceController extends ChangeNotifier {
     // Offline it goes nowhere: the call rings out on the user's other devices, as the gateway takes a dropped session
     // for no answer while the call rings it (it may ring the phone through its notification).
     _signaling.declineCall(call.conversationId);
-    _record(call, CallOutcome.declined);
     _call = null;
     notifyListeners();
   }
@@ -2033,13 +1991,11 @@ class VoiceController extends ChangeNotifier {
         // into a call going on, which joined it: then the CALL_ACCEPTED of
         // this user that follows shows it again (see [_onAccepted]).
         if (_signaling.cancelCall(call.conversationId)) _cancelledIn = call.conversationId;
-        _record(call, CallOutcome.cancelled);
         _calls = {..._calls}..remove(call.conversationId);
         // The microphone opened for it.
         if (_target == null) _teardown(sendLeave: false);
       case CallPhase.connected:
         _signaling.leaveCall(call.conversationId);
-        _record(call);
         if (_target == CallVoice(call.conversationId)) _teardown(sendLeave: false);
     }
     _call = null;
@@ -2297,14 +2253,6 @@ class VoiceController extends ChangeNotifier {
     }
   }
 
-  // The session ended for good, its gateway still there: voice and calls tell
-  // it they leave, and every call history kept on the phone goes, first, so
-  // what ends now isn't kept either.
-  void _onSignedOut() {
-    unawaited(history.close(forget: true));
-    _leaveAll();
-  }
-
   void _onProfile() {
     final me = _repository.profile.value?.id;
     if (me == _me) return;
@@ -2324,10 +2272,8 @@ class VoiceController extends ChangeNotifier {
       _deafened = false;
       _incomingVideo = true;
       _cameraDevice = null;
-      unawaited(history.close(forget: me == null));
       notifyListeners();
     }
-    if (me != null) unawaited(history.load(me));
   }
 
   @override
@@ -2345,7 +2291,6 @@ class VoiceController extends ChangeNotifier {
     levels.dispose();
     ping.dispose();
     _remoteVideos.dispose();
-    history.dispose();
     super.dispose();
   }
 }

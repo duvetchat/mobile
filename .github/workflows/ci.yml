@@ -42,7 +42,8 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' }}
       - name: Dependencies
         working-directory: mobile
-        run: flutter pub get
+        # pubspec.lock's versions, or a failure when pubspec.yaml asks for others.
+        run: flutter pub get --enforce-lockfile
       - name: Analyze
         working-directory: mobile
         run: flutter analyze
@@ -124,7 +125,8 @@ jobs:
           cache: true
       - name: Dependencies
         working-directory: mobile
-        run: flutter pub get
+        # pubspec.lock's versions, or a failure when pubspec.yaml asks for others.
+        run: flutter pub get --enforce-lockfile
       # The plugins come through Swift Package Manager, Flutter's default: the project has no Podfile.
       - name: Build
         working-directory: mobile

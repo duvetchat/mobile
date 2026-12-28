@@ -9,7 +9,6 @@ import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:duvet/data/cache.dart';
-import 'package:duvet/data/call_history.dart';
 import 'package:duvet/data/duvet_repository.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
@@ -426,12 +425,7 @@ void main() {
     () async {
       gateway.sendsSpace = true;
       await signIn();
-      final voice = VoiceController(
-        repository: repository,
-        engine: FakeVoiceEngine(),
-        historyStore: MemoryCallHistoryStore(),
-        inFront: () => true,
-      );
+      final voice = VoiceController(repository: repository, engine: FakeVoiceEngine(), inFront: () => true);
       addTearDown(voice.dispose);
       await voice.joinRoom(
         const Room(id: 'r-voice', spaceId: 's-1', name: 'lounge', kind: RoomKind.voice, position: 0),
@@ -452,12 +446,7 @@ void main() {
   test('a session taken up from the store connects a new gateway, where voice joins again', () async {
     gateway.sendsSpace = true;
     await signIn();
-    final voice = VoiceController(
-      repository: repository,
-      engine: FakeVoiceEngine(),
-      historyStore: MemoryCallHistoryStore(),
-      inFront: () => true,
-    );
+    final voice = VoiceController(repository: repository, engine: FakeVoiceEngine(), inFront: () => true);
     addTearDown(voice.dispose);
     await voice.joinRoom(const Room(id: 'r-voice', spaceId: 's-1', name: 'lounge', kind: RoomKind.voice, position: 0));
     await _until(() => gateway.received.contains((1, 'VOICE_JOIN')));
@@ -479,12 +468,7 @@ void main() {
     'a call placed just as the socket dropped is placed again once the session resumes, unless the gateway had it',
     () async {
       await signIn();
-      final voice = VoiceController(
-        repository: repository,
-        engine: FakeVoiceEngine(),
-        historyStore: MemoryCallHistoryStore(),
-        inFront: () => true,
-      );
+      final voice = VoiceController(repository: repository, engine: FakeVoiceEngine(), inFront: () => true);
       addTearDown(voice.dispose);
       int placed() => gateway.received.where((r) => r.$2 == 'CALL_INITIATE').length;
 

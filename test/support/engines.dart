@@ -700,6 +700,46 @@ Future<duvet.DirectMessage> sentByHand(
   return message;
 }
 
+/// A day of the conversation backed up by hand, for one that goes on yet, which the device's engine leaves: its segment
+/// as its core builds it without the [deleted] messages, confirmed once the API took it. A copy the API has of the day
+/// already (the engine's own, when a UTC midnight passed since: #437) is taken in first, and the day built again in its
+/// place, as the engine does with one it doesn't know (Backups._uploadDay).
+Future<void> backUpByHand(
+  CoreHost host,
+  duvet.E2eApi api,
+  String conversation,
+  String day,
+  List<String> deleted,
+) async {
+  String? replaces;
+  for (var round = 1; ; round++) {
+    final built = await host.handle<Map<String, Object?>>({
+      'cmd': 'backup_segment',
+      'conversation_id': conversation,
+      'day': day,
+      'deleted': deleted,
+    });
+    try {
+      await api.putSegment(conversation, day, base64Decode(built['data']! as String), replaces: replaces);
+    } on duvet.DuvetApiException catch (error) {
+      final current = error.statusCode == 409 ? (jsonDecode(error.body!) as Map)['current'] : null;
+      if (current is! String || round >= 3) rethrow;
+      replaces = current;
+      final copy = await api.segment(current);
+      await host.handle<Object?>({'cmd': 'backup_import', 'data': base64Encode(copy), 'deleted': deleted});
+      continue;
+    }
+    await host.handle<Object?>({
+      'cmd': 'backup_uploaded',
+      'conversation_id': conversation,
+      'day': day,
+      'complete': built['complete'],
+      'version': built['version'],
+    });
+    return;
+  }
+}
+
 /// The device's engine stopped, and its core opened again, for commits by hand.
 Future<void> stoppedByHand(TestDevice device) async {
   await device.engine.stop();

@@ -75,7 +75,8 @@ jobs:
           channel: stable
       - name: Dependencies
         working-directory: mobile
-        run: flutter pub get
+        # The versions CI tested, pubspec.lock's.
+        run: flutter pub get --enforce-lockfile
       # Always: an APK signed with the debug key wouldn't install over the app, and the script stops without the key.
       - name: Release key
         env:

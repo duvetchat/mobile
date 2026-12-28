@@ -117,6 +117,8 @@ app.*.symbols
 !**/ios/**/default.perspectivev3
 !/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
 !/dev/ci/**/Gemfile.lock
+# The app's: the version of every package its builds take (README, Dependencies).
+!/pubspec.lock
 
 # Device QA output: screenshots, UI dumps and logs from a real phone
 android-qa-output/
