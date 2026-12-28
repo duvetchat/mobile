@@ -549,6 +549,8 @@ Map<String, Object?> messageToJson(ChatMessage m) => {
       'command': ?i.command,
       'interactedMessageId': ?i.interactedMessageId,
     },
+  if (m.forwardedFrom case final f?)
+    'forwardedFrom': {'messageId': f.messageId, 'roomId': f.roomId, 'spaceId': f.spaceId, 'authorId': ?f.authorId},
   if (m.rawComponents.isNotEmpty) 'components': m.rawComponents,
   'stickerUrl': m.stickerUrl,
   'defaultStickerId': ?m.defaultStickerId,
@@ -643,6 +645,16 @@ ChatMessage messageFromJson(Map<String, Object?> j) => ChatMessage(
       command: i['command'] as String?,
       interactedMessageId: i['interactedMessageId'] as String?,
     ),
+    _ => null,
+  },
+  forwardedFrom: switch (j['forwardedFrom']) {
+    {'messageId': final String messageId, 'roomId': final String roomId, 'spaceId': final String spaceId} && final f =>
+      ForwardOrigin(
+        messageId: messageId,
+        roomId: roomId,
+        spaceId: spaceId,
+        authorId: (f as Map)['authorId'] as String?,
+      ),
     _ => null,
   },
   components: componentsFromJson([

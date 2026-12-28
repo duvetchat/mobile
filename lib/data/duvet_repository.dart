@@ -25,6 +25,7 @@ import 'links.dart' show duvetDomain;
 import 'cache.dart';
 import 'call_notices.dart';
 import 'default_stickers.dart';
+import 'favourites.dart';
 import 'images.dart' show clearImageCache, prefetchImages;
 import 'message_tokens.dart';
 import 'models.dart';
@@ -213,6 +214,9 @@ class DuvetRepository implements ChatRepository {
   String? nameOf(String userId) => _names[userId];
 
   @override
+  String? nameInSpace(String userId, String spaceId) => _nicknames[spaceId]?[userId] ?? _names[userId];
+
+  @override
   String? emojiNameOf(String emojiId) => _emojiNames[emojiId];
 
   // A room the user may see, by name; null for one hidden or gone.
@@ -374,6 +378,8 @@ class DuvetRepository implements ChatRepository {
   final ValueNotifier<Map<String, int>> mentions = ValueNotifier(const {});
   @override
   final ValueNotifier<Map<String, NotificationLevel>> notificationLevels = ValueNotifier(const {});
+  @override
+  final Favourites favourites = Favourites();
   @override
   final drafts = <String, ChatDraft>{};
 
@@ -824,6 +830,7 @@ class DuvetRepository implements ChatRepository {
     mentions.value = const {};
     _levelsChangedMeanwhile = null;
     notificationLevels.value = const {};
+    favourites.clear();
     _forgetMentionNotices();
     _voiceSignaling.detach();
     // Destroying the gateway closes the REST client's HTTP client too.
@@ -1660,6 +1667,7 @@ class DuvetRepository implements ChatRepository {
     required Sticker? sticker,
     required String? replyTo,
     required bool? mentionReplied,
+    bool mentionsNobody = false,
     List<FileToSeal> files = const [],
     void Function(int sent, int total)? onProgress,
     Future<void>? cancel,
@@ -1670,11 +1678,13 @@ class DuvetRepository implements ChatRepository {
       if (tooLargeToSend(sizes, fileLimit: await _sealedLimit())) throw const UploadTooLarge();
     }
     cancel?.then((_) async {
+      final letGo = _cancelled[nonce] = engine.discardMessage(conversationId, nonce);
       try {
-        await engine.discardMessage(conversationId, nonce);
+        if (await letGo != null) return;
       } catch (error) {
         debugPrint("e2e: a cancelled upload's message wasn't let go: $error");
       }
+      _cancelled.remove(nonce);
     });
     return _sentMessage(
       conversationId,
@@ -1688,12 +1698,17 @@ class DuvetRepository implements ChatRepository {
           mentionReplied: mentionReplied,
           stickerAttachmentId: sticker?.sendId,
           files: files,
+          mentionsNobody: mentionsNobody,
         ),
         onProgress: onProgress,
         cancel: cancel,
       ),
     );
   }
+
+  /// The cancelled uploads' messages let go of, by nonce, while they are and once one turns out to have gone: the
+  /// engine tells it once, and [discard] may ask after it.
+  final _cancelled = <String, Future<String?>>{};
 
   /// Why nothing can be sent in the conversation now, as its state bar says it; else the device isn't ready.
   String _cannotSendIn(String conversationId) {
@@ -1844,14 +1859,15 @@ class DuvetRepository implements ChatRepository {
   }
 
   @override
-  Future<void> discard(ChatTarget target, String nonce) async {
-    if (target is! ConversationTarget) return;
-    final went = await _engine?.discardMessage(target.conversationId, nonce);
-    if (went == null) return;
+  Future<bool> discard(ChatTarget target, String nonce) async {
+    if (target is! ConversationTarget) return false;
+    final went = await (_cancelled.remove(nonce) ?? _engine?.discardMessage(target.conversationId, nonce));
+    if (went == null) return false;
     // It went after all, its answer and its event lost: the API's copy shows in its place, under the nonce the person
     // sent it with (M5 of task 17's review).
     final copy = await fetchMessage(target, went);
     _emitMessage((target.conversationId, MessageCreated(copy.copyWith(nonce: nonce))));
+    return true;
   }
 
   @override
@@ -2079,6 +2095,7 @@ class DuvetRepository implements ChatRepository {
             }, onError: (Object e) => debugPrint('mentions: $e')),
           );
           unawaited(_loadNotificationLevels());
+          unawaited(_loadFavourites());
           // The friends and the requests, as the desktop fetches them on each
           // READY; FRIEND_* events keep them current.
           unawaited(_reloadFriends());
@@ -2389,14 +2406,20 @@ class DuvetRepository implements ChatRepository {
             if (e.key != data.userId) e.key: e.value,
           if (data.activities.isNotEmpty) data.userId: data.activities,
         };
-      case duvet.SpaceEmojiCreatedEvent() || duvet.SpaceEmojiUpdatedEvent() || duvet.SpaceEmojiDeletedEvent():
+      case duvet.SpaceEmojiCreatedEvent() || duvet.SpaceEmojiUpdatedEvent():
         _emojis = null;
+      case duvet.SpaceEmojiDeletedEvent(:final data):
+        _emojis = null;
+        favourites.gone(data.id);
       case duvet.SpaceBanAddedEvent(:final data):
         _bansChanged.add(data.spaceId);
       case duvet.SpaceBanRemovedEvent(:final data):
         _bansChanged.add(data.spaceId);
-      case duvet.SpaceStickerCreatedEvent() || duvet.SpaceStickerUpdatedEvent() || duvet.SpaceStickerDeletedEvent():
+      case duvet.SpaceStickerCreatedEvent() || duvet.SpaceStickerUpdatedEvent():
         _stickers = null;
+      case duvet.SpaceStickerDeletedEvent(:final data):
+        _stickers = null;
+        favourites.gone(data.id);
       case duvet.SpaceMemberAddedEvent(:final data):
         _spaceMembers.clear();
         if (data.userId case final userId?) {
@@ -2475,6 +2498,11 @@ class DuvetRepository implements ChatRepository {
           final level? => {...notificationLevels.value, data.targetId: level},
           null => {...notificationLevels.value}..remove(data.targetId),
         };
+
+      case duvet.FavouriteAddedEvent(:final data):
+        if (_favourite(data) case final favourite?) favourites.heard(favourite, add: true);
+      case duvet.FavouriteRemovedEvent(:final data):
+        if (_favouriteKind(data.kind) case final kind?) favourites.heard(Favourite(kind, data.target), add: false);
 
       default:
     }
@@ -3799,6 +3827,7 @@ class DuvetRepository implements ChatRepository {
     Sticker? sticker,
     String? replyTo,
     bool? mentionRepliedUser,
+    bool mentionsNobody = false,
     void Function(double progress)? onProgress,
     Future<void>? cancel,
   }) async {
@@ -3815,6 +3844,7 @@ class DuvetRepository implements ChatRepository {
           sticker: sticker,
           replyTo: replyTo,
           mentionReplied: mentionRepliedUser,
+          mentionsNobody: mentionsNobody,
           files: [for (final f in files) await _toSeal(f)],
           onProgress: files.isEmpty ? null : progress,
           cancel: files.isEmpty ? null : cancel,
@@ -3835,6 +3865,29 @@ class DuvetRepository implements ChatRepository {
           debugPrint('upload link: $e');
         }
       }
+    }
+  }
+
+  @override
+  Future<ChatMessage> forward(
+    RoomTarget target, {
+    required RoomTarget from,
+    required String messageId,
+    required String nonce,
+  }) async {
+    try {
+      return await _call(
+        (api) => api.forwardMessage(target.roomId, fromRoomId: from.roomId, messageId: messageId, nonce: nonce),
+      ).then(_roomMessage);
+    } on duvet.DuvetApiException catch (e) {
+      final reason = _refusal(e);
+      if (reason == null) rethrow;
+      // The original deleted meanwhile, or its room no longer the user's to view.
+      final gone = const {
+        'Forwarded message not found',
+        "You don't have permission to view the forwarded message",
+      }.contains(reason);
+      throw ActionFailed(gone ? deviceL10n.chatMessageGone : reason);
     }
   }
 
@@ -6341,8 +6394,7 @@ class DuvetRepository implements ChatRepository {
     final pending = _emojis ??= _call((api) => api.listMyEmojis()).then(
       (list) => [
         for (final e in list)
-          if (e.deletedAt == null)
-            CustomEmoji(id: e.id, name: e.name, url: attachmentUrl(e.attachmentId), spaceId: e.spaceId),
+          if (e.deletedAt == null) _customEmoji(e),
       ],
     );
     try {
@@ -6357,6 +6409,17 @@ class DuvetRepository implements ChatRepository {
     }
   }
 
+  CustomEmoji _customEmoji(duvet.SpaceEmoji e) =>
+      CustomEmoji(id: e.id, name: e.name, url: attachmentUrl(e.attachmentId), spaceId: e.spaceId);
+
+  Sticker _spaceSticker(duvet.SpaceSticker s) => Sticker(
+    id: s.id,
+    name: s.name,
+    attachmentId: s.attachmentId,
+    url: attachmentUrl(s.attachmentId),
+    spaceId: s.spaceId,
+  );
+
   @override
   Future<List<Sticker>> stickers() async {
     // The default ones are a list of their own: one that failed is asked for again alone, the Spaces' kept meanwhile.
@@ -6364,14 +6427,7 @@ class DuvetRepository implements ChatRepository {
     final pending = _stickers ??= _call((api) => api.listMyStickers()).then(
       (list) => [
         for (final s in list)
-          if (s.deletedAt == null)
-            Sticker(
-              id: s.id,
-              name: s.name,
-              attachmentId: s.attachmentId,
-              url: attachmentUrl(s.attachmentId),
-              spaceId: s.spaceId,
-            ),
+          if (s.deletedAt == null) _spaceSticker(s),
       ],
     );
     try {
@@ -6609,6 +6665,75 @@ class DuvetRepository implements ChatRepository {
     }
   }
 
+  // READY's load of the user's favourites. One that fails keeps those the app had: none at first, as with an API from
+  // before them, whose answer is a 404.
+  Future<void> _loadFavourites() async {
+    final ask = favourites.asked();
+    try {
+      final list = await _call((api) => api.getFavourites());
+      favourites.loaded(ask, [for (final f in list) ?_favourite(f)]);
+    } catch (e) {
+      debugPrint('favourites: $e');
+    }
+  }
+
+  @override
+  Future<void> setFavourite(Favourite favourite, {required bool add}) {
+    final kind = switch (favourite.kind) {
+      FavouriteKind.emoji => duvet.FavouriteKind.unicodeEmoji,
+      FavouriteKind.customEmoji => duvet.FavouriteKind.customEmoji,
+      FavouriteKind.sticker => duvet.FavouriteKind.sticker,
+      FavouriteKind.defaultSticker => duvet.FavouriteKind.defaultSticker,
+    };
+    return favourites.change(
+      favourite,
+      add: add,
+      send: () async {
+        try {
+          return await _explained((api) async {
+            if (add) return _favourite(await api.addFavourite(kind, favourite.target));
+            await api.removeFavourite(kind, favourite.target);
+            return null;
+          });
+        } on ActionFailed catch (e) {
+          throw switch (_favouritesFull.firstMatch(e.message)) {
+            final full? => ActionFailed(deviceL10n.mediaFavouritesFull(full[2]!, int.parse(full[1]!))),
+            null => e,
+          };
+        }
+      },
+    );
+  }
+
+  // The API's refusal of one favourite too many, which the app says in its own words: its language and its spelling.
+  static final _favouritesFull = RegExp(r'^You have (\d+) favourite (emojis|stickers) already');
+
+  // A kind a later server adds is none the app can show.
+  static FavouriteKind? _favouriteKind(duvet.FavouriteKind kind) => switch (kind) {
+    duvet.FavouriteKind.unicodeEmoji => FavouriteKind.emoji,
+    duvet.FavouriteKind.customEmoji => FavouriteKind.customEmoji,
+    duvet.FavouriteKind.sticker => FavouriteKind.sticker,
+    duvet.FavouriteKind.defaultSticker => FavouriteKind.defaultSticker,
+    _ => null,
+  };
+
+  Favourite? _favourite(duvet.Favourite f) => switch (_favouriteKind(f.kind)) {
+    final kind? => Favourite(
+      kind,
+      f.target,
+      addedAt: f.createdAt,
+      emoji: switch (f.emoji) {
+        final e? => _customEmoji(e),
+        null => null,
+      },
+      sticker: switch (f.sticker) {
+        final s? => _spaceSticker(s),
+        null => null,
+      },
+    ),
+    null => null,
+  };
+
   // A server's level; one a later server adds notifies of every message, as a level it can't name.
   static NotificationLevel _level(duvet.NotificationLevel level) => switch (level) {
     duvet.NotificationLevel.mentions => NotificationLevel.mentions,
@@ -6643,6 +6768,10 @@ class DuvetRepository implements ChatRepository {
         command: i.name,
         interactedMessageId: i.interactedMessageId,
       ),
+      null => null,
+    },
+    forwardedFrom: switch (m.forwardedFrom) {
+      final f? => ForwardOrigin(messageId: f.messageId, roomId: f.roomId, spaceId: f.spaceId, authorId: f.authorId),
       null => null,
     },
     attachments: _attachments(m.attachments),

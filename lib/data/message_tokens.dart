@@ -70,3 +70,9 @@ Set<String> mentionedIn(String content) => {
   for (final t in tokenize(content))
     if (t is MentionToken) t.userId,
 };
+
+/// The IDs of the custom emoji [content] has, each once.
+Set<String> customEmojisIn(String content) => {
+  for (final t in tokenize(content))
+    if (t is EmojiToken) t.emojiId,
+};

@@ -157,6 +157,32 @@ void main() {
     timeout: _slow,
   );
 
+  // A forwarded message's copy (#287): its words were for the chat it comes from.
+  test(
+    'a_message_that_mentions_nobody_names_no_mention,_sent_again_after_a_restart_too',
+    () async {
+      final (:fake, ana: _, :bo, :a, :b, :conversation, :seen, :aClient) = await _dm();
+      final text = 'as I told <@$bo>';
+      Outgoing copy() => Outgoing(conversationId: conversation, nonce: uuidv4(), text: text, mentionsNobody: true);
+      final sent = (await a.engine.sendMessage(copy()))!;
+      expect(_posts(seen, conversation).single['mentions'], anyOf(isNull, isEmpty));
+      await until(() async => await _textOn(b, conversation, sent.id) == text);
+
+      // Kept with what waits: the app closed before it went.
+      fake.cutRequest((method: 'POST', path: _messagesPath(conversation)));
+      await _refused(a.engine.sendMessage(copy()));
+      final before = _posts(seen, conversation).length;
+      final again = await restarted(fake, a, client: aClient);
+      await until(() async => (await _nonces(again, conversation)).isEmpty);
+      expect(_posts(seen, conversation), hasLength(greaterThan(before)));
+      expect(_posts(seen, conversation).last['mentions'], anyOf(isNull, isEmpty));
+      await again.engine.stop();
+      await b.engine.stop();
+    },
+    skip: noCore,
+    timeout: _slow,
+  );
+
   test(
     'a_message_cut_before_its_answer_is_sent_again_with_the_same_bytes',
     () async {

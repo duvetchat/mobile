@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:duvet/data/cache.dart';
 import 'package:duvet/data/duvet_repository.dart';
+import 'package:duvet/data/favourites.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
 import 'package:duvet/data/session_store.dart';
@@ -177,6 +178,9 @@ void main() {
   /// The newest message of `r-general`.
   late Map<String, dynamic> roomNewest;
 
+  /// What a send there is refused with, while set.
+  http.Response? roomSendRefusal;
+
   /// How many times the session was renewed: each gives `access-N` and
   /// `refresh-N`, from 2.
   late int refreshes;
@@ -221,6 +225,12 @@ void main() {
 
   /// While set, holds the levels' answer, as it was when asked.
   Completer<void>? holdLevels;
+
+  /// The favourites the API has for the user, as it lists them; null for an API from before them.
+  late List<Map<String, dynamic>>? savedFavourites;
+
+  /// What a favourite's change is refused with, while set.
+  http.Response? favouriteRefusal;
   // An API since api#63 gives the friends list their banners.
   late bool friendBanners;
   // Leo's entry in the friends list carries his public profile, with its bio.
@@ -269,6 +279,7 @@ void main() {
     bio = '';
     deleteReply = http.Response('', 204);
     roomNewest = _roomMessage('last', 'newest');
+    roomSendRefusal = null;
     refreshes = 0;
     renewed = {};
     renewalAnswersLost = 0;
@@ -284,6 +295,8 @@ void main() {
     mayaPlatformsInConversation = null;
     friendPlatforms = {};
     savedLevels = [];
+    savedFavourites = null;
+    favouriteRefusal = null;
     holdLevels = null;
     friendBanners = false;
     friendBios = false;
@@ -330,6 +343,18 @@ void main() {
         final answer = jsonEncode(savedLevels);
         if (holdLevels case final hold?) await hold.future;
         return http.Response(answer, 200, headers: {'content-type': 'application/json'});
+      }
+      if (request.url.path.startsWith('/api/users/@me/favourites') && savedFavourites != null) {
+        return switch ((request.method, request.url.pathSegments.skip(4).toList())) {
+          ('GET', []) => http.Response(jsonEncode(savedFavourites), 200, headers: {'content-type': 'application/json'}),
+          _ when favouriteRefusal != null => favouriteRefusal!,
+          ('PUT', [final kind, final target]) => http.Response(
+            jsonEncode({'kind': int.parse(kind), 'target': target, 'created_at': _at, 'emoji': null, 'sticker': null}),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+          _ => http.Response('', 204),
+        };
       }
       final json = switch ((request.method, request.url.path)) {
         ('POST', '/api/auth/login') => {'token': 'access-1', 'session_token': 'refresh-1'},
@@ -503,7 +528,7 @@ void main() {
           {..._command, ...jsonDecode(request.body) as Map<String, dynamic>, 'id': 'cmd-1'},
         ('DELETE', '/api/users/@me/teams/t-1/applications/a-1/commands/cmd-1') => http.Response('', 204),
         ('GET', '/api/rooms/r-general/messages') => [roomNewest],
-        ('POST', '/api/rooms/r-general/messages') => roomNewest,
+        ('POST', '/api/rooms/r-general/messages') => roomSendRefusal ?? roomNewest,
         ('GET', '/api/spaces/s-1/commands') => {
           'applications': [
             {
@@ -3026,6 +3051,53 @@ void main() {
       expect(quiet['allowed_mentions'], {'replied_user': false});
     });
 
+    test('a room\'s message is forwarded by the API, and the forward says where it came from', () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+      const other = RoomTarget(spaceId: 's-2', roomId: 'r-2');
+      final original = {'message_id': '7', 'room_id': 'r-2', 'space_id': 's-2', 'author_id': _leo};
+      Map<String, dynamic> message(String content) => {..._roomMessage('8', content), 'room_id': 'r-general'};
+      roomNewest = {...message('copied'), 'forwarded_from': original};
+      final forward = await repository.forward(general, from: other, messageId: '7', nonce: 'n1');
+      expect(jsonDecode(requests.lastWhere((r) => r.method == 'POST').body), {
+        'forward': {'room_id': 'r-2', 'message_id': '7'},
+        'nonce': 'n1',
+      });
+      final from = forward.forwardedFrom!;
+      expect((from.messageId, from.roomId, from.spaceId, from.authorId), ('7', 'r-2', 's-2', _leo));
+
+      // Its events say it too, but an update's doesn't: it stays what it was.
+      final events = <MessageEvent>[];
+      final sub = repository.messageEvents(general).listen(events.add);
+      addTearDown(sub.cancel);
+      repository.handleEvent(_event('MESSAGE_CREATE', roomNewest));
+      repository.handleEvent(_event('MESSAGE_UPDATE', message('copied')));
+      await pumpEventQueue();
+      final created = (events.first as MessageCreated).message;
+      expect(created.forwardedFrom?.messageId, '7');
+      expect(created.updatedBy((events.last as MessageUpdated).message).forwardedFrom?.messageId, '7');
+
+      // And the copy kept on the device.
+      final kept = messageFromJson(jsonDecode(jsonEncode(messageToJson(created))) as Map<String, Object?>);
+      final origin = kept.forwardedFrom!;
+      expect((origin.messageId, origin.roomId, origin.spaceId, origin.authorId), ('7', 'r-2', 's-2', _leo));
+    });
+
+    test('a forward the API refuses says why, and one whose message is gone, that', () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+      Future<ChatMessage> forward() => repository.forward(general, from: general, messageId: '7', nonce: 'n1');
+      Matcher says(String words) => throwsA(isA<ActionFailed>().having((e) => e.message, 'message', words));
+      http.Response refusal(int status, String why) => http.Response(jsonEncode({'error': why}), status);
+
+      roomSendRefusal = refusal(403, "you don't have permission to send messages in this room");
+      await expectLater(forward(), says("You don't have permission to send messages in this room"));
+      roomSendRefusal = refusal(404, 'forwarded message not found');
+      await expectLater(forward(), says('That message is gone'));
+      roomSendRefusal = refusal(403, "you don't have permission to view the forwarded message");
+      await expectLater(forward(), says('That message is gone'));
+    });
+
     test('a search sends the desktop\'s filters and a cursor, and answers the total', () async {
       await repository.logIn('gaby@duvet.chat', 'secret');
       final query = SearchQuery(
@@ -3619,6 +3691,118 @@ void main() {
         repository.setNotificationLevel('s-gone', NotificationTarget.space, null),
         throwsA(isA<ActionFailed>().having((e) => e.message, 'message', 'No connection. Check it and try again.')),
       );
+    });
+  });
+
+  // The emojis and stickers the user keeps at hand (mobile#503), which the account has.
+  group('favourites', () {
+    Map<String, dynamic> saved(int kind, String target, {Map<String, dynamic>? emoji, Map<String, dynamic>? sticker}) =>
+        {'kind': kind, 'target': target, 'created_at': _at, 'emoji': emoji, 'sticker': sticker};
+    Future<void> ready() async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      repository.handleEvent(_event('READY', {'user': _user(_me, 'gaby'), 'sessionToken': 'ws'}));
+      await pumpEventQueue();
+    }
+
+    List<String>? keys() => repository.favourites.value?.map((f) => f.key).toList();
+    Iterable<String> sent() =>
+        requests.where((r) => r.url.path.contains('/favourites/')).map((r) => '${r.method} ${r.url.path}');
+
+    test('READY loads each kind, a Space\'s emoji and sticker as they are now', () async {
+      savedFavourites = [
+        saved(0, '❤️'),
+        saved(1, 'e-9', emoji: _asset('e-9', 's-9', 'cake', 'f-9')),
+        saved(2, 'k-1', sticker: _asset('k-1', 's-2', 'shelf', 'f-3')),
+        saved(3, 'ghost/wave'),
+        // Deleted; and a kind a later API adds, which the app has nothing to show for.
+        saved(1, 'e-gone'),
+        saved(9, 'x'),
+      ];
+      await ready();
+      final [heart, cake, shelf, wave, gone] = repository.favourites.value!;
+      expect((heart.kind, heart.target, heart.addedAt), (FavouriteKind.emoji, '❤️', DateTime.parse(_at)));
+      expect((cake.kind, cake.emoji?.name, cake.emoji?.spaceId), (FavouriteKind.customEmoji, 'cake', 's-9'));
+      expect(cake.emoji?.url, endsWith('/attachments/f-9'));
+      expect((shelf.kind, shelf.target, shelf.sticker?.attachmentId), (FavouriteKind.sticker, 'k-1', 'f-3'));
+      expect((wave.kind, wave.target), (FavouriteKind.defaultSticker, 'ghost/wave'));
+      expect((gone.target, gone.emoji), ('e-gone', null));
+    });
+
+    test('an API from before them leaves them unknown', () async {
+      await ready();
+      expect(requests.where((r) => r.url.path == '/api/users/@me/favourites'), hasLength(1));
+      expect(repository.favourites.value, isNull);
+    });
+
+    test('FAVOURITE_ADD and FAVOURITE_REMOVE keep them current', () async {
+      savedFavourites = [saved(0, '👍')];
+      await ready();
+      repository.handleEvent(_event('FAVOURITE_ADD', saved(3, 'ghost/wave')));
+      expect(keys(), ['0:👍', '3:ghost/wave']);
+      repository.handleEvent(_event('FAVOURITE_REMOVE', {'kind': 0, 'target': '👍'}));
+      expect(keys(), ['3:ghost/wave']);
+    });
+
+    test('a Space\'s emoji or sticker deleted leaves its favourite, with nothing to show', () async {
+      savedFavourites = [
+        saved(1, 'e-1', emoji: _asset('e-1', 's-1', 'party', 'f-1')),
+        saved(2, 'k-1', sticker: _asset('k-1', 's-2', 'shelf', 'f-3')),
+      ];
+      await ready();
+      repository.handleEvent(_event('SPACE_EMOJI_DELETE', {'id': 'e-1', 'space_id': 's-1'}));
+      repository.handleEvent(_event('SPACE_STICKER_DELETE', {'id': 'k-1', 'space_id': 's-2'}));
+      expect(keys(), ['1:e-1', '2:k-1']);
+      expect([for (final f in repository.favourites.value!) f.emoji ?? f.sticker], [null, null]);
+    });
+
+    test('a change goes to the API by its kind, a Space\'s sticker by its own ID', () async {
+      savedFavourites = [];
+      await ready();
+      final shelf = (await repository.stickers()).firstWhere((s) => s.name == 'shelf');
+      expect((shelf.id, shelf.attachmentId), ('k-1', 'f-3'));
+      await repository.setFavourite(const Favourite.ofEmoji('👍'), add: true);
+      await repository.setFavourite(Favourite.ofSticker(shelf), add: true);
+      await repository.setFavourite(const Favourite(FavouriteKind.defaultSticker, 'ghost/wave'), add: true);
+      await repository.setFavourite(const Favourite.ofEmoji('👍'), add: false);
+      expect(sent(), [
+        'PUT /api/users/@me/favourites/0/%F0%9F%91%8D',
+        'PUT /api/users/@me/favourites/2/k-1',
+        'PUT /api/users/@me/favourites/3/ghost%2Fwave',
+        'DELETE /api/users/@me/favourites/0/%F0%9F%91%8D',
+      ]);
+      expect(keys(), ['2:k-1', '3:ghost/wave']);
+    });
+
+    test('one too many says so in the app\'s words, any other refusal in the API\'s, and it goes back', () async {
+      savedFavourites = [];
+      await ready();
+      http.Response refusal(int status, String error) =>
+          http.Response(jsonEncode({'error': error}), status, headers: {'content-type': 'application/json'});
+      Matcher says(String message) => throwsA(isA<ActionFailed>().having((e) => e.message, 'message', message));
+      favouriteRefusal = refusal(400, 'you have 200 favourite emojis already, remove one first');
+      await expectLater(
+        repository.setFavourite(const Favourite.ofEmoji('👍'), add: true),
+        says('You have 200 favorite emojis already, remove one first'),
+      );
+      favouriteRefusal = refusal(400, 'you have 100 favourite stickers already, remove one first');
+      await expectLater(
+        repository.setFavourite(const Favourite(FavouriteKind.defaultSticker, 'ghost/wave'), add: true),
+        says('You have 100 favorite stickers already, remove one first'),
+      );
+      favouriteRefusal = refusal(404, 'emoji not found');
+      await expectLater(
+        repository.setFavourite(const Favourite(FavouriteKind.customEmoji, 'e-gone'), add: true),
+        says('Emoji not found'),
+      );
+      expect(keys(), isEmpty);
+    });
+
+    test('signing out forgets them', () async {
+      savedFavourites = [saved(0, '👍')];
+      await ready();
+      expect(keys(), ['0:👍']);
+      await repository.logOut();
+      expect(repository.favourites.value, isNull);
     });
   });
 }

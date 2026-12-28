@@ -183,6 +183,9 @@ class ChatMessage {
   /// Whether it's a sticker, a Space's or a default one.
   bool get isSticker => stickerUrl != null || defaultStickerId != null;
 
+  /// A Space's sticker's attachment ID, which its picture's address ends in: what a message sends the sticker by.
+  String? get stickerAttachmentId => Uri.tryParse(stickerUrl ?? '')?.pathSegments.lastOrNull;
+
   /// Link previews and bot cards.
   final List<MessageEmbed> embeds;
 
@@ -227,6 +230,10 @@ class ChatMessage {
 
   /// A bot's answer to a command or a component: who used which.
   final MessageInteraction? interaction;
+
+  /// What it was forwarded from, for a room's forward: the API made it, and it can't be edited. A conversation's copy
+  /// is a message like any other, as the API can't know it for one.
+  final ForwardOrigin? forwardedFrom;
 
   /// An encrypted conversation's message this device's own database doesn't hold opened (PLAN-E2E-CLIENTES.md, «La
   /// vista de una conversación»): it shows as waiting for it, with no text.
@@ -293,6 +300,7 @@ class ChatMessage {
     this.isLoading = false,
     this.isComponentsV2 = false,
     this.interaction,
+    this.forwardedFrom,
     this.waiting = false,
     this.beforeDevice = false,
     this.pending = false,
@@ -360,6 +368,7 @@ class ChatMessage {
     isLoading: isLoading,
     isComponentsV2: isComponentsV2,
     interaction: interaction,
+    forwardedFrom: forwardedFrom,
     waiting: waiting ?? this.waiting,
     beforeDevice: beforeDevice ?? this.beforeDevice,
     pending: pending,
@@ -411,6 +420,7 @@ class ChatMessage {
           isLoading: update.isLoading,
           isComponentsV2: update.isComponentsV2,
           interaction: update.interaction ?? interaction,
+          forwardedFrom: forwardedFrom,
           waiting: update.waiting,
           beforeDevice: update.beforeDevice,
           pending: pending,
@@ -463,6 +473,7 @@ class ChatMessage {
       isLoading: isLoading,
       isComponentsV2: isComponentsV2,
       interaction: interaction,
+      forwardedFrom: forwardedFrom,
       waiting: waiting,
       beforeDevice: beforeDevice,
       pending: pending,
@@ -508,6 +519,7 @@ class ChatMessage {
       isLoading: isLoading,
       isComponentsV2: isComponentsV2,
       interaction: interaction,
+      forwardedFrom: forwardedFrom,
       waiting: waiting,
       beforeDevice: beforeDevice,
       pending: pending,
@@ -611,6 +623,17 @@ class CallNotice {
 
   /// How long the call lasted, ringing included.
   Duration get duration => endedAt.difference(startedAt);
+}
+
+/// The message a forward was copied from: of a forward of a forward, the first one, whose author wrote what it says.
+class ForwardOrigin {
+  final String messageId;
+  final String roomId;
+  final String spaceId;
+
+  /// Its author, or a webhook's message's webhook, which nobody is named by.
+  final String? authorId;
+  const ForwardOrigin({required this.messageId, required this.roomId, required this.spaceId, this.authorId});
 }
 
 /// What a reply shows of the message it answers.

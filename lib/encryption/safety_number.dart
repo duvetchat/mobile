@@ -6,7 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../data/models.dart' show ActionFailed;
 import '../data/repository.dart';
-import '../e2e/engine.dart' show SafetyNumber;
+import '../e2e/engine.dart' show KeyChange, SafetyNumber, waitingForYes;
 import '../e2e/host.dart' show CoreError;
 import '../e2e/notices.dart';
 import '../l10n/l10n.dart';
@@ -95,6 +95,29 @@ Future<bool> confirmSendAnyway(BuildContext context, List<String> names) async =
       ),
     ) ??
     false;
+
+/// A verified contact's changed key (decision 25): before what goes to [conversationId] next, the person is asked, naming
+/// them by [nameOf], the engine asked afresh; their yes, to the changes they were shown, lets it go, and what waited with
+/// it. True when nothing waits. The engine's own hold stands behind this question, for a change it didn't know of yet.
+Future<bool> askBeforeSending(
+  BuildContext context,
+  ChatRepository repository,
+  String conversationId, {
+  required String Function(String userId) nameOf,
+}) async {
+  final Map<String, KeyChange> changes;
+  try {
+    changes = await repository.keyChangesIn(conversationId);
+  } catch (e) {
+    debugPrint("e2e: a conversation's changed keys: ${e.runtimeType}");
+    return true;
+  }
+  final waiting = waitingForYes(changes, changes.keys);
+  if (waiting.isEmpty) return true;
+  if (!context.mounted || !await confirmSendAnyway(context, [for (final user in waiting) nameOf(user)])) return false;
+  await repository.confirmKeyChanges([for (final user in waiting) (user: user, change: changes[user]!.change)]);
+  return true;
+}
 
 /// A contact's security number (decision 25): its 60 digits in 12 groups of 5, as the core gives them, and its QR,
 /// the core's qr as its text, which the contact's phone scans (e2e-conventions.json's safety_qr); then Mark as

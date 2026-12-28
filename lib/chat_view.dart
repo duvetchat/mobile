@@ -19,6 +19,7 @@ import 'data/appearance.dart' show AppearanceScope, MessageLayout, ReplyGesture,
 import 'data/call_notices.dart';
 import 'data/images.dart';
 import 'data/emoji_catalog.dart';
+import 'data/favourites.dart';
 import 'data/launchpad.dart' show LaunchpadScope, SpaceSort, sortedSpaces;
 import 'data/links.dart';
 import 'data/markdown.dart' show parseLine, plainInline;
@@ -34,11 +35,13 @@ import 'e2e/files.dart' show gifFile, sealedSize, tooLargeToSend;
 import 'e2e/host.dart' show CoreError;
 import 'e2e/notices.dart';
 import 'e2e/uuid.dart';
-import 'e2e/engine.dart' show KeyChange, changedIn, waitingForYes;
+import 'e2e/engine.dart' show KeyChange, changedIn;
 import 'encryption/conversation_start.dart';
 import 'encryption/conversation_state.dart';
 import 'encryption/safety_number.dart';
 import 'encryption/share_history.dart';
+import 'forward.dart' show canForward;
+import 'forward_sheet.dart';
 import 'members_sheet.dart';
 import 'people.dart';
 import 'search.dart';
@@ -56,6 +59,7 @@ import 'widgets/disintegrate.dart';
 import 'widgets/composer_controller.dart';
 import 'widgets/depth.dart';
 import 'widgets/emoji_picker.dart';
+import 'widgets/favourite_menu.dart';
 import 'widgets/glass.dart';
 import 'widgets/link_embeds.dart';
 import 'widgets/media.dart';
@@ -342,6 +346,12 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     _loadDirectory();
     _repository.contacts.addListener(_keyChangesAgain);
     _keyChangesAgain();
+    _repository.favourites.addListener(_onFavourites);
+  }
+
+  // What a screen reader may do with a message's custom emojis follows them.
+  void _onFavourites() {
+    if (mounted) setState(() {});
   }
 
   // On top with the app in front, the chat is on screen: its mentions show no
@@ -368,7 +378,10 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       if (!c.isCompleted) c.complete();
     }
     _lifecycle.dispose();
-    if (_events != null) _repository.contacts.removeListener(_keyChangesAgain);
+    if (_events != null) {
+      _repository.contacts.removeListener(_keyChangesAgain);
+      _repository.favourites.removeListener(_onFavourites);
+    }
     _events?.cancel();
     _typingSub?.cancel();
     _resumedSub?.cancel();
@@ -1433,7 +1446,12 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     setState(() => _entries.remove(entry));
     if (dismissed != null) _letGo(dismissed.files);
     if (entry.message.nonce case final nonce? when widget.target is ConversationTarget) {
-      unawaited(_repository.discard(widget.target, nonce).catchError((Object e) => debugPrint('discard: $e')));
+      unawaited(
+        _repository
+            .discard(widget.target, nonce)
+            .then<void>((_) {})
+            .catchError((Object e) => debugPrint('discard: $e')),
+      );
     }
     _announce(deviceL10n.chatPreviewDeleted);
   }
@@ -2093,27 +2111,16 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     }
   }
 
-  /// A verified contact's changed key (decision 25): before what goes here next, the person is asked, naming them,
-  /// the engine asked afresh; their yes, to the changes they were shown, lets it go, and what waited with it. True when
-  /// nothing waits. The engine's own hold stands behind this question, for a change it didn't know of yet.
-  Future<bool> _mayGo() async {
-    if (widget.target case ConversationTarget(:final conversationId)) {
-      final Map<String, KeyChange> changes;
-      try {
-        changes = await _repository.keyChangesIn(conversationId);
-      } catch (e) {
-        debugPrint("e2e: a conversation's changed keys: ${e.runtimeType}");
-        return true;
-      }
-      final waiting = waitingForYes(changes, changes.keys);
-      if (waiting.isEmpty) return true;
-      if (!mounted || !await confirmSendAnyway(context, [for (final user in waiting) _memberName(user)])) {
-        return false;
-      }
-      await _repository.confirmKeyChanges([for (final user in waiting) (user: user, change: changes[user]!.change)]);
-    }
-    return true;
-  }
+  /// Whether what goes here next may: a verified contact's changed key asks first ([askBeforeSending]).
+  Future<bool> _mayGo() async => switch (widget.target) {
+    ConversationTarget(:final conversationId) => await askBeforeSending(
+      context,
+      _repository,
+      conversationId,
+      nameOf: _memberName,
+    ),
+    RoomTarget() => true,
+  };
 
   /// A DM's other person's presence, under its name: none in a group, a room
   /// or a thread, nor before the gateway or the friends list has told it.
@@ -2434,8 +2441,38 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     _focus.requestFocus();
   }
 
-  /// Long press: quick reactions over the lifted bubble, and its actions.
-  Future<void> _messageActions(BuildContext anchor, _Entry entry) async {
+  /// The custom emoji [id] of a message as a favourite, to add it, or to remove it; null when neither can be. [own] is
+  /// the user's emoji of that ID, when they have one.
+  ({Favourite favourite, bool add})? _emojiFavourite(String id, CustomEmoji? own) =>
+      _favouriteChange(Favourite(FavouriteKind.customEmoji, id, emoji: own), usable: own != null);
+
+  /// [m]'s sticker, in the same way. The message names a Space's by its attachment and the favourites by its own ID,
+  /// which the user's stickers say, or the favourite does, of a Space they left.
+  ({Favourite favourite, bool add})? _stickerFavourite(ChatMessage m) {
+    if (m.defaultStickerId case final id?) return _favouriteChange(Favourite(FavouriteKind.defaultSticker, id));
+    final attachmentId = m.stickerAttachmentId;
+    if (attachmentId == null) return null;
+    final own = _stickerList.where((s) => s.attachmentId == attachmentId).firstOrNull;
+    final sticker =
+        own ??
+        _repository.favourites.value?.map((f) => f.sticker).where((s) => s?.attachmentId == attachmentId).firstOrNull;
+    return sticker == null ? null : _favouriteChange(Favourite.ofSticker(sticker), usable: own != null);
+  }
+
+  ({Favourite favourite, bool add})? _favouriteChange(Favourite favourite, {bool usable = true}) =>
+      switch (favouriteOffer(_repository.favourites.value, favourite, usable: usable)) {
+        final add? => (favourite: favourite, add: add),
+        null => null,
+      };
+
+  Future<void> _changeFavourite(({Favourite favourite, bool add}) change) async {
+    if (!await changeFavourite(context, change.favourite, add: change.add)) return;
+    _toast(change.add ? deviceL10n.mediaFavouriteAdded : deviceL10n.mediaFavouriteRemoved);
+  }
+
+  /// Long press: quick reactions over the lifted bubble, and its actions; with [emojiId], the custom emoji held, its
+  /// own among them.
+  Future<void> _messageActions(BuildContext anchor, _Entry entry, {String? emojiId}) async {
     final m = entry.message;
     final directory = _directory;
     final readable = readableContent(
@@ -2450,16 +2487,26 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
     final sent = entry.delivery == _Delivery.sent && !m.isEphemeral;
     final canPin = _canPin;
     final canDelete = mine || _canDeleteOthers;
+    final favourite = emojiId == null ? _stickerFavourite(m) : _emojiFavourite(emojiId, directory.emojiOf(emojiId));
     final items = [
       if (sent) GlassMenuItem(icon: FLucideIcons.reply, label: context.l10n.chatReply, value: _Action.reply),
+      if (sent && canForward(m))
+        GlassMenuItem(icon: FLucideIcons.forward, label: context.l10n.chatForward, value: _Action.forward),
       if (sent && widget.threadOf == null)
         GlassMenuItem(icon: FLucideIcons.messagesSquare, label: context.l10n.chatThreadView, value: _Action.thread),
       if (sent && m.reactions.isNotEmpty)
         GlassMenuItem(icon: FLucideIcons.smile, label: context.l10n.chatReactions, value: _Action.reactions),
       if (readable.isNotEmpty)
         GlassMenuItem(icon: FLucideIcons.copy, label: context.l10n.chatCopyText, value: _Action.copy),
+      if (favourite != null)
+        GlassMenuItem(
+          icon: favouriteItem(context, add: favourite.add).icon,
+          label: favouriteItem(context, add: favourite.add).label,
+          value: _Action.favourite,
+        ),
       if (sent) GlassMenuItem(icon: FLucideIcons.link, label: context.l10n.commonCopyLink, value: _Action.copyLink),
-      if (mine && sent && m.content.isNotEmpty && !m.isSticker)
+      // A forward says what another person wrote: the API lets nobody edit it.
+      if (mine && sent && m.content.isNotEmpty && !m.isSticker && m.forwardedFrom == null)
         GlassMenuItem(icon: FLucideIcons.pencil, label: context.l10n.commonEdit, value: _Action.edit),
       if (sent && !m.isNotice && canPin)
         m.pinned
@@ -2526,9 +2573,14 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
         await _setPinned(m, false);
       case (_Action.reply, _):
         _startReply(m);
+      case (_Action.forward, _):
+        final said = await showForwardSheet(context, _repository, message: m, from: widget.target);
+        if (said != null) _toast(said);
       case (_Action.copy, _):
         await Clipboard.setData(ClipboardData(text: readable));
         _toast(deviceL10n.commonCopied);
+      case (_Action.favourite, _):
+        await _changeFavourite(favourite!);
       case (_Action.copyLink, _):
         await Clipboard.setData(ClipboardData(text: messageLink(widget.target, m.id)));
         _toast(deviceL10n.commonLinkCopied);
@@ -3238,6 +3290,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       then();
     }
 
+    final directory = _directory;
     return _Bubble(
       key: lifted ? null : ValueKey(m.nonce ?? m.id),
       entry: entry,
@@ -3246,7 +3299,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       firstOfRun: first,
       lastOfRun: last,
       lifted: lifted,
-      directory: _directory,
+      directory: directory,
       stickerName: m.stickerUrl == null ? null : _stickerList.where((s) => s.url == m.stickerUrl).firstOrNull?.name,
       stickerArt: switch (m.defaultStickerId) {
         final id? => _repository.defaultStickerArt(id),
@@ -3259,10 +3312,29 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       onDiscard: entry.delivery == _Delivery.failed ? () => _discard(entry) : null,
       onReply: () => closingPins(() => _startReply(m)),
       onJump: (id) => closingPins(() => _jumpTo(id)),
+      forwardedAuthor: m.forwardedFrom == null ? null : _originalAuthor(m.forwardedFrom!),
+      onOpenOriginal: switch (m.forwardedFrom) {
+        final from? when !lifted && directory.roomOf(from.roomId) != null => () => closingPins(
+          () => _openLink(MessageLink.room(spaceId: from.spaceId, roomId: from.roomId, messageId: from.messageId)),
+        ),
+        _ => null,
+      },
       onReact: (emoji, emojiId) => _toggleReaction(m, emoji, emojiId: emojiId),
       onMoreReactions: () => _pickReaction(m),
       onOpenReactors: (r) => _openReactors(m, r),
-      onLongPress: pinned ? null : (anchor) => _messageActions(anchor, entry),
+      onLongPress: pinned ? null : (anchor, {emojiId}) => _messageActions(anchor, entry, emojiId: emojiId),
+      emojiActions: {
+        if (!pinned && !lifted)
+          for (final id in customEmojisIn(m.content))
+            if (_emojiFavourite(id, directory.emojiOf(id)) case final change?)
+              CustomSemanticsAction(
+                label: switch (directory.emojiOf(id)?.name ?? 'emoji') {
+                  final name when change.add => context.l10n.mediaFavouriteAddNamed(name),
+                  final name => context.l10n.mediaFavouriteRemoveNamed(name),
+                },
+              ): () =>
+                  _changeFavourite(change),
+      },
       progress: m.nonce == null ? null : _progress[m.nonce],
       // Once every byte is up the API may post the message whatever comes
       // next, so there's nothing left to cancel: it shows as being sent.
@@ -3288,6 +3360,15 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
           : null,
     );
   }
+
+  /// The name of who wrote the message a forward was copied from, or null when the app doesn't know them, as the API
+  /// gives their ID alone: as the original shows it where it's loaded here, a webhook's too, else theirs in its Space.
+  String? _originalAuthor(ForwardOrigin from) =>
+      _entries.where((e) => e.message.id == from.messageId).firstOrNull?.message.authorName ??
+      switch (from.authorId) {
+        final id? => _repository.nameInSpace(id, from.spaceId),
+        null => null,
+      };
 
   /// A quick first line goes into the composer to edit or send, not straight out.
   void _startWith(String line) {
@@ -3482,8 +3563,9 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
   static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
   /// Whether [b] goes on [a]'s run. In [flat] rows, as the desktop groups
-  /// them (`message-groups.ts`), a reply or a bot's answer to an interaction
-  /// starts a group of its own: its quote goes over its own head line.
+  /// them (`message-groups.ts`), a reply, a forward or a bot's answer to an
+  /// interaction starts a group of its own: its quote goes over its own head
+  /// line.
   static bool _sameRun(ChatMessage? a, ChatMessage? b, {bool flat = false}) =>
       a != null &&
       b != null &&
@@ -3495,7 +3577,7 @@ class _ChatViewState extends State<ChatView> with SingleTickerProviderStateMixin
       a.isEphemeral == b.isEphemeral &&
       _sameDay(a.createdAt, b.createdAt) &&
       b.createdAt.difference(a.createdAt).abs() <= const Duration(minutes: 5) &&
-      (!flat || (b.reply == null && b.interaction == null));
+      (!flat || (b.reply == null && b.interaction == null && b.forwardedFrom == null));
 }
 
 /// A message on its way out: hidden while it goes to dust, its place held,

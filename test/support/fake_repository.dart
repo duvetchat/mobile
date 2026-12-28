@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:duvet/data/favourites.dart';
 import 'package:duvet/data/models.dart';
 import 'package:duvet/data/recent_chats.dart';
 import 'package:duvet/data/recent_chats.dart' as recent show previewOf;
@@ -143,6 +144,30 @@ class FakeRepository implements ChatRepository {
 
   @override
   final ValueNotifier<Map<String, NotificationLevel>> notificationLevels = ValueNotifier(const {});
+
+  /// The user's favourites: not known, as with an API from before them, until a test loads a list ([haveFavourites]).
+  @override
+  final Favourites favourites = Favourites();
+
+  void haveFavourites(List<Favourite> list) => favourites.loaded(favourites.asked(), list);
+
+  /// The favourites' changes made in the app, as `add <kind> <target>`; and what refuses the next one, while set.
+  final favouriteChanges = <String>[];
+  Object? favouriteRefusal;
+
+  @override
+  Future<void> setFavourite(Favourite favourite, {required bool add}) => favourites.change(
+    favourite,
+    add: add,
+    send: () async {
+      favouriteChanges.add('${add ? 'add' : 'remove'} ${favourite.kind.name} ${favourite.target}');
+      if (favouriteRefusal case final refusal?) {
+        favouriteRefusal = null;
+        throw refusal;
+      }
+      return null;
+    },
+  );
 
   /// Each Space's default, as its owner set it: only mentions when it isn't here.
   final spaceDefaults = <String, NotificationLevel>{};
@@ -2293,8 +2318,14 @@ class FakeRepository implements ChatRepository {
     );
   }
 
+  /// The nonces of those that had gone after all, their answers lost.
+  final wentAfterAll = <String>{};
+
   @override
-  Future<void> discard(ChatTarget target, String nonce) async => discarded.add(nonce);
+  Future<bool> discard(ChatTarget target, String nonce) async {
+    discarded.add(nonce);
+    return wentAfterAll.contains(nonce);
+  }
 
   /// What [changesRefused] tells, as a test hands it.
   final changeRefusals = StreamController<ChangeRefused>.broadcast();
@@ -2400,9 +2431,11 @@ class FakeRepository implements ChatRepository {
     Sticker? sticker,
     String? replyTo,
     bool? mentionRepliedUser,
+    bool mentionsNobody = false,
     void Function(double progress)? onProgress,
     Future<void>? cancel,
   }) async {
+    if (mentionsNobody) mentioningNobody.add(nonce);
     sent.add((
       target: target,
       content: content,
@@ -2454,6 +2487,40 @@ class FakeRepository implements ChatRepository {
     );
   }
 
+  /// The nonces of the messages sent with their mentions left out.
+  final mentioningNobody = <String>[];
+
+  /// The forwards asked for, in rooms, and the rooms that refuse them, with the API's reason.
+  final forwards = <({RoomTarget target, RoomTarget from, String messageId, String nonce})>[];
+  final refusesForwards = <String, String>{};
+
+  @override
+  Future<ChatMessage> forward(
+    RoomTarget target, {
+    required RoomTarget from,
+    required String messageId,
+    required String nonce,
+  }) async {
+    forwards.add((target: target, from: from, messageId: messageId, nonce: nonce));
+    await holdSends?.future;
+    if (refusesForwards[target.roomId] case final reason?) throw ActionFailed(reason);
+    final original = history[from.roomId]!.firstWhere((m) => m.id == messageId);
+    return ChatMessage(
+      id: 'forward-${forwards.length}',
+      authorId: me.id,
+      authorName: me.displayName,
+      content: original.content,
+      createdAt: DateTime(2026, 10, 23, 9, 30),
+      nonce: nonce,
+      forwardedFrom: ForwardOrigin(
+        messageId: messageId,
+        roomId: from.roomId,
+        spaceId: from.spaceId,
+        authorId: original.authorId,
+      ),
+    );
+  }
+
   /// More members of the rooms, after [everyone].
   final extraRoomMembers = <Member>[];
 
@@ -2489,6 +2556,12 @@ class FakeRepository implements ChatRepository {
 
   @override
   String? nameOf(String userId) => everyone.where((m) => m.userId == userId).firstOrNull?.displayName;
+
+  /// The nicknames people have in a Space, by its ID.
+  final nicknames = <String, Map<String, String>>{};
+
+  @override
+  String? nameInSpace(String userId, String spaceId) => nicknames[spaceId]?[userId] ?? nameOf(userId);
 
   @override
   String? avatarUrl(String? avatar) => avatar == null ? null : 'https://example.invalid/attachments/$avatar';

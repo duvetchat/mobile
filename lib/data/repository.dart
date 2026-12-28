@@ -15,6 +15,7 @@ import '../e2e/engine.dart'
         SharedHistory,
         ShownChange;
 import '../e2e/sync.dart' show ConversationState;
+import 'favourites.dart';
 import 'models.dart';
 import 'recent_chats.dart';
 import 'voice_signaling.dart';
@@ -258,6 +259,7 @@ abstract interface class ChatRepository {
   /// [onProgress] follows the upload (0 to 1) and completing [cancel] stops
   /// it. A file the server finds too large throws [UploadTooLarge], and a
   /// refusal the API explains an [ActionFailed] with its reason.
+  /// With [mentionsNobody], a conversation's message notifies none of those its text mentions: a forwarded copy's.
   Future<ChatMessage> send(
     ChatTarget target,
     String content, {
@@ -266,8 +268,19 @@ abstract interface class ChatRepository {
     Sticker? sticker,
     String? replyTo,
     bool? mentionRepliedUser,
+    bool mentionsNobody = false,
     void Function(double progress)? onProgress,
     Future<void>? cancel,
+  });
+
+  /// Forwards the message [messageId] of the room [from] to the room [target]: the API posts a copy of it there, as the
+  /// user's, which says where it came from ([ChatMessage.forwardedFrom]). A conversation's message is encrypted, and
+  /// so are the conversations: a copy goes to one with [send]. A refusal the API explains throws an [ActionFailed].
+  Future<ChatMessage> forward(
+    RoomTarget target, {
+    required RoomTarget from,
+    required String messageId,
+    required String nonce,
   });
 
   /// Sends a voice note: [audio] in [format] (`ogg` for Ogg/Opus). A refusal
@@ -703,8 +716,9 @@ abstract interface class ChatRepository {
   /// kept of it: the message as sent.
   Future<ChatMessage> resend(ChatTarget target, String nonce);
 
-  /// Drops the user's message [nonce] that wasn't sent: it waits on this device no more.
-  Future<void> discard(ChatTarget target, String nonce);
+  /// Drops the user's message [nonce] that wasn't sent: it waits on this device no more. Answers whether it had gone
+  /// after all, its answer lost.
+  Future<bool> discard(ChatTarget target, String nonce);
 
   /// What the chat's start says: [quietStart] for a room.
   ChatStart chatStart(ChatTarget target);
@@ -829,6 +843,9 @@ abstract interface class ChatRepository {
   /// A user's name, if any list or message seen this session gave it.
   String? nameOf(String userId);
 
+  /// [userId]'s name in the Space [spaceId]: their nickname there, else [nameOf]'s.
+  String? nameInSpace(String userId, String spaceId);
+
   /// An avatar's URL, from the attachment ID the API and the gateway name it
   /// by (a caller's, say); null for none.
   String? avatarUrl(String? avatar);
@@ -869,6 +886,15 @@ abstract interface class ChatRepository {
   /// its files by their names alone (`/stickers/<pack>/<sticker>/<file>`, which the API serves too) and no name.
   /// None while that list may still come: by their names, the files would be fetched again at its versioned URLs.
   DefaultStickerArt? defaultStickerArt(String id);
+
+  /// The user's favourite emojis and stickers, on their account, in the order they added them: READY loads them, and
+  /// FAVOURITE_ADD and FAVOURITE_REMOVE keep them current. Null while the app doesn't know them, as with an API from
+  /// before them: nothing shows favourites then.
+  ValueListenable<List<Favourite>?> get favourites;
+
+  /// Adds [favourite] after the others, or removes it ([add] false). [favourites] changes at once, and goes back to how
+  /// it was if the change fails; a refusal the API explains throws an [ActionFailed] with its reason.
+  Future<void> setFavourite(Favourite favourite, {required bool add});
 
   /// The DM with [userId], opened if there was none.
   Future<ConversationSummary> directMessage(String userId);

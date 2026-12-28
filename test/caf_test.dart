@@ -118,6 +118,45 @@ void main() {
     _expectOpus(opusAsCaf(_webm())!);
   });
 
+  group('how long a voice note plays', () {
+    const played = Duration(milliseconds: (3 * 960 - 312) ~/ 48);
+
+    test('an Ogg or a WebM: its packets, less the pre-skip', () {
+      final ogg = Uint8List.fromList([
+        ..._page(2, 0, [_head]),
+        ..._page(0, 1, [_tags]),
+        ..._page(4, 2, _frames),
+      ]);
+      expect(audioLength(ogg), played);
+      expect(audioLength(_webm()), played);
+    });
+
+    List<int> u32(int n) => [n >> 24 & 0xff, n >> 16 & 0xff, n >> 8 & 0xff, n & 0xff];
+    List<int> box(String type, List<int> body) => [...u32(8 + body.length), ...ascii.encode(type), ...body];
+    List<int> m4a(List<int> mvhd) => [
+      ...box('ftyp', ascii.encode('M4A ')),
+      ...box('mdat', List.filled(20, 1)),
+      ...box('moov', [...box('mvhd', mvhd), ...box('trak', const [])]),
+    ];
+
+    test('an m4a: what its movie header says, in 32 bits or 64', () {
+      final short = [0, 0, 0, 0, ...u32(1), ...u32(1), ...u32(44100), ...u32(44100 * 5 ~/ 2), ...List.filled(80, 0)];
+      expect(audioLength(Uint8List.fromList(m4a(short))), const Duration(milliseconds: 2500));
+      final long = [1, 0, 0, 0, ...List.filled(16, 0), ...u32(1000), ...u32(0), ...u32(4200), ...List.filled(80, 0)];
+      expect(audioLength(Uint8List.fromList(m4a(long))), const Duration(milliseconds: 4200));
+    });
+
+    test('null for one that says nothing, one cut short and anything else', () {
+      expect(audioLength(Uint8List.fromList(m4a([0, 0, 0, 0, ...List.filled(96, 0)]))), isNull);
+      final whole = m4a([0, 0, 0, 0, ...u32(1), ...u32(1), ...u32(1000), ...u32(2500), ...List.filled(80, 0)]);
+      for (var end = 0; end < whole.length - 88; end++) {
+        expect(audioLength(Uint8List.fromList(whole.sublist(0, end))), isNull, reason: 'cut at $end');
+      }
+      expect(audioLength(Uint8List.fromList(ascii.encode('RIFF....WAVEfmt '))), isNull);
+      expect(audioLength(Uint8List(0)), isNull);
+    });
+  });
+
   test('a CAF stays as it is, and what is not Opus in Ogg or WebM is left alone', () {
     final caf = Uint8List.fromList([...ascii.encode('caff'), 0, 1, 0, 0]);
     expect(opusAsCaf(caf), same(caf));

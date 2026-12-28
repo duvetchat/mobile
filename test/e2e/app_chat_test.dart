@@ -268,7 +268,7 @@ void main() {
       fake.holdEvents();
       fake.loseAnswer((method: 'POST', path: _messagesPath(conversation)));
       await expectLater(app.repository.send(target, 'it went', nonce: nonce), throwsA(anything));
-      await app.repository.discard(target, nonce);
+      expect(await app.repository.discard(target, nonce), isTrue);
       await until(() => events.whereType<MessageCreated>().isNotEmpty);
       final copy = events.whereType<MessageCreated>().single.message;
       expect((copy.nonce, copy.content), (nonce, 'it went'));

@@ -62,6 +62,7 @@ class _Fake extends FakeRepository {
     Sticker? sticker,
     String? replyTo,
     bool? mentionRepliedUser,
+    bool mentionsNobody = false,
     void Function(double progress)? onProgress,
     Future<void>? cancel,
   }) async {
@@ -74,6 +75,7 @@ class _Fake extends FakeRepository {
       sticker: sticker,
       replyTo: replyTo,
       mentionRepliedUser: mentionRepliedUser,
+      mentionsNobody: mentionsNobody,
       onProgress: onProgress,
       cancel: cancel,
     );

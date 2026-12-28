@@ -5,8 +5,10 @@ enum _Action {
   moreReactions,
   reactions,
   reply,
+  forward,
   thread,
   copy,
+  favourite,
   copyLink,
   pin,
   unpin,
@@ -174,21 +176,26 @@ class _MessageActionsRoute extends PopupRoute<(_Action, String?)> {
                 animation: animation,
                 reduce: reduce,
                 from: -8,
-                child: GlassSurface(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final item in items)
-                          GlassRow(
-                            icon: item.icon,
-                            label: item.label,
-                            hint: item.hint,
-                            destructive: item.destructive,
-                            onPressed: () => Navigator.of(context).pop((item.value, null)),
-                          ),
-                      ],
+                child: ConstrainedBox(
+                  // On a short screen, or with large text, it scrolls.
+                  constraints: BoxConstraints(maxHeight: max(_rowHeight + 16, bottom - y - height - _gap)),
+                  child: GlassSurface(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final item in items)
+                            GlassRow(
+                              icon: item.icon,
+                              label: item.label,
+                              hint: item.hint,
+                              destructive: item.destructive,
+                              onPressed: () => Navigator.of(context).pop((item.value, null)),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
