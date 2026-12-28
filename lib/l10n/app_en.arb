@@ -998,6 +998,45 @@
       }
     }
   },
+  "chatForward": "Forward",
+  "chatForwardDone": "Message forwarded",
+  "chatForwardEmbedOnly": "This message is only an embed, which direct messages and groups can’t show, so it can only be forwarded to rooms.",
+  "chatForwardEncryptedOnly": "This chat is end-to-end encrypted, so its messages can only be forwarded to direct messages and groups. Rooms aren’t encrypted.",
+  "chatForwardFailed": "Not everything was sent. Try again to send only what’s missing.",
+  "chatForwardFileFailed": "“{name}” couldn’t be downloaded",
+  "@chatForwardFileFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatForwardNoChats": "There’s no chat to forward it to",
+  "chatForwardNote": "Your message (optional)",
+  "chatForwardNoteAfter": "Sent right after the forwarded one",
+  "chatForwardNoteFailed": "Forwarded, but without your message. {why}",
+  "@chatForwardNoteFailed": {
+    "placeholders": {
+      "why": {
+        "type": "String"
+      }
+    }
+  },
+  "chatForwardSearch": "Search by name",
+  "chatForwardSending": "Forwarding…",
+  "chatForwardSent": "Sent",
+  "chatForwardTitle": "Forward message",
+  "chatForwardWaiting": "Waiting",
+  "chatForwardWentAfterAll": "Your message was sent before it could be cancelled",
+  "chatForwarded": "Forwarded",
+  "chatForwardedFrom": "Forwarded from {name}",
+  "@chatForwardedFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatGroupInfo": "Group info",
   "chatGroupMembers": "{count} members",
   "@chatGroupMembers": {

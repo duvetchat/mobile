@@ -177,6 +177,9 @@ void main() {
   /// The newest message of `r-general`.
   late Map<String, dynamic> roomNewest;
 
+  /// What a send there is refused with, while set.
+  http.Response? roomSendRefusal;
+
   /// How many times the session was renewed: each gives `access-N` and
   /// `refresh-N`, from 2.
   late int refreshes;
@@ -269,6 +272,7 @@ void main() {
     bio = '';
     deleteReply = http.Response('', 204);
     roomNewest = _roomMessage('last', 'newest');
+    roomSendRefusal = null;
     refreshes = 0;
     renewed = {};
     renewalAnswersLost = 0;
@@ -503,7 +507,7 @@ void main() {
           {..._command, ...jsonDecode(request.body) as Map<String, dynamic>, 'id': 'cmd-1'},
         ('DELETE', '/api/users/@me/teams/t-1/applications/a-1/commands/cmd-1') => http.Response('', 204),
         ('GET', '/api/rooms/r-general/messages') => [roomNewest],
-        ('POST', '/api/rooms/r-general/messages') => roomNewest,
+        ('POST', '/api/rooms/r-general/messages') => roomSendRefusal ?? roomNewest,
         ('GET', '/api/spaces/s-1/commands') => {
           'applications': [
             {
@@ -3024,6 +3028,53 @@ void main() {
       await repository.send(room, 'quietly', nonce: 'n2', replyTo: '9', mentionRepliedUser: false);
       final quiet = jsonDecode(requests.lastWhere((r) => r.method == 'POST').body) as Map;
       expect(quiet['allowed_mentions'], {'replied_user': false});
+    });
+
+    test('a room\'s message is forwarded by the API, and the forward says where it came from', () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+      const other = RoomTarget(spaceId: 's-2', roomId: 'r-2');
+      final original = {'message_id': '7', 'room_id': 'r-2', 'space_id': 's-2', 'author_id': _leo};
+      Map<String, dynamic> message(String content) => {..._roomMessage('8', content), 'room_id': 'r-general'};
+      roomNewest = {...message('copied'), 'forwarded_from': original};
+      final forward = await repository.forward(general, from: other, messageId: '7', nonce: 'n1');
+      expect(jsonDecode(requests.lastWhere((r) => r.method == 'POST').body), {
+        'forward': {'room_id': 'r-2', 'message_id': '7'},
+        'nonce': 'n1',
+      });
+      final from = forward.forwardedFrom!;
+      expect((from.messageId, from.roomId, from.spaceId, from.authorId), ('7', 'r-2', 's-2', _leo));
+
+      // Its events say it too, but an update's doesn't: it stays what it was.
+      final events = <MessageEvent>[];
+      final sub = repository.messageEvents(general).listen(events.add);
+      addTearDown(sub.cancel);
+      repository.handleEvent(_event('MESSAGE_CREATE', roomNewest));
+      repository.handleEvent(_event('MESSAGE_UPDATE', message('copied')));
+      await pumpEventQueue();
+      final created = (events.first as MessageCreated).message;
+      expect(created.forwardedFrom?.messageId, '7');
+      expect(created.updatedBy((events.last as MessageUpdated).message).forwardedFrom?.messageId, '7');
+
+      // And the copy kept on the device.
+      final kept = messageFromJson(jsonDecode(jsonEncode(messageToJson(created))) as Map<String, Object?>);
+      final origin = kept.forwardedFrom!;
+      expect((origin.messageId, origin.roomId, origin.spaceId, origin.authorId), ('7', 'r-2', 's-2', _leo));
+    });
+
+    test('a forward the API refuses says why, and one whose message is gone, that', () async {
+      await repository.logIn('gaby@duvet.chat', 'secret');
+      const general = RoomTarget(spaceId: 's-1', roomId: 'r-general');
+      Future<ChatMessage> forward() => repository.forward(general, from: general, messageId: '7', nonce: 'n1');
+      Matcher says(String words) => throwsA(isA<ActionFailed>().having((e) => e.message, 'message', words));
+      http.Response refusal(int status, String why) => http.Response(jsonEncode({'error': why}), status);
+
+      roomSendRefusal = refusal(403, "you don't have permission to send messages in this room");
+      await expectLater(forward(), says("You don't have permission to send messages in this room"));
+      roomSendRefusal = refusal(404, 'forwarded message not found');
+      await expectLater(forward(), says('That message is gone'));
+      roomSendRefusal = refusal(403, "you don't have permission to view the forwarded message");
+      await expectLater(forward(), says('That message is gone'));
     });
 
     test('a search sends the desktop\'s filters and a cursor, and answers the total', () async {

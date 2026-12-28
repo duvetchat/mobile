@@ -21,6 +21,52 @@ Uint8List? opusAsCaf(Uint8List bytes) {
   return _caf(opus.head, opus.packets);
 }
 
+/// How long a voice note's audio plays, read from its bytes: the Opus packets of an Ogg or a WebM one, or what an MPEG-4
+/// one (an iPhone's) says of itself. Null for anything else, or one that says nothing.
+Duration? audioLength(Uint8List bytes) {
+  final opus =
+      _starts(bytes, const [0x4f, 0x67, 0x67, 0x53]) // "OggS"
+      ? _oggPackets(bytes)
+      : _starts(bytes, const [0x1a, 0x45, 0xdf, 0xa3]) // EBML
+      ? _webmPackets(bytes)
+      : null;
+  if (opus == null) return _mpeg4Length(bytes);
+  final samples = opus.packets.fold(0, (all, p) => all + opusSamples(p)) - (opus.head[10] | opus.head[11] << 8);
+  return samples > 0 ? Duration(milliseconds: samples ~/ 48) : null;
+}
+
+/// An MPEG-4 file's length: its `moov` box's `mvhd`, a count of its own ticks a second.
+Duration? _mpeg4Length(Uint8List data) {
+  if (data.length < 8 || !_boxIs(data, 0, 'ftyp')) return null;
+  final view = ByteData.sublistView(data);
+  var pos = 0;
+  while (pos + 8 <= data.length) {
+    if (_boxIs(data, pos, 'moov')) {
+      pos += 8;
+      continue;
+    }
+    if (_boxIs(data, pos, 'mvhd')) {
+      // Version 1 has its times, and its length, in 64 bits.
+      final wide = pos + 8 < data.length && data[pos + 8] == 1;
+      if (pos + (wide ? 40 : 28) > data.length) return null;
+      final ticks = view.getUint32(pos + (wide ? 28 : 20));
+      final length = wide ? view.getUint64(pos + 32) : view.getUint32(pos + 24);
+      final ms = ticks == 0 ? 0 : length * 1000 ~/ ticks;
+      return ms > 0 ? Duration(milliseconds: ms) : null;
+    }
+    // A size of 1 has the box's own in the 8 bytes after its type; 0 is the last box, to the end.
+    final short = view.getUint32(pos);
+    if (short == 1 && pos + 16 > data.length) return null;
+    final size = short == 1 ? view.getUint64(pos + 8) : short;
+    if (size < 8) return null;
+    pos += size;
+  }
+  return null;
+}
+
+bool _boxIs(Uint8List data, int pos, String type) =>
+    pos + 8 <= data.length && String.fromCharCodes(data, pos + 4, pos + 8) == type;
+
 bool _starts(Uint8List bytes, List<int> magic) {
   if (bytes.length < magic.length) return false;
   for (var i = 0; i < magic.length; i++) {

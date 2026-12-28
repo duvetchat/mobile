@@ -253,10 +253,10 @@ packages:
     dependency: "direct main"
     description:
       name: duvet_client
-      sha256: "3b908195e9b91f47fc8f30b17e5d091f92ad7867091f8e1a644ebcc52ab188b8"
+      sha256: cb9ec027c4b04cd8433ab6b311d16e677c38128c8c090e845b44a7c7e5a92d80
       url: "https://pub.dev"
     source: hosted
-    version: "4.0.0"
+    version: "4.1.0"
   duvet_e2e:
     dependency: "direct main"
     description:

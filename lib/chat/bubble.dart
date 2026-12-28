@@ -40,6 +40,11 @@ class _Bubble extends StatelessWidget {
   /// may still come, which its square waits for.
   final DefaultStickerArt? stickerArt;
 
+  /// A forward's original author, by the name the app knows them by, and what opens the original, in a room the user can
+  /// still see.
+  final String? forwardedAuthor;
+  final VoidCallback? onOpenOriginal;
+
   /// Being edited in the composer.
   final bool editing;
 
@@ -106,6 +111,8 @@ class _Bubble extends StatelessWidget {
     this.lifted = false,
     this.stickerName,
     this.stickerArt,
+    this.forwardedAuthor,
+    this.onOpenOriginal,
     this.editing = false,
     this.flash = false,
     this.waiting = false,
@@ -179,6 +186,7 @@ class _Bubble extends StatelessWidget {
         CustomSemanticsAction(label: context.l10n.chatMessageOptions): () => hold(anchor),
       if (!mine) CustomSemanticsAction(label: context.l10n.chatAuthorProfile(m.authorName, authorKind)): onOpenAuthor,
       if (jumpTo case final id?) CustomSemanticsAction(label: context.l10n.chatJumpToMessage): () => onJump(id),
+      CustomSemanticsAction(label: context.l10n.chatJumpToMessage): ?onOpenOriginal,
       for (final r in m.reactions) ...{
         CustomSemanticsAction(
           label: context.l10n.chatReactionToggle(
@@ -431,7 +439,9 @@ class _Bubble extends StatelessWidget {
               final id? => () => onJump(id),
               null => null,
             },
-          ),
+          )
+        else if (m.forwardedFrom != null)
+          _ForwardedRef(authorName: forwardedAuthor, onTap: onOpenOriginal),
         // A flat group's head, under a reply's quote as on the desktop.
         if (firstOfRun && flat)
           ExcludeSemantics(
@@ -1264,6 +1274,60 @@ class _UsedRef extends StatelessWidget {
                         _markB: TextSpan(text: what, style: strong),
                       }),
                     ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DuvetType.caption.copyWith(color: colors.mutedForeground),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Above a forward: "Forwarded from **Jon**", or "Forwarded" when the app doesn't know who wrote it. Tapping it opens the
+/// original, in a room the user can still see.
+class _ForwardedRef extends StatelessWidget {
+  final String? authorName;
+  final VoidCallback? onTap;
+  const _ForwardedRef({required this.authorName, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    // Read with its message; the jump is among the message's actions.
+    return Semantics(
+      label: switch (authorName) {
+        final name? => context.l10n.chatForwardedFrom(name),
+        null => context.l10n.chatForwarded,
+      },
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 260, minHeight: 24),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(FLucideIcons.forward, size: 14, color: colors.mutedForeground),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: switch (authorName) {
+                      final name? => marked(context.l10n.chatForwardedFrom(_markA), {
+                        _markA: TextSpan(
+                          text: name,
+                          style: TextStyle(color: colors.foreground, fontWeight: FontWeight.w500),
+                        ),
+                      }),
+                      null => [TextSpan(text: context.l10n.chatForwarded)],
+                    },
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

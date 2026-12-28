@@ -213,6 +213,9 @@ class DuvetRepository implements ChatRepository {
   String? nameOf(String userId) => _names[userId];
 
   @override
+  String? nameInSpace(String userId, String spaceId) => _nicknames[spaceId]?[userId] ?? _names[userId];
+
+  @override
   String? emojiNameOf(String emojiId) => _emojiNames[emojiId];
 
   // A room the user may see, by name; null for one hidden or gone.
@@ -1660,6 +1663,7 @@ class DuvetRepository implements ChatRepository {
     required Sticker? sticker,
     required String? replyTo,
     required bool? mentionReplied,
+    bool mentionsNobody = false,
     List<FileToSeal> files = const [],
     void Function(int sent, int total)? onProgress,
     Future<void>? cancel,
@@ -1670,11 +1674,13 @@ class DuvetRepository implements ChatRepository {
       if (tooLargeToSend(sizes, fileLimit: await _sealedLimit())) throw const UploadTooLarge();
     }
     cancel?.then((_) async {
+      final letGo = _cancelled[nonce] = engine.discardMessage(conversationId, nonce);
       try {
-        await engine.discardMessage(conversationId, nonce);
+        if (await letGo != null) return;
       } catch (error) {
         debugPrint("e2e: a cancelled upload's message wasn't let go: $error");
       }
+      _cancelled.remove(nonce);
     });
     return _sentMessage(
       conversationId,
@@ -1688,12 +1694,17 @@ class DuvetRepository implements ChatRepository {
           mentionReplied: mentionReplied,
           stickerAttachmentId: sticker?.sendId,
           files: files,
+          mentionsNobody: mentionsNobody,
         ),
         onProgress: onProgress,
         cancel: cancel,
       ),
     );
   }
+
+  /// The cancelled uploads' messages let go of, by nonce, while they are and once one turns out to have gone: the
+  /// engine tells it once, and [discard] may ask after it.
+  final _cancelled = <String, Future<String?>>{};
 
   /// Why nothing can be sent in the conversation now, as its state bar says it; else the device isn't ready.
   String _cannotSendIn(String conversationId) {
@@ -1844,14 +1855,15 @@ class DuvetRepository implements ChatRepository {
   }
 
   @override
-  Future<void> discard(ChatTarget target, String nonce) async {
-    if (target is! ConversationTarget) return;
-    final went = await _engine?.discardMessage(target.conversationId, nonce);
-    if (went == null) return;
+  Future<bool> discard(ChatTarget target, String nonce) async {
+    if (target is! ConversationTarget) return false;
+    final went = await (_cancelled.remove(nonce) ?? _engine?.discardMessage(target.conversationId, nonce));
+    if (went == null) return false;
     // It went after all, its answer and its event lost: the API's copy shows in its place, under the nonce the person
     // sent it with (M5 of task 17's review).
     final copy = await fetchMessage(target, went);
     _emitMessage((target.conversationId, MessageCreated(copy.copyWith(nonce: nonce))));
+    return true;
   }
 
   @override
@@ -3799,6 +3811,7 @@ class DuvetRepository implements ChatRepository {
     Sticker? sticker,
     String? replyTo,
     bool? mentionRepliedUser,
+    bool mentionsNobody = false,
     void Function(double progress)? onProgress,
     Future<void>? cancel,
   }) async {
@@ -3815,6 +3828,7 @@ class DuvetRepository implements ChatRepository {
           sticker: sticker,
           replyTo: replyTo,
           mentionReplied: mentionRepliedUser,
+          mentionsNobody: mentionsNobody,
           files: [for (final f in files) await _toSeal(f)],
           onProgress: files.isEmpty ? null : progress,
           cancel: files.isEmpty ? null : cancel,
@@ -3835,6 +3849,29 @@ class DuvetRepository implements ChatRepository {
           debugPrint('upload link: $e');
         }
       }
+    }
+  }
+
+  @override
+  Future<ChatMessage> forward(
+    RoomTarget target, {
+    required RoomTarget from,
+    required String messageId,
+    required String nonce,
+  }) async {
+    try {
+      return await _call(
+        (api) => api.forwardMessage(target.roomId, fromRoomId: from.roomId, messageId: messageId, nonce: nonce),
+      ).then(_roomMessage);
+    } on duvet.DuvetApiException catch (e) {
+      final reason = _refusal(e);
+      if (reason == null) rethrow;
+      // The original deleted meanwhile, or its room no longer the user's to view.
+      final gone = const {
+        'Forwarded message not found',
+        "You don't have permission to view the forwarded message",
+      }.contains(reason);
+      throw ActionFailed(gone ? deviceL10n.chatMessageGone : reason);
     }
   }
 
@@ -6643,6 +6680,10 @@ class DuvetRepository implements ChatRepository {
         command: i.name,
         interactedMessageId: i.interactedMessageId,
       ),
+      null => null,
+    },
+    forwardedFrom: switch (m.forwardedFrom) {
+      final f? => ForwardOrigin(messageId: f.messageId, roomId: f.roomId, spaceId: f.spaceId, authorId: f.authorId),
       null => null,
     },
     attachments: _attachments(m.attachments),
