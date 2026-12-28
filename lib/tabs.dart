@@ -179,6 +179,12 @@ class ChatsTab extends StatelessWidget {
                             : null,
                         onTap: () => openChat(context, row.target, row.chatTitle),
                         onLongPress: () async {
+                          // A room's Space, while the user still has it: its directory is a menu item away.
+                          final space = switch (row.target) {
+                            RoomTarget(:final spaceId) =>
+                              repository.spaces.value.where((s) => s.id == spaceId).firstOrNull,
+                            ConversationTarget() => null,
+                          };
                           final action = await showGlassMenu<String>(
                             rowContext,
                             label: row.title,
@@ -193,9 +199,19 @@ class ChatsTab extends StatelessWidget {
                                 label: context.l10n.shellNotificationsMenu,
                                 value: 'notifications',
                               ),
+                              if (space != null)
+                                GlassMenuItem(
+                                  icon: FLucideIcons.layoutGrid,
+                                  label: context.l10n.shellViewSpace,
+                                  hint: space.name,
+                                  value: 'space',
+                                ),
                             ],
                           );
                           if (action == 'pin') repository.setChatPinned(pinKey(row.target), !row.pinned);
+                          if (action == 'space' && space != null && context.mounted) {
+                            SpaceOpener.openSpace(context, space);
+                          }
                           if (action == 'notifications' && rowContext.mounted) {
                             await showNotificationMenu(
                               rowContext,
@@ -414,6 +430,26 @@ Route<void> spaceRoute(Space space, {bool instant = false}) {
           pageBuilder: (context, _, _) => page(context),
         )
       : MaterialPageRoute<void>(settings: settings, builder: page);
+}
+
+/// The home screen's way to a Space's directory on the Spaces tab, for the other tabs: a room's menu in Chats.
+class SpaceOpener extends InheritedWidget {
+  final ValueChanged<Space> open;
+  const SpaceOpener({required this.open, required super.child, super.key});
+
+  /// Opens [space]'s directory: on the Spaces tab under the home screen, as the rail does; else, with no home
+  /// around (a tab pumped alone), over [context]'s navigator.
+  static void openSpace(BuildContext context, Space space) {
+    final opener = context.getInheritedWidgetOfExactType<SpaceOpener>();
+    if (opener != null) {
+      opener.open(space);
+    } else {
+      Navigator.of(context).push(spaceRoute(space));
+    }
+  }
+
+  @override
+  bool updateShouldNotify(SpaceOpener oldWidget) => false;
 }
 
 /// The Launchpad: the user's Spaces as a two-column grid of cards.
